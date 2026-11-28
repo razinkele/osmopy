@@ -4,6 +4,30 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.24.0] - 2026-11-29
+
+### Features
+
+- **baltic:** SP1b re-solved after fleet recal; stickleback band re-derived (657b065)
+- **baltic:** fleet rates re-solved to ICES 2020-2024 catch (6d866ab)
+- **scripts:** fleet-rate recalibration driver + 2020-24 baseline (5297f99)
+- **calibration:** fleet-rate solver (sweep + lower-root bisection) (1460470)
+- **baltic:** ICES targets on the 2020-2024 window (e9e3848)
+
+### Bug Fixes
+
+- final-review findings (zero-catch solver, report wording) (6140f49)
+
+### Documentation
+
+- Baltic fleet-rate recalibration report (131d2af)
+- **plan:** Baltic fleet-rate recalibration (83bc54e)
+- **spec:** Baltic fleet-rate recalibration to ICES 2020-2024 (e755299)
+
+### Other
+
+- Merge pull request #417 from razinkele/feat/baltic-fleet-rate-recal (46413a7)
+
 ## [1.23.0] - 2026-11-28
 
 ### Features
