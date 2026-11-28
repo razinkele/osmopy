@@ -102,8 +102,24 @@ def _load_target_weights() -> dict[str, float]:
 
 
 TARGET_WEIGHT = _load_target_weights()
-ASSESSED = [sp for sp in FOCAL if TARGET_WEIGHT[sp] > INDICATIVE_MAX_WEIGHT]
-INDICATIVE = [sp for sp in FOCAL if TARGET_WEIGHT[sp] <= INDICATIVE_MAX_WEIGHT]
+# Species reported as INDICATIVE whatever their weight. Kept here, not in the CSV `weight` column,
+# because calibration objectives read that column too: lowering a weight would silently
+# down-weight the species in every future calibration. `persists` still binds for them.
+INDICATIVE_OVERRIDE: dict[str, str] = {
+    "cod_east": (
+        "its 70 kt target is the 2018-22 exception (ICES publishes cod.27.24-32 SSB only as a "
+        "relative index since), and its biomass cycles with a ~14-yr period in phase on every "
+        "seed, so a fixed-window floor verdict reads the phase, not the stock (2026-11-29)"
+    ),
+}
+ASSESSED = [
+    sp
+    for sp in FOCAL
+    if TARGET_WEIGHT[sp] > INDICATIVE_MAX_WEIGHT and sp not in INDICATIVE_OVERRIDE
+]
+INDICATIVE = [
+    sp for sp in FOCAL if TARGET_WEIGHT[sp] <= INDICATIVE_MAX_WEIGHT or sp in INDICATIVE_OVERRIDE
+]
 CERT_SEEDS = (42, 123, 7, 999, 2024)
 
 # Python-only features with no Java-jar equivalent: the Java cross-check arm runs with these
@@ -420,7 +436,8 @@ def _print_table(engine: str, table: dict) -> int:
         if not members:
             continue
         print(
-            f"  -- {tier} (weight {'>' if tier == 'ASSESSED' else '<='} {INDICATIVE_MAX_WEIGHT}) --"
+            f"  -- {tier} (weight {'>' if tier == 'ASSESSED' else '<='} {INDICATIVE_MAX_WEIGHT}"
+            f"{'' if tier == 'ASSESSED' else ', or by override: ' + ', '.join(INDICATIVE_OVERRIDE)}) --"
         )
         ok = 0
         for sp in members:
@@ -514,7 +531,10 @@ def main() -> int:
         f"weight ≤ {INDICATIVE_MAX_WEIGHT}, noting the coarse grid under-resolves species "
         "concentrated in estuaries and lagoons. They are reported for information and are **not** "
         "part of the verdict; do not tune against them. "
-        f"(Legacy all-species figure, for comparison with notes written before 2026-08-04: "
+        + "".join(
+            f"{sp} is indicative by override: {why}. " for sp, why in INDICATIVE_OVERRIDE.items()
+        )
+        + f"(Legacy all-species figure, for comparison with notes written before 2026-08-04: "
         f"{py_ok + ind_ok}/{len(FOCAL)}.)"
     )
     lines.append(verdict)

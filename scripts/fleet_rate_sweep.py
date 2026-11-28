@@ -29,6 +29,17 @@ def _tail_means(df, n=5) -> dict[str, float]:
     return {c: float(np.mean(df[c].to_numpy(dtype=float)[-n:])) for c in cols}
 
 
+def _trend(df, n=10) -> dict[str, float]:
+    """Least-squares slope of each column over its last ``n`` rows, as % of the mean per row."""
+    out = {}
+    for c in (c for c in df.columns if c not in ("Time", "species")):
+        y = df[c].to_numpy(dtype=float)[-n:]
+        if len(y) < 2 or y.mean() == 0:
+            continue
+        out[c] = float(np.polyfit(np.arange(len(y)), y, 1)[0] / y.mean() * 100)
+    return out
+
+
 def main() -> int:
     from osmose.config.reader import OsmoseConfigReader
     from osmose.demo import osmose_demo
@@ -68,6 +79,8 @@ def main() -> int:
                 "biomass": _tail_means(r.biomass()),
                 "ssb": _tail_means(r.ssb()),
                 "catch": _tail_means(r.yield_biomass()),
+                # SSB slope over the last 10 years, %/yr of its mean: an equilibrium check
+                "ssb_trend_pct_per_yr": _trend(r.ssb()),
             }
             rows.append(row)
             b, q, c = row["biomass"], row["ssb"], row["catch"]
