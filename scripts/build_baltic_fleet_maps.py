@@ -71,6 +71,13 @@ def season_weights(maps: list[np.ndarray]) -> np.ndarray:
     return w / w.sum() if w.sum() > 0 else np.full(24, 1 / 24)
 
 
+def _checked_page(r: dict, layer: int) -> list[dict]:
+    """The attributes of one ArcGIS query page; an error response raises (never an empty page)."""
+    if "error" in r:
+        raise RuntimeError(f"HELCOM layer {layer} query failed: {r['error']}")
+    return [f["attributes"] for f in r.get("features", [])]
+
+
 def _fetch(layer: int, where: str, fields: str) -> pd.DataFrame:
     import httpx
 
@@ -78,15 +85,26 @@ def _fetch(layer: int, where: str, fields: str) -> pd.DataFrame:
     rows, offset = [], 0
     with httpx.Client(timeout=120) as c:
         while True:
-            r = c.get(url, params={"where": where, "outFields": fields, "returnGeometry": "false",
-                                   "f": "json", "resultOffset": offset,
-                                   "resultRecordCount": 2000}).json()  # fmt: skip
-            feats = r.get("features", [])
-            rows += [f["attributes"] for f in feats]
-            if not feats or not r.get("exceededTransferLimit"):
+            resp = c.get(url, params={"where": where, "outFields": fields, "returnGeometry": "false",
+                                      "f": "json", "resultOffset": offset,
+                                      "resultRecordCount": 2000})  # fmt: skip
+            resp.raise_for_status()
+            r = resp.json()
+            page = _checked_page(r, layer)
+            rows += page
+            if not page or not r.get("exceededTransferLimit"):
                 break
-            offset += len(feats)
+            offset += len(page)
     return pd.DataFrame(rows)
+
+
+def _write_snapshot(df: pd.DataFrame, path: Path, layer: int) -> None:
+    """Write a snapshot atomically; an empty pull never replaces a good cache."""
+    if df.empty:
+        raise RuntimeError(f"HELCOM layer {layer} returned an empty result; cache kept: {path}")
+    tmp = path.with_name(path.name + ".tmp")
+    df.to_csv(tmp, index=False)
+    tmp.replace(path)
 
 
 def _rect_centre(name: str) -> tuple[float, float]:
@@ -106,9 +124,9 @@ def load_sources(offline: bool) -> dict[str, pd.DataFrame]:
     }
     if not offline:
         e = _fetch(161, "year>=2016 AND year<=2021", "year,quarter,gear_group,lat,lon,kwfhr")
-        e.to_csv(paths["effort"], index=False)
-        _fetch(146, "1=1", "ICESNAME,Total").to_csv(paths["gillnet"], index=False)
-        _fetch(149, "1=1", "ICESNAME,Total").to_csv(paths["traps"], index=False)
+        _write_snapshot(e, paths["effort"], 161)
+        _write_snapshot(_fetch(146, "1=1", "ICESNAME,Total"), paths["gillnet"], 146)
+        _write_snapshot(_fetch(149, "1=1", "ICESNAME,Total"), paths["traps"], 149)
         (SNAP / "fishing_layers_README.md").write_text(
             f"HELCOM MADS Human_Activities layers 161 (effort 2016-2021), 146 (gillnet 2007) and "
             f"149 (traps and pots 2007), retrieved {datetime.now(UTC).date()} by "
@@ -146,6 +164,11 @@ def build(offline: bool = False) -> dict:
             sel = eff[eff["gear_group"].isin(gears) & (eff["quarter"] == q)]
             m = grid_effort(sel, lat, lon, ocean) / len(YEARS)
             if fleet == "coastalnets":
+                # Coastal nets are FLAT across the year by design. Their map mixes VMS (vessels
+                # >= 12 m) with the annual 2007 gillnet/trap catch of small boats, which has no
+                # seasonality; VMS Nets+Traps alone is strongly seasonal (Q1 0.03, Q2 2.61, Q3
+                # 0.59, Q4 0.77 of the mean, 2016-2021) but describes only the larger boats.
+                # Each quarter is rescaled to its own mean, so the season weights come out flat.
                 # VMS where it has data; else the 2007 coastal catch, each rescaled to its own
                 # mean over non-zero cells so the units combine (spec, builder-check resolutions).
                 vms_pos = np.nan_to_num(m) > 0

@@ -10,7 +10,7 @@ hindcast design) is the **Baltic Sea — November 2026** model; compare the two.
 |---|---|---|
 | **Fleets** | 9, one per species | 3 gears: pelagic trawl, demersal trawl, coastal nets |
 | **Where fishing happens** | evenly over each species' whole range | HELCOM effort maps, 4 per fleet (one per quarter) |
-| **Seasonality** | flat | from the data, e.g. pelagic trawl busiest in Q1, quietest in Q3 |
+| **Seasonality** | flat | trawls from the data (pelagic trawl busiest in Q1, quietest in Q3); coastal nets flat (see Caveats) |
 | **Catch mix** | one species per fleet | e.g. herring caught by trawls *and* nets; cod and flounder by trawls *and* nets |
 | **Where F is set** | each fleet's base rate | each species' catchability per fleet (base rates are 1.0, so the Fishing page shows 1.0) |
 | **Engines** | Python, C# | Python, C# (not Java: oxygen–benthos coupling, and mixed fleets are not staged) |
@@ -74,7 +74,7 @@ uniform fishing could not pass:
 | Herring: SD 20–24 / central / Gulf of Riga / Bothnian | 13 / 62 / 4 / 21 % | 22 / 50 / 7 / 20 % | 5 / 49 / 16 / 30 % |
 
 Flounder's catch moves much closer to where ICES records it (total distance from the ICES shares
-110 → 60 points). Herring is about even (37 → 42): better in the western Baltic, worse in the
+110 → 61 points). Herring is about even (37 → 43): better in the western Baltic, worse in the
 Gulf of Riga, whose herring trap-net fishery the 2007 data barely covers. Stock areas are
 approximate (cells assigned to subdivisions by lat/lon boxes, not the official polygons).
 
@@ -87,6 +87,11 @@ approximate (cells assigned to subdivisions by lat/lon boxes, not the official p
   pike-perch 2.6 kt and smelt 1.2 kt. The model (like the November model) catches 11, 200 and
   34 kt. These targets are the November model's, not data; the coastal species are not
   ICES-assessed.
+- **Coastal nets have no seasonality.** Their map mixes vessel tracking (boats ≥ 12 m) with the
+  annual 2007 small-boat catch, which has none. Vessel-tracked net and trap effort alone is strongly
+  seasonal (Q1 0.03, Q2 2.61, Q3 0.59, Q4 0.77 of the mean, 2016–2021), but it covers only the
+  larger boats. Applying it to every coastal cell is a possible follow-up; it would mean re-solving
+  the coastal species and western cod.
 - **Dated splits:** the trawl/net splits use 2007 catches; the cod gillnet fishery has shrunk since.
 - **Data gaps:** vessel tracking covers vessels ≥ 12 m and has no Russian data. Small coastal boats
   are covered only through the 2007 gillnet layer.

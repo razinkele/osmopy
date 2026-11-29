@@ -114,3 +114,24 @@ def test_every_species_reachable(baltic):
             for q in (1, 2, 3, 4):
                 covered |= np.nan_to_num(maps[(f, q)]) > 0
         assert (covered & h).any(), sp
+
+
+def test_fetch_page_raises_on_an_arcgis_error():
+    from scripts.build_baltic_fleet_maps import _checked_page
+
+    with pytest.raises(RuntimeError, match="HELCOM"):
+        _checked_page({"error": {"code": 400, "message": "Invalid query"}}, layer=161)
+    assert _checked_page({"features": [{"attributes": {"a": 1}}]}, layer=161) == [{"a": 1}]
+
+
+def test_snapshot_write_is_atomic_and_refuses_empty(tmp_path):
+    from scripts.build_baltic_fleet_maps import _write_snapshot
+
+    p = tmp_path / "s.csv"
+    p.write_text("old\n")
+    with pytest.raises(RuntimeError, match="empty"):
+        _write_snapshot(pd.DataFrame(), p, layer=161)
+    assert p.read_text() == "old\n"  # the good cache survives a failed pull
+    _write_snapshot(pd.DataFrame({"a": [1]}), p, layer=161)
+    assert pd.read_csv(p)["a"].tolist() == [1]
+    assert not list(tmp_path.glob("*.tmp*"))
