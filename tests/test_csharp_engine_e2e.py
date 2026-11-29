@@ -28,9 +28,9 @@ import numpy as np
 import pytest
 
 from osmose.config.reader import OsmoseConfigReader
-from osmose.demo import osmose_demo
 from osmose.engine import PythonEngine
 from osmose.engine_cs import CSharpEngine, CSharpEngineError, csharp_engine_available
+from tests._baltic_overlays import demo_or_overlay
 
 ROOT = Path(__file__).resolve().parents[1]
 CHILD = ROOT / "tests" / "_csharp_e2e_child.py"
@@ -47,7 +47,7 @@ def engine_ok():
 
 
 def _raw(demo: str, d: Path, nyear: int, minimal: bool = True, extra: dict | None = None) -> dict:
-    raw = dict(OsmoseConfigReader().read(Path(osmose_demo(demo, d)["config_file"])))
+    raw = dict(OsmoseConfigReader().read(Path(demo_or_overlay(demo, d)["config_file"])))
     raw["simulation.time.nyear"] = str(nyear)
     raw["output.start.year"] = "0"  # the demo starts later (Java)
     if minimal:

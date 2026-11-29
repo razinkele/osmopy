@@ -17,11 +17,11 @@ import numpy as np
 import pytest
 
 from osmose.config.reader import OsmoseConfigReader
-from osmose.demo import osmose_demo
 from osmose.engine.config import EngineConfig
 from osmose.engine.config_validation import _ALLOWLIST_JAVA_ONLY, build_known_keys
 from osmose.engine_cs import capabilities as cap
 from osmose.engine_cs import csharp_engine_available
+from tests._baltic_overlays import demo_or_overlay
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -34,7 +34,7 @@ def demos(tmp_path_factory) -> dict:
     for demo in (
         "eec_full", "bay_of_biscay", "baltic", "benguela", "baltic_depensation", "baltic_a2"
     ):  # fmt: skip
-        info = osmose_demo(demo, tmp_path_factory.mktemp(demo))
+        info = demo_or_overlay(demo, tmp_path_factory.mktemp(demo))
         base = dict(OsmoseConfigReader().read(Path(info["config_file"])))
         for minimal in (False, True):
             raw = base | ({"output.minimal.enabled": "true"} if minimal else {})

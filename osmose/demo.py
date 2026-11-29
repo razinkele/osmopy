@@ -104,8 +104,6 @@ def list_demos() -> list[str]:
     return [
         "eec_full",
         "baltic",
-        "baltic_a2",
-        "baltic_depensation",
         "bay_of_biscay",
         "eec",
         "minimal",
@@ -158,32 +156,6 @@ DEMO_INFO: dict[str, dict[str, str]] = {
         "background species + LTL forcing. Runs on the Python engine, and on the Java 4.4.1 jar "
         "(background staging).",
     },
-    "baltic_a2": {
-        "title": "Baltic Sea (A2-calibrated, pre-split)",
-        "region": "Central/Eastern Baltic",
-        "species": "9 focal species (cod as cod_west + cod_east)",
-        "resources": "6 LTL (depletable plankton) + 2 background groups",
-        "engine": "Python",
-        "summary": "The Baltic demo with depletable plankton (Chunk A2) and its converged DE "
-        "mortality calibration. That calibration PREDATES the July 2026 cod split: cod_west "
-        "carries the values fitted to the aggregate cod stock, and cod_east runs on the "
-        "production Baltic mortality, uncalibrated under A2. The fit it reached before the split "
-        "was the best achievable community fit, NOT fully ICES-calibrated: herring, sprat and "
-        "stickleback in-band, cod just above band, coastal percids (perch/pike-perch) "
-        "structurally over at this grid resolution. No Java run: depletable plankton has no "
-        "Java equivalent.",
-    },
-    "baltic_depensation": {
-        "title": "Baltic Sea (depensation/Allee)",
-        "region": "Central/Eastern Baltic",
-        "species": "8 focal species",
-        "resources": "6 LTL + 2 background groups",
-        "engine": "Python",
-        "summary": "The Baltic demo with the recruitment depensation/Allee gate enabled for cod "
-        "— a low-SSB recruitment trap that can create bistability (a healthy and a collapsed cod "
-        "state). Operating point (s50/theta/larval-M) is a placeholder pending the placement "
-        "sweep. No Java run: the depensation gate has no Java equivalent.",
-    },
     "minimal": {
         "title": "Minimal",
         "region": "Toy configuration",
@@ -225,8 +197,6 @@ def osmose_demo(scenario: str, output_dir: Path) -> dict:
 
     generators = {
         "baltic": _generate_baltic,
-        "baltic_a2": _generate_baltic_a2,
-        "baltic_depensation": _generate_baltic_depensation,
         "bay_of_biscay": _generate_bay_of_biscay,
         "eec": _generate_eec,
         "eec_full": _generate_eec_full,
@@ -262,69 +232,6 @@ def _generate_baltic(output_dir: Path) -> dict:
         )
 
     config_file = config_dir / "baltic_all-parameters.csv"
-    return {"config_file": config_file, "output_dir": sim_output}
-
-
-def _generate_baltic_a2(output_dir: Path) -> dict:
-    """Generate the A2-calibrated Baltic preset (depletable plankton + converged mortality).
-
-    A thin overlay on the baltic demo: copy baltic's full config (grid/forcing/maps/sub-CSVs),
-    then overlay the three baltic_a2 delta files (master + a2 mortality + a2 depletion). No
-    NetCDFs are duplicated. No Java run: depletion has no Java equivalent. The Python and C#
-    engines run it.
-    """
-    data_dir = _bundled_data_dir("baltic")
-    a2_dir = _bundled_data_dir("baltic_a2")
-    config_dir = output_dir / "config"
-    sim_output = output_dir / "output"
-    sim_output.mkdir(parents=True, exist_ok=True)
-
-    if data_dir is not None and a2_dir is not None:
-        shutil.copytree(data_dir, config_dir, dirs_exist_ok=True)
-        shutil.copytree(a2_dir, config_dir, dirs_exist_ok=True)
-    else:
-        config_dir.mkdir(parents=True, exist_ok=True)
-        (config_dir / "baltic_a2_all-parameters.csv").write_text(
-            "simulation.time.ndtperyear ; 24\n"
-            "simulation.time.nyear ; 15\n"
-            "simulation.nspecies ; 8\n"
-            "simulation.nresource ; 6\n"
-            "simulation.ncpu ; 1\n"
-        )
-
-    config_file = config_dir / "baltic_a2_all-parameters.csv"
-    return {"config_file": config_file, "output_dir": sim_output}
-
-
-def _generate_baltic_depensation(output_dir: Path) -> dict:
-    """Generate the depensation/Allee Baltic preset (SP1 overlay scaffold).
-
-    A thin overlay on the baltic demo: copy baltic's full config (grid/forcing/maps/sub-CSVs),
-    then overlay the baltic_depensation master (same includes as baltic + the depensation gate
-    keys). No NetCDFs are duplicated. No Java run: the depensation gate has no Java
-    equivalent. The Python and C# engines run it. The operating point (s50/theta/larval-M) is
-    a placeholder pending Task 8's placement sweep.
-    """
-    data_dir = _bundled_data_dir("baltic")
-    dep_dir = _bundled_data_dir("baltic_depensation")
-    config_dir = output_dir / "config"
-    sim_output = output_dir / "output"
-    sim_output.mkdir(parents=True, exist_ok=True)
-
-    if data_dir is not None and dep_dir is not None:
-        shutil.copytree(data_dir, config_dir, dirs_exist_ok=True)
-        shutil.copytree(dep_dir, config_dir, dirs_exist_ok=True)
-    else:
-        config_dir.mkdir(parents=True, exist_ok=True)
-        (config_dir / "baltic_depensation_all-parameters.csv").write_text(
-            "simulation.time.ndtperyear ; 24\n"
-            "simulation.time.nyear ; 15\n"
-            "simulation.nspecies ; 8\n"
-            "simulation.nresource ; 6\n"
-            "simulation.ncpu ; 1\n"
-        )
-
-    config_file = config_dir / "baltic_depensation_all-parameters.csv"
     return {"config_file": config_file, "output_dir": sim_output}
 
 
