@@ -177,16 +177,29 @@ def step_solve(engine: str, seeds: list[int], years: int, passes: int, tol: floa
 
 
 def step_sweep(engine: str, seeds: list[int], years: int, scales: list[float]) -> dict:
+    """cod_west row scale -> SSB, per seed, with the SSB trend over the last 10 years (%/yr)."""
+    import numpy as np
+
     eng = _engine(engine)
     q = pd.read_csv(Q_CSV, index_col=0)
     rows = []
     for sc in scales:
-        ssb = make_species_evaluator(
-            _base_cfg(years), q, "cod_west",
-            lambda r: trailing_catch(r.ssb(), "cod_west"), eng, seeds,
-        )(sc)  # fmt: skip
-        rows.append({"scale": sc, "ssb": ssb})
-        print(f"cod_west x{sc:g}: SSB {ssb:,.0f}", flush=True)
+        per_seed: list[dict] = []
+
+        def metric(r, per_seed=per_seed):
+            ssb = r.ssb()["cod_west"].to_numpy(dtype=float)
+            y = ssb[-10:]
+            trend = (
+                float(np.polyfit(np.arange(len(y)), y, 1)[0] / y.mean() * 100) if y.mean() else 0.0
+            )
+            per_seed.append({"ssb": float(ssb[-5:].mean()), "trend_pct_per_yr": trend})
+            return per_seed[-1]["ssb"]
+
+        mean = make_species_evaluator(_base_cfg(years), q, "cod_west", metric, eng, seeds)(sc)
+        rows.append({"scale": sc, "ssb": mean, "seeds": seeds, "per_seed": per_seed})
+        print(f"cod_west x{sc:g}: SSB {mean:,.0f}  per seed "
+              + ", ".join(f"{d['ssb']:,.0f} ({d['trend_pct_per_yr']:+.1f}%/yr)" for d in per_seed),
+              flush=True)  # fmt: skip
     return {"rows": rows}
 
 
