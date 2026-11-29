@@ -681,6 +681,19 @@ class OsmoseResults:
         """Read mortality rate time series."""
         return self._read_species_output("mortalityRate", species)
 
+    def yield_by_fishery(self) -> pd.DataFrame:
+        """Landings and discards per record, species and fishery (long frame: Time, Species,
+        Fishery, Landings, Discards), from an in-memory run with
+        ``output.fisheries.yield.biomass.enabled``. Disk runs hold it as
+        ``<prefix>_yieldByFishery_Simu0.nc`` (read it with ``read_netcdf``)."""
+        if self._in_memory and "yieldByFishery" in self._csv_cache:
+            return self._csv_cache["yieldByFishery"]
+        raise FileNotFoundError(
+            "No yieldByFishery output: run in memory with "
+            "output.fisheries.yield.biomass.enabled=true (disk runs: read_netcdf on "
+            "<prefix>_yieldByFishery_Simu0.nc)."
+        )
+
     def fishery_yield(self, species: str | None = None) -> pd.DataFrame:
         """Read fishery-specific yield (biomass)."""
         return self._read_species_output("fisheryYieldBiomass", species)

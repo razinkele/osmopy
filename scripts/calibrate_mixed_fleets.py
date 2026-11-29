@@ -99,8 +99,7 @@ def _engine(name: str):
 
 
 def net_share_realised(res, sp: str) -> float:
-    ybf = res.read_csv("yieldByFishery*")
-    df = next(iter(ybf.values())) if isinstance(ybf, dict) else ybf
+    df = res.yield_by_fishery()
     df = df[df["Species"] == sp]
     last = df[df["Time"] >= df["Time"].max() - 5]
     by_f = last.groupby("Fishery")["Landings"].sum()
