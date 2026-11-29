@@ -32,19 +32,19 @@
   "max_over_mean": 7.24992612865592
  },
  "coastalnets_q1": {
-  "fished_cells": 142,
-  "max_over_mean": 27.88553168895954
+  "fished_cells": 586,
+  "max_over_mean": 33.36576546113964
  },
  "coastalnets_q2": {
-  "fished_cells": 155,
-  "max_over_mean": 27.644312925390796
+  "fished_cells": 586,
+  "max_over_mean": 32.76151234292848
  },
  "coastalnets_q3": {
-  "fished_cells": 153,
-  "max_over_mean": 28.46441565253575
+  "fished_cells": 586,
+  "max_over_mean": 33.42188685000828
  },
  "coastalnets_q4": {
-  "fished_cells": 149,
-  "max_over_mean": 29.02486671123119
+  "fished_cells": 586,
+  "max_over_mean": 33.844250636562826
  }
 }

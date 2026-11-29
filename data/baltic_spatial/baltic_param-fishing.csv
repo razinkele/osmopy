@@ -1,5 +1,5 @@
 # Baltic Sea fishing parameters: three gear fleets (mixed fleets)
-# Mixed fleets on HELCOM maps; initial catchabilities (split from 2007 data).
+# Mixed fleets on HELCOM maps (coastal nets: 2007 catch spread over rectangles, VMS seasonality); catchabilities being re-solved.
 # Base rates are 1; each species' fishing mortality lives in fishery-catchability.csv.
 
 module.multispecies.fisheries.enabled;true
@@ -30,7 +30,7 @@ fisheries.rate.base.fsh2;1.0
 fisheries.period.number.fsh2;1
 fisheries.rate.byperiod.fsh2;1
 fisheries.period.start.fsh2;0
-fisheries.seasonality.fsh2;0.04220334;0.04220334;0.04220334;0.04220334;0.04220334;0.04220334;0.04257159;0.04257159;0.04257159;0.04257159;0.04257159;0.04257159;0.04134504;0.04134504;0.04134504;0.04134504;0.04134504;0.04134504;0.0405467;0.0405467;0.0405467;0.0405467;0.0405467;0.0405467
+fisheries.seasonality.fsh2;0.00104885;0.00104885;0.00104885;0.00104885;0.00104885;0.00104885;0.10857824;0.10857824;0.10857824;0.10857824;0.10857824;0.10857824;0.02477429;0.02477429;0.02477429;0.02477429;0.02477429;0.02477429;0.03226528;0.03226528;0.03226528;0.03226528;0.03226528;0.03226528
 
 fisheries.catchability.file;fishery-catchability.csv
 fisheries.discards.file;fishery-discards.csv

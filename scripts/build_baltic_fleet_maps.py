@@ -71,6 +71,37 @@ def season_weights(maps: list[np.ndarray]) -> np.ndarray:
     return w / w.sum() if w.sum() > 0 else np.full(24, 1 / 24)
 
 
+def season_weights_from_totals(totals: list[float], maps: list[np.ndarray]) -> np.ndarray:
+    """24 step weights so that realised effort per quarter is proportional to ``totals`` after the
+    engine rescales each quarterly map to mean 1 over its fished cells: w_q ∝ totals_q / N_q."""
+    per_q = []
+    for t, m in zip(totals, maps, strict=True):
+        n = int((np.nan_to_num(np.asarray(m, float)) > 0).sum())
+        per_q.append(float(t) / n if n else 0.0)
+    w = np.repeat(np.asarray(per_q), 6)
+    return w / w.sum() if w.sum() > 0 else np.full(24, 1 / 24)
+
+
+def spread_rectangles(
+    df: pd.DataFrame, lat: np.ndarray, lon: np.ndarray, ocean: np.ndarray
+) -> np.ndarray:
+    """Share each ICES rectangle's ``Total`` equally among the grid's sea cells whose centre lies
+    in that rectangle (0.5 deg lat x 1 deg lon). Rectangles with no sea cell are dropped. Land
+    cells are NaN. (Placing a rectangle at its centre cell lost 29% of the 2007 coastal tonnes,
+    whose centres fall on land.)"""
+    la_g, lo_g = np.meshgrid(lat, lon, indexing="ij")
+    out = np.zeros(ocean.shape)
+    for name, v in zip(df["ICESNAME"], df["Total"].fillna(0)):
+        if not isinstance(name, str) or len(name) != 4 or not v:
+            continue
+        la, lo = _rect_centre(name)
+        cells = ocean & (np.abs(la_g - la) <= 0.25) & (np.abs(lo_g - lo) <= 0.5)
+        if cells.any():
+            out[cells] += float(v) / int(cells.sum())
+    out[~ocean] = np.nan
+    return out
+
+
 def _checked_page(r: dict, layer: int) -> list[dict]:
     """The attributes of one ArcGIS query page; an error response raises (never an empty page)."""
     if "error" in r:
@@ -152,11 +183,7 @@ def build(offline: bool = False) -> dict:
     eff = src["effort"].rename(columns={"kwfhr": "value"})
     eff = eff[eff["year"].isin(list(YEARS))]
     coastal_2007 = pd.concat([src["gillnet"], src["traps"]])
-    pts07 = pd.DataFrame([(*_rect_centre(n), v) for n, v in zip(coastal_2007["ICESNAME"],
-                                                                coastal_2007["Total"].fillna(0))
-                          if isinstance(n, str) and len(n) == 4],
-                         columns=["lat", "lon", "value"])  # fmt: skip
-    annual07 = grid_effort(pts07, lat, lon, ocean)
+    annual07 = spread_rectangles(coastal_2007, lat, lon, ocean)
     maps: dict[str, list[np.ndarray]] = {}
     for fleet, gears in FLEET_GEARS.items():
         qmaps = []
@@ -164,11 +191,8 @@ def build(offline: bool = False) -> dict:
             sel = eff[eff["gear_group"].isin(gears) & (eff["quarter"] == q)]
             m = grid_effort(sel, lat, lon, ocean) / len(YEARS)
             if fleet == "coastalnets":
-                # Coastal nets are FLAT across the year by design. Their map mixes VMS (vessels
-                # >= 12 m) with the annual 2007 gillnet/trap catch of small boats, which has no
-                # seasonality; VMS Nets+Traps alone is strongly seasonal (Q1 0.03, Q2 2.61, Q3
-                # 0.59, Q4 0.77 of the mean, 2016-2021) but describes only the larger boats.
-                # Each quarter is rescaled to its own mean, so the season weights come out flat.
+                # Map: VMS Nets+Traps where it has data, else the 2007 gillnet + traps catch
+                # spread over each rectangle's sea cells. Seasonality: VMS quarterly totals (write()).
                 # VMS where it has data; else the 2007 coastal catch, each rescaled to its own
                 # mean over non-zero cells so the units combine (spec, builder-check resolutions).
                 vms_pos = np.nan_to_num(m) > 0
@@ -181,10 +205,18 @@ def build(offline: bool = False) -> dict:
                 m[~ocean] = np.nan
             qmaps.append(m)
         maps[fleet] = qmaps
-    return {"maps": maps, "ocean": ocean, "raw_vms": eff}
+    coastal_totals = [
+        float(
+            eff[eff["gear_group"].isin(FLEET_GEARS["coastalnets"]) & (eff["quarter"] == q)][
+                "value"
+            ].sum()
+        )
+        for q in (1, 2, 3, 4)
+    ]
+    return {"maps": maps, "ocean": ocean, "raw_vms": eff, "coastal_totals": coastal_totals}
 
 
-def write(maps: dict[str, list[np.ndarray]]) -> dict:
+def write(maps: dict[str, list[np.ndarray]], coastal_totals: list[float] | None = None) -> dict:
     OUT.mkdir(parents=True, exist_ok=True)
     season, skew = {}, {}
     for fleet, qmaps in maps.items():
@@ -196,7 +228,13 @@ def write(maps: dict[str, list[np.ndarray]]) -> dict:
                 "fished_cells": int(pos.size),
                 "max_over_mean": float(pos.max() / pos.mean()) if pos.size else None,
             }
-        season[fleet] = [round(float(x), 8) for x in season_weights(qmaps)]
+        if fleet == "coastalnets" and coastal_totals is not None:
+            # VMS Nets+Traps quarterly totals (vessels >= 12 m) set the coastal seasonality; the
+            # quarterly maps themselves are rescaled to their own means (VMS + 2007 fill).
+            w = season_weights_from_totals(coastal_totals, qmaps)
+        else:
+            w = season_weights(qmaps)
+        season[fleet] = [round(float(x), 8) for x in w]
     (OUT / "fleet_seasonality.json").write_text(json.dumps(season, indent=1))
     return skew
 
@@ -206,7 +244,7 @@ def main() -> int:
     ap.add_argument("--offline", action="store_true", help="use the cached HELCOM snapshots")
     a = ap.parse_args()
     built = build(offline=a.offline)
-    skew = write(built["maps"])
+    skew = write(built["maps"], built["coastal_totals"])
     out = REPO / "docs" / "diagnostics" / "fleet_map_skew.json"
     out.write_text(json.dumps(skew, indent=1))
     for k, v in skew.items():

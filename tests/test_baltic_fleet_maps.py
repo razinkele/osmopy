@@ -135,3 +135,39 @@ def test_snapshot_write_is_atomic_and_refuses_empty(tmp_path):
     _write_snapshot(pd.DataFrame({"a": [1]}), p, layer=161)
     assert pd.read_csv(p)["a"].tolist() == [1]
     assert not list(tmp_path.glob("*.tmp*"))
+
+
+def test_spread_rectangles_over_their_sea_cells():
+    """A rectangle's catch is shared equally by its sea cells; one with its centre on land keeps
+    its catch (the centre-cell rule dropped 29% of the 2007 coastal tonnes)."""
+    from scripts.build_baltic_fleet_maps import spread_rectangles
+
+    lat = np.array([56.4, 56.1, 55.8])  # 0.3 deg rows, rectangle 41G4 spans 56.0-56.5
+    lon = np.array([14.0, 14.4, 14.8, 15.2])
+    ocean = np.ones((3, 4), dtype=bool)
+    ocean[0, 1] = ocean[0, 2] = False  # its centre (56.25, 14.5) on land
+    m = spread_rectangles(pd.DataFrame({"ICESNAME": ["41G4"], "Total": [12.0]}), lat, lon, ocean)
+    assert np.nansum(m) == pytest.approx(12.0)  # nothing dropped
+    assert np.isnan(m[0, 1]) and np.isnan(m[0, 2])  # land stays land
+    assert (np.nan_to_num(m)[ocean] >= 0).all()
+
+
+def test_coastal_season_follows_quarterly_totals():
+    """Weights from external quarterly totals: realised effort per quarter proportional to them,
+    whatever the cell counts of the (rescaled) quarterly maps."""
+    from scripts.build_baltic_fleet_maps import season_weights_from_totals
+
+    ocean = np.ones((2, 3), dtype=bool)
+    m4 = [
+        np.array([[1.0, 1.0, 0.0], [1.0, 0.0, 0.0]]),
+        np.array([[1.0, 1.0, 1.0], [1.0, 0.0, 0.0]]),
+    ] * 2
+    totals = [0.03, 2.61, 0.59, 0.77]
+    w = season_weights_from_totals(totals, m4)
+    realised = [
+        w[6 * q : 6 * q + 6].sum() * np.nansum(normalize_fishing_map(m, ocean))
+        for q, m in enumerate(m4)
+    ]
+    assert realised[1] / realised[0] == pytest.approx(2.61 / 0.03)
+    assert realised[3] / realised[2] == pytest.approx(0.77 / 0.59)
+    assert w.sum() == pytest.approx(1.0)
