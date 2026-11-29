@@ -11,12 +11,25 @@ from osmose.engine.config import EngineConfig
 from osmose.validation.fmsy_sweep import SweepPoint, derive_reference_points, fishing_override
 
 BALTIC = "data/baltic/baltic_all-parameters.csv"
+BALTIC_1TO1 = "data/baltic_2026_11/baltic_all-parameters.csv"
 
 
 def _baltic_cfg() -> dict[str, str]:
-    raw = dict(OsmoseConfigReader().read(BALTIC))
+    """The frozen November 2026 Baltic: one fleet per species, which this override path needs
+    (the development data/baltic has mixed gear fleets since 2026-11-29)."""
+    raw = dict(OsmoseConfigReader().read(BALTIC_1TO1))
     raw["simulation.time.nyear"] = "2"
     return raw
+
+
+def test_mixed_fleet_baltic_is_refused():
+    """The development Baltic has gear fleets landing several species; the 1:1 override would
+    move them all, so the sweep refuses instead of silently changing other species."""
+    from osmose.validation.fmsy_sweep import SharedFisheryError
+
+    raw = dict(OsmoseConfigReader().read(BALTIC))
+    with pytest.raises(SharedFisheryError, match="lands 3 species"):
+        fishing_override(raw, EngineConfig.from_dict(dict(raw)), 0)
 
 
 def test_fisheries_mode_override_actually_changes_fishing_rate():
