@@ -154,3 +154,29 @@ unaffected.
 A 0.1 rise in fsh0 (0.85 → 0.95) takes western cod's SSB below its band, and 1.05 is near collapse.
 Any scenario that adds cod mortality (more seals, cormorants, a closure ending) will push it over.
 Over 150 yr (C#) it holds at 8.4–9.4 kt, the top of its band.
+
+## Update (later 2026-11-29): eastern cod back to ASSESSED — certification 5/5
+
+The INDICATIVE override for cod_east is **reverted**. Both reasons given for it were wrong:
+
+- **The 50-yr window is not a transient; it is a hindcast aligned with ICES.** The
+  reproductive-volume gate maps model year 0 to **1974** (`reproduction.rv.gate.start.year`
+  defaults to the series' first year) and replays the observed spawning-volume decline to 2020
+  (250–380 → ~50). Past 2020 it **holds** the last value by design (`recruitment_gate.py`: "no
+  major Baltic inflows since"). So model years 46–50 are 2020–24, the ICES window, and eastern
+  cod's fall over the run is the designed recruitment narrative, not a seeding artefact.
+- **Its 70 kt anchor still holds for 2020–24.** ICES's relative SSB index (`cod.27.24-32`) has been
+  flat since 2018: 2018–22 mean 15.2, 2020–24 mean 15.4 (ratio 1.01), 2025 19.0.
+
+In that window the model reads 60.1–62.8 kt (Python, cert seeds; 55–58 kt on C# seeds), about
+0.8–0.9× the anchor. Certification (`docs/diagnostics/cod_east_assessed_cert.md`): **assessed 5/5**
+(cod_west, cod_east, herring, sprat, flounder), indicative 2/4, persists 9/9. It is the first 5/5
+on the current target set. cod_east's pass is narrow (its lowest seed is 0.1% above the 60 kt
+floor).
+
+**The remaining open issue is the long-run projection, not the hindcast.** With 2020 conditions
+held, the model keeps falling for ~25 more years to a ~33 kt equilibrium (0.47× the anchor; master
+~35 kt), while the real index has stayed flat for 7 years. The model's equilibrium under current
+reproductive volume is about half of ICES's level. It matters only for runs well past the
+hindcast (scenarios, projections). Fixing it is a calibration of eastern cod's equilibrium
+(M 0.9, the gate's reference level, or recruitment), which the owner deferred.
