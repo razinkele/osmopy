@@ -35,3 +35,33 @@ def test_seasonality_is_the_built_weights_and_not_flat(fishery_model):
         w = np.asarray(s[name]) / np.sum(s[name])
         assert np.allclose(fishery_model.season[f], w)
     assert not np.allclose(fishery_model.season[0], 1 / 24)  # pelagic trawl is seasonal
+
+
+#: The calibrated catchabilities (docs/diagnostics/spatial_final_catch.json); change only with a
+#: re-calibration.
+PINNED_Q = {
+    ("cod_west", "coastalnets"): 2.170378987,
+    ("cod_east", "demersaltrawl"): 0.1116400979,
+    ("herring", "pelagictrawl"): 0.2993145525,
+    ("sprat", "pelagictrawl"): 0.8352589227,
+    ("perch", "coastalnets"): 6.228129185,
+}
+
+
+def test_calibrated_catchabilities_are_pinned():
+    import pandas as pd
+
+    q = pd.read_csv(D / "fishery-catchability.csv", index_col=0)
+    for (sp, fleet), v in PINNED_Q.items():
+        assert q.loc[sp, fleet] == pytest.approx(v, rel=1e-9), (sp, fleet)
+
+
+def test_listed_with_details():
+    from osmose.demo import demo_details, demo_info, list_demos
+
+    assert "baltic_spatial" in list_demos()
+    assert "spatial" in demo_info("baltic_spatial")["title"].lower()
+    md = demo_details("baltic_spatial")
+    for h in ("### Overview", "### The fleets", "### Calibration", "### Caveats"):
+        assert h in md
+    assert "November 2026" in md
