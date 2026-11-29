@@ -1,0 +1,63 @@
+{
+ "engine": "csharp",
+ "seeds": [
+  42,
+  123
+ ],
+ "years": 50,
+ "note": "cod_west catchability-row scale vs SSB (trailing 5 yr), relative to the jointly solved matrix; recovered from the two sweep logs",
+ "rows": [
+  {
+   "scale": 0.5,
+   "ssb": 14137.0
+  },
+  {
+   "scale": 0.75,
+   "ssb": 13040.0
+  },
+  {
+   "scale": 1.0,
+   "ssb": 12216.0
+  },
+  {
+   "scale": 1.25,
+   "ssb": 11369.0
+  },
+  {
+   "scale": 1.5,
+   "ssb": 10419.0
+  },
+  {
+   "scale": 2.0,
+   "ssb": 9309.0
+  },
+  {
+   "scale": 2.5,
+   "ssb": 8074.0
+  },
+  {
+   "scale": 3.0,
+   "ssb": 6823.0
+  },
+  {
+   "scale": 3.5,
+   "ssb": 4370.0
+  },
+  {
+   "scale": 4.0,
+   "ssb": 1663.0
+  },
+  {
+   "scale": 5.0,
+   "ssb": 95.0
+  },
+  {
+   "scale": 6.0,
+   "ssb": 5.0
+  },
+  {
+   "scale": 8.0,
+   "ssb": 0.0
+  }
+ ]
+}

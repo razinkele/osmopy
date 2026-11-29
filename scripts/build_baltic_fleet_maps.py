@@ -1,0 +1,218 @@
+#!/usr/bin/env python
+"""Build the Baltic gear-fleet effort maps and seasonality from HELCOM data (mixed-fleets spec).
+
+Sources (HELCOM MADS `Human_Activities` MapServer, cached under
+data/baltic_spatial/reference/helcom_snapshots/):
+  161  ICES WGSFD VMS+logbook effort, kW*fishing-hours per c-square, quarterly 2016-2021, by gear
+  146  commercial gillnet catch, tonnes per ICES rectangle, 2007
+  149  commercial traps and pots catch, tonnes per ICES rectangle, 2007
+
+Writes data/baltic_spatial/fishing/<fleet>_q<1..4>.csv (12 maps, in the FILE orientation: the engine
+flips rows on load) and data/baltic_spatial/fishing/fleet_seasonality.json (24 step weights per fleet
+that undo the engine's per-map mean-1 normalisation, so realised effort per quarter follows the
+data).
+
+    PYTHONPATH=. python scripts/build_baltic_fleet_maps.py [--offline]
+"""
+
+from __future__ import annotations
+
+import argparse
+import json
+import sys
+from datetime import UTC, datetime
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+
+REPO = Path(__file__).resolve().parents[1]
+SNAP = REPO / "data" / "baltic_spatial" / "reference" / "helcom_snapshots"
+OUT = REPO / "data" / "baltic_spatial" / "fishing"
+BASE = "https://maps.helcom.fi/arcgis/rest/services/MADS/Human_Activities/MapServer"
+
+#: fleet -> HELCOM layer-161 gear groups whose effort makes its map
+FLEET_GEARS: dict[str, tuple[str, ...]] = {
+    "pelagictrawl": ("Pelagic_trawls",),
+    "demersaltrawl": ("Bottom_trawls", "Demersal_seines", "Longlines"),
+    "coastalnets": ("Nets", "Traps"),
+}
+YEARS = range(2016, 2022)
+
+
+def grid_effort(
+    pts: pd.DataFrame, lat: np.ndarray, lon: np.ndarray, ocean: np.ndarray
+) -> np.ndarray:
+    """Sum ``pts.value`` into the grid cell whose centre is nearest each point (cell = centre ±
+    half spacing). ``lat`` descends (row 0 north), as in the engine. Land cells are NaN; points
+    on land or outside the grid are dropped."""
+    dlat = abs(float(lat[0] - lat[1]))
+    dlon = abs(float(lon[1] - lon[0]))
+    rows = np.rint((lat[0] - pts["lat"].to_numpy(float)) / dlat).astype(int)
+    cols = np.rint((pts["lon"].to_numpy(float) - lon[0]) / dlon).astype(int)
+    ny, nx = ocean.shape
+    ok = (rows >= 0) & (rows < ny) & (cols >= 0) & (cols < nx)
+    out = np.zeros((ny, nx))
+    np.add.at(out, (rows[ok], cols[ok]), pts["value"].to_numpy(float)[ok])
+    out[~ocean] = np.nan
+    return out
+
+
+def season_weights(maps: list[np.ndarray]) -> np.ndarray:
+    """24 step weights (6 per quarter) so that, after the engine rescales each quarter's map to
+    mean 1 over its fished cells, the realised effort of quarter q is proportional to its raw
+    total E_q: weight_q ∝ E_q / N_q (N_q = fished cells), normalised to sum 1."""
+    per_q = []
+    for m in maps:
+        v = np.nan_to_num(np.asarray(m, float))
+        n = int((v > 0).sum())
+        per_q.append(v.sum() / n if n else 0.0)
+    w = np.repeat(np.asarray(per_q), 6)
+    return w / w.sum() if w.sum() > 0 else np.full(24, 1 / 24)
+
+
+def _checked_page(r: dict, layer: int) -> list[dict]:
+    """The attributes of one ArcGIS query page; an error response raises (never an empty page)."""
+    if "error" in r:
+        raise RuntimeError(f"HELCOM layer {layer} query failed: {r['error']}")
+    return [f["attributes"] for f in r.get("features", [])]
+
+
+def _fetch(layer: int, where: str, fields: str) -> pd.DataFrame:
+    import httpx
+
+    url = f"{BASE}/{layer}/query"
+    rows, offset = [], 0
+    with httpx.Client(timeout=120) as c:
+        while True:
+            resp = c.get(url, params={"where": where, "outFields": fields, "returnGeometry": "false",
+                                      "f": "json", "resultOffset": offset,
+                                      "resultRecordCount": 2000})  # fmt: skip
+            resp.raise_for_status()
+            r = resp.json()
+            page = _checked_page(r, layer)
+            rows += page
+            if not page or not r.get("exceededTransferLimit"):
+                break
+            offset += len(page)
+    return pd.DataFrame(rows)
+
+
+def _write_snapshot(df: pd.DataFrame, path: Path, layer: int) -> None:
+    """Write a snapshot atomically; an empty pull never replaces a good cache."""
+    if df.empty:
+        raise RuntimeError(f"HELCOM layer {layer} returned an empty result; cache kept: {path}")
+    tmp = path.with_name(path.name + ".tmp")
+    df.to_csv(tmp, index=False)
+    tmp.replace(path)
+
+
+def _rect_centre(name: str) -> tuple[float, float]:
+    """ICES statistical rectangle (e.g. '41G4') -> centre lat, lon."""
+    lat = 36.0 + (int(name[:2]) - 1) * 0.5 + 0.25
+    letter, digit = name[2], int(name[3])
+    lon = ("ABCDEFGHJKLM".index(letter) - 5) * 10 + digit + 0.5  # F0 = 0°E, G0 = 10°E
+    return lat, lon
+
+
+def load_sources(offline: bool) -> dict[str, pd.DataFrame]:
+    SNAP.mkdir(parents=True, exist_ok=True)
+    paths = {
+        "effort": SNAP / "fishing_effort_161.csv.gz",
+        "gillnet": SNAP / "gillnet_146.csv",
+        "traps": SNAP / "traps_pots_149.csv",
+    }
+    if not offline:
+        e = _fetch(161, "year>=2016 AND year<=2021", "year,quarter,gear_group,lat,lon,kwfhr")
+        _write_snapshot(e, paths["effort"], 161)
+        _write_snapshot(_fetch(146, "1=1", "ICESNAME,Total"), paths["gillnet"], 146)
+        _write_snapshot(_fetch(149, "1=1", "ICESNAME,Total"), paths["traps"], 149)
+        (SNAP / "fishing_layers_README.md").write_text(
+            f"HELCOM MADS Human_Activities layers 161 (effort 2016-2021), 146 (gillnet 2007) and "
+            f"149 (traps and pots 2007), retrieved {datetime.now(UTC).date()} by "
+            f"scripts/build_baltic_fleet_maps.py. Data can be used freely given the source is "
+            f"cited (HELCOM; effort: ICES WGSFD VMS/logbook data call).\n"
+        )
+    return {k: pd.read_csv(p) for k, p in paths.items()}
+
+
+def build(offline: bool = False) -> dict:
+    sys.path.insert(0, str(REPO))
+    from osmose.config.reader import OsmoseConfigReader
+    from osmose.engine import PythonEngine
+
+    raw = dict(
+        OsmoseConfigReader().read(
+            str(REPO / "data" / "baltic_spatial" / "baltic_all-parameters.csv")
+        )
+    )
+    g = PythonEngine()._resolve_grid(raw)
+    lat, lon, ocean = np.asarray(g.lat), np.asarray(g.lon), np.asarray(g.ocean_mask, bool)
+    src = load_sources(offline)
+    eff = src["effort"].rename(columns={"kwfhr": "value"})
+    eff = eff[eff["year"].isin(list(YEARS))]
+    coastal_2007 = pd.concat([src["gillnet"], src["traps"]])
+    pts07 = pd.DataFrame([(*_rect_centre(n), v) for n, v in zip(coastal_2007["ICESNAME"],
+                                                                coastal_2007["Total"].fillna(0))
+                          if isinstance(n, str) and len(n) == 4],
+                         columns=["lat", "lon", "value"])  # fmt: skip
+    annual07 = grid_effort(pts07, lat, lon, ocean)
+    maps: dict[str, list[np.ndarray]] = {}
+    for fleet, gears in FLEET_GEARS.items():
+        qmaps = []
+        for q in (1, 2, 3, 4):
+            sel = eff[eff["gear_group"].isin(gears) & (eff["quarter"] == q)]
+            m = grid_effort(sel, lat, lon, ocean) / len(YEARS)
+            if fleet == "coastalnets":
+                # Coastal nets are FLAT across the year by design. Their map mixes VMS (vessels
+                # >= 12 m) with the annual 2007 gillnet/trap catch of small boats, which has no
+                # seasonality; VMS Nets+Traps alone is strongly seasonal (Q1 0.03, Q2 2.61, Q3
+                # 0.59, Q4 0.77 of the mean, 2016-2021) but describes only the larger boats.
+                # Each quarter is rescaled to its own mean, so the season weights come out flat.
+                # VMS where it has data; else the 2007 coastal catch, each rescaled to its own
+                # mean over non-zero cells so the units combine (spec, builder-check resolutions).
+                vms_pos = np.nan_to_num(m) > 0
+                a = np.nan_to_num(annual07)
+                if vms_pos.any():
+                    m = np.where(vms_pos, m / np.nanmean(m[vms_pos]), 0.0)
+                fill = (~vms_pos) & (a > 0)
+                if fill.any():
+                    m = np.where(fill, a / a[a > 0].mean(), np.nan_to_num(m))
+                m[~ocean] = np.nan
+            qmaps.append(m)
+        maps[fleet] = qmaps
+    return {"maps": maps, "ocean": ocean, "raw_vms": eff}
+
+
+def write(maps: dict[str, list[np.ndarray]]) -> dict:
+    OUT.mkdir(parents=True, exist_ok=True)
+    season, skew = {}, {}
+    for fleet, qmaps in maps.items():
+        for q, m in enumerate(qmaps, 1):
+            file_m = np.flipud(np.where(np.isnan(m), -99.0, m))  # engine flips rows on load
+            np.savetxt(OUT / f"{fleet}_q{q}.csv", file_m, delimiter=";", fmt="%.6g")
+            pos = np.nan_to_num(m)[np.nan_to_num(m) > 0]
+            skew[f"{fleet}_q{q}"] = {
+                "fished_cells": int(pos.size),
+                "max_over_mean": float(pos.max() / pos.mean()) if pos.size else None,
+            }
+        season[fleet] = [round(float(x), 8) for x in season_weights(qmaps)]
+    (OUT / "fleet_seasonality.json").write_text(json.dumps(season, indent=1))
+    return skew
+
+
+def main() -> int:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--offline", action="store_true", help="use the cached HELCOM snapshots")
+    a = ap.parse_args()
+    built = build(offline=a.offline)
+    skew = write(built["maps"])
+    out = REPO / "docs" / "diagnostics" / "fleet_map_skew.json"
+    out.write_text(json.dumps(skew, indent=1))
+    for k, v in skew.items():
+        print(k, v)
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

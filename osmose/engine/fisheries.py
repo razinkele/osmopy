@@ -221,6 +221,22 @@ def build_fishery_model(
     return None if reduce and is_species_reducible(model, cfg) else model
 
 
+def is_mixed_fleet(cfg: dict[str, str]) -> bool:
+    """True when a v4 fisheries config is not one-fleet-per-species: some species is caught by
+    more than one fishery, or some catchability is neither 0 nor 1. Tools that read a fleet's
+    base rate as one species' F must refuse such configs."""
+    n_f = int(float(cfg.get("simulation.nfisheries", "0") or 0))
+    q_file = cfg.get("fisheries.catchability.file", "")
+    if n_f <= 0 or not q_file:
+        return False
+    path = Path(q_file)
+    if not path.is_absolute():
+        path = Path(cfg.get("_osmose.config.dir", "")) / path
+    q = pd.read_csv(path, index_col=0).to_numpy(dtype=np.float64)[:, :n_f]
+    caught = q > 0
+    return bool((caught.sum(axis=1) > 1).any() or not np.all(q[caught] == 1.0))
+
+
 def is_species_reducible(model: FisheryModel, cfg: dict[str, str]) -> bool:
     """True when the per-species path (config._parse_fisheries & co.) is exactly this model.
 

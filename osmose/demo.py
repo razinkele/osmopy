@@ -104,6 +104,7 @@ def list_demos() -> list[str]:
     return [
         "eec_full",
         "baltic_2026_11",
+        "baltic_spatial",
         "baltic",
         "bay_of_biscay",
         "eec",
@@ -169,6 +170,18 @@ DEMO_INFO: dict[str, dict[str, str]] = {
         "their biomass envelopes (5/5). The default 50-year run is a 1974–2024 hindcast. The "
         "info button gives the full description, the ICES comparison and the caveats.",
     },
+    "baltic_spatial": {
+        "title": "Baltic Sea — spatial mixed fleets (HELCOM effort)",
+        "region": "Baltic Sea, ICES SD 22–32",
+        "species": "9 focal species (cod as western + eastern stocks)",
+        "resources": "6 LTL + 2 background groups (grey seal, cormorant)",
+        "engine": "Python + C#",
+        "summary": "The November 2026 Baltic model with real fleet geography and mixed catches: "
+        "three gear fleets (pelagic trawl, demersal trawl, coastal nets) fishing where HELCOM/ICES "
+        "VMS effort shows they fish, by quarter, each landing the species its gear catches "
+        "together. Compare with the November 2026 model, which fishes every species with its own "
+        "fleet over its whole range. The info button gives the full description.",
+    },
     "minimal": {
         "title": "Minimal",
         "region": "Toy configuration",
@@ -197,7 +210,10 @@ def demo_info(name: str) -> dict[str, str] | None:
 
 
 #: Models whose bundled data directory carries a detailed description (``MODEL_INFO.md``).
-DEMO_DATA_DIR: dict[str, str] = {"baltic_2026_11": "baltic_2026_11"}
+DEMO_DATA_DIR: dict[str, str] = {
+    "baltic_2026_11": "baltic_2026_11",
+    "baltic_spatial": "baltic_spatial",
+}
 
 
 def demo_details(name: str) -> str | None:
@@ -224,6 +240,7 @@ def osmose_demo(scenario: str, output_dir: Path) -> dict:
     generators = {
         "baltic": _generate_baltic,
         "baltic_2026_11": _generate_baltic_2026_11,
+        "baltic_spatial": _generate_baltic_spatial,
         "bay_of_biscay": _generate_bay_of_biscay,
         "eec": _generate_eec,
         "eec_full": _generate_eec_full,
@@ -260,6 +277,11 @@ def _generate_baltic(output_dir: Path, subdir: str = "baltic") -> dict:
 
     config_file = config_dir / "baltic_all-parameters.csv"
     return {"config_file": config_file, "output_dir": sim_output}
+
+
+def _generate_baltic_spatial(output_dir: Path) -> dict:
+    """The Baltic with HELCOM fleet geography and mixed gear fleets (data/baltic_spatial)."""
+    return _generate_baltic(output_dir, subdir="baltic_spatial")
 
 
 def _generate_baltic_2026_11(output_dir: Path) -> dict:

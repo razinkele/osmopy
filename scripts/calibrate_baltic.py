@@ -1470,6 +1470,7 @@ def run_calibration(
     # Load base config
     reader = OsmoseConfigReader()
     base_config = reader.read(BALTIC_CONFIG)
+    _refuse_mixed_fleets(base_config)
     if a2:
         base_config = enable_a2_base_config(base_config)
         print("Chunk A2 depletion ENABLED for calibration (zoo regrowth co-optimized).", flush=True)
@@ -1946,6 +1947,7 @@ def validate_calibration(n_years: int = 50, n_seeds: int = 3, engine: str = "pyt
 
     reader = OsmoseConfigReader()
     base_config = reader.read(BALTIC_CONFIG)
+    _refuse_mixed_fleets(base_config)
     targets = load_targets()
 
     # Load best parameters from all phases
@@ -2032,6 +2034,18 @@ def validate_calibration(n_years: int = 50, n_seeds: int = 3, engine: str = "pyt
 # ---------------------------------------------------------------------------
 # CLI
 # ---------------------------------------------------------------------------
+def _refuse_mixed_fleets(cfg) -> None:
+    """The phases here optimise per-species fleet rates (fisheries.rate.base.fshN as one species'
+    F); a mixed-fleet config has no such rate. Use scripts/calibrate_mixed_fleets.py."""
+    from osmose.engine.fisheries import is_mixed_fleet
+
+    if is_mixed_fleet(dict(cfg)):
+        raise SystemExit(
+            "calibrate_baltic.py: mixed fleets are not supported (a fleet's base rate is not one "
+            "species' F). Use scripts/calibrate_mixed_fleets.py."
+        )
+
+
 def main():
     parser = argparse.ArgumentParser(description="Baltic Sea OSMOSE calibration")
     parser.add_argument(

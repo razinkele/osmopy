@@ -1,0 +1,1 @@
+HELCOM MADS Human_Activities layers 161 (effort 2016-2021), 146 (gillnet 2007) and 149 (traps and pots 2007), retrieved 2026-11-29 by scripts/build_baltic_fleet_maps.py. Data can be used freely given the source is cited (HELCOM; effort: ICES WGSFD VMS/logbook data call).

@@ -5,6 +5,7 @@ from __future__ import annotations
 import math
 
 import pandas as pd
+import pytest
 
 from osmose.calibration.fleet_rates import solve_rate, trailing_catch
 
@@ -75,3 +76,12 @@ def test_all_zero_catch_keeps_current_rate():
     s = solve_rate(lambda r: 0.0, current=0.1, target=300.0)
     assert s.rate == 0.1
     assert "zero" in s.note
+
+
+def test_realised_f_is_trailing_yield_over_biomass():
+    from osmose.calibration.fleet_rates import realised_f
+
+    y = pd.DataFrame({"Time": range(10), "cod_west": [5.0] * 5 + [10.0] * 5})
+    b = pd.DataFrame({"Time": range(10), "cod_west": [50.0] * 5 + [100.0] * 5})
+    assert realised_f(y, b, "cod_west") == pytest.approx(0.1)
+    assert realised_f(y, b.assign(cod_west=0.0), "cod_west") == 0.0  # empty stock, no crash

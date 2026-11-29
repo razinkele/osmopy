@@ -165,3 +165,21 @@ def test_the_java_note_names_the_engine_that_was_certified(certify):
     line = certify.java_cross_check_line("C#", 7, {"sprat"}, {"sprat", "herring"})
     assert "Survivor sets DIFFER with C# — C# ['sprat'], Java ['herring', 'sprat']." in line
     assert "Python" not in line
+
+
+def test_model_option_selects_the_demo(monkeypatch):
+    """--model certifies another Baltic example (e.g. baltic_spatial) with the same criterion."""
+    cert = _load_certify()
+    seen = []
+
+    def fake_demo(name, d):
+        seen.append(name)
+        raise RuntimeError("stop")
+
+    monkeypatch.setattr(cert, "osmose_demo", fake_demo)
+    monkeypatch.setattr(cert, "MODEL", "baltic_spatial")
+    try:
+        cert.certify_python({}, 1, (1,))
+    except RuntimeError:
+        pass
+    assert seen == ["baltic_spatial"]

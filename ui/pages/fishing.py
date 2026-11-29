@@ -11,6 +11,33 @@ from ui.state import AppState, sync_inputs
 FISHING_GLOBAL_KEYS: list[str] = [f.key_pattern for f in FISHING_FIELDS if not f.indexed]
 
 
+#: Upper bound on fishery panels, shared by the input box and every server-side use of the count:
+#: a loaded config cannot make the page render (or sync) more than this.
+MAX_FISHERIES = 20
+
+
+def count_fisheries(cfg: dict[str, str]) -> int:
+    """Number of fisheries in a config, in ``[0, MAX_FISHERIES]``: ``simulation.nfisheries``,
+    else the highest named fishery index + 1. Non-finite or negative values count as 0."""
+    import math
+
+    raw = cfg.get("simulation.nfisheries", "")
+    if raw:
+        try:
+            v = float(raw)
+        except ValueError:
+            v = math.nan
+        if math.isfinite(v):
+            return min(max(int(v), 0), MAX_FISHERIES)
+        return 0
+    idx = [
+        int(k.rsplit("fsh", 1)[1])
+        for k in cfg
+        if k.startswith("fisheries.name.fsh") and k.rsplit("fsh", 1)[1].isdigit()
+    ]
+    return min(max(idx) + 1, MAX_FISHERIES) if idx else 0
+
+
 def fishing_ui():
     return ui.div(
         expand_tab("Fisheries Module", "fishing"),
@@ -19,7 +46,9 @@ def fishing_ui():
                 collapsible_card_header("Fisheries Module", "fishing"),
                 ui.output_ui("fishing_global_fields"),
                 ui.hr(),
-                ui.input_numeric("n_fisheries", "Number of fisheries", value=1, min=0, max=20),
+                ui.input_numeric(
+                    "n_fisheries", "Number of fisheries", value=1, min=0, max=MAX_FISHERIES
+                ),
                 ui.output_ui("fishery_panels"),
             ),
             ui.card(
@@ -49,7 +78,7 @@ def fishing_server(input, output, session, state: AppState):
     @render.ui
     def fishery_panels():
         state.load_trigger.get()
-        n = input.n_fisheries()
+        n = min(max(int(input.n_fisheries() or 0), 0), MAX_FISHERIES)
         with reactive.isolate():
             cfg = state.config.get()
         fishery_fields = [f for f in FISHING_FIELDS if f.indexed and "fsh" in f.key_pattern]
@@ -87,8 +116,19 @@ def fishing_server(input, output, session, state: AppState):
         sync_inputs(input, state, FISHING_GLOBAL_KEYS, rendered="fishing.global")
 
     @reactive.effect
+    def sync_n_fisheries_from_config():
+        """Show one panel per fishery of the loaded config (the box used to stay at 1, hiding
+        every fishery but the first)."""
+        state.load_trigger.get()
+        with reactive.isolate():
+            cfg = state.config.get()
+        count = count_fisheries(cfg)
+        if count > 0:
+            ui.update_numeric("n_fisheries", value=count)
+
+    @reactive.effect
     def sync_fishery_inputs():
-        n = input.n_fisheries()
+        n = min(max(int(input.n_fisheries() or 0), 0), MAX_FISHERIES)
         fishery_fields = [f for f in FISHING_FIELDS if f.indexed and "fsh" in f.key_pattern]
         sync_inputs(
             input, state, collect_resolved_keys(fishery_fields, n), rendered="fishing.fisheries"
