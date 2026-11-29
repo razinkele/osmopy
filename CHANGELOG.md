@@ -4,6 +4,37 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.25.0] - 2026-11-29
+
+### Features
+
+- **baltic:** SP1b re-solved after the cod_west/flounder change (331b05d)
+- **baltic:** western cod and flounder to their ICES states (2d4147c)
+- **certify:** cod_east indicative by explicit override (1120616)
+
+### Bug Fixes
+
+- review findings (150-yr evidence committed, stale note flagged, M marked unsourced) (8955cde)
+- advisor checks — cod_east decline (not cycle), variants, driver default (798eeba)
+
+### Documentation
+
+- Baltic western cod + flounder report; replace unsourced 'lower demand' (d72fba2)
+- **spec:** Baltic western cod + flounder to their ICES states (a25b409)
+
+### Other
+
+- Merge pull request #419 from razinkele/diag/cod-west-flounder (b4ee421)
+- fleet-rate sweep tool + cod_west and flounder sweeps (3caa856)
+
+### Styling
+
+- unused variable in fleet_rate_sweep (30e0317)
+
+### Tests
+
+- cod_west leaves F_KNOWN_EXCEPTIONS (fsh0 0.85 vs ICES ~0.9) (52eeec1)
+
 ## [1.24.0] - 2026-11-29
 
 ### Features
