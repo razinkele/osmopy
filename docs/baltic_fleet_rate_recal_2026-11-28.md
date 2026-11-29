@@ -52,7 +52,8 @@ exact target: that needs higher cod rates, which lower cod biomass, and cod_east
 **Flounder's catch curve** (C#, 2 seeds): rate 0.17 → 38 kt, 0.33 → 44 kt, 0.67 → 42 kt,
 1.37 → 39 kt, 2.74 → 36 kt; 0.025 → 9.6 kt. The curve is flat across 0.17–1.37: the model's
 flounder stock is far larger than the 2020–24 ICES catch implies. ICES flounder catch fell from
-23–26 kt (2015–18) to ~8 kt (2023), mostly through lower demand rather than a smaller stock.
+23–26 kt (2015–18) to ~8 kt (2023) while the largest stock's survey index stayed flat
+(bzq.27.2425, 113–155 over 2012–2025; see docs/baltic_cod_west_flounder_2026-11-29.md).
 Matching it is a biomass-calibration question, not a rate question.
 
 ## Certification (Python, cert seeds 42 123 7 999 2024, 50 yr)
