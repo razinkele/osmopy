@@ -71,6 +71,14 @@ def season_weights(maps: list[np.ndarray]) -> np.ndarray:
     return w / w.sum() if w.sum() > 0 else np.full(24, 1 / 24)
 
 
+def effort_value(df: pd.DataFrame) -> pd.Series:
+    """Effort per record: the exact ``kwfhr`` where layer 161 gives one, else the midpoint of the
+    record's class (``kwfhr_cl``..``kwfhr_ch``). Records without an exact value carry kwfhr = 0
+    and only a class; reading kwfhr alone counted them as no effort (48-95% of records)."""
+    mid = (df["kwfhr_cl"].astype(float) + df["kwfhr_ch"].astype(float)) / 2.0
+    return df["kwfhr"].astype(float).where(df["kwfhr"].astype(float) > 0, mid.clip(lower=0))
+
+
 def season_weights_from_totals(totals: list[float], maps: list[np.ndarray]) -> np.ndarray:
     """24 step weights so that realised effort per quarter is proportional to ``totals`` after the
     engine rescales each quarterly map to mean 1 over its fished cells: w_q ∝ totals_q / N_q."""
@@ -133,7 +141,7 @@ def _write_snapshot(df: pd.DataFrame, path: Path, layer: int) -> None:
     """Write a snapshot atomically; an empty pull never replaces a good cache."""
     if df.empty:
         raise RuntimeError(f"HELCOM layer {layer} returned an empty result; cache kept: {path}")
-    tmp = path.with_name(path.name + ".tmp")
+    tmp = path.with_name(path.name.replace(path.suffix, "") + ".tmp" + path.suffix)  # keep .gz
     df.to_csv(tmp, index=False)
     tmp.replace(path)
 
@@ -154,7 +162,11 @@ def load_sources(offline: bool) -> dict[str, pd.DataFrame]:
         "traps": SNAP / "traps_pots_149.csv",
     }
     if not offline:
-        e = _fetch(161, "year>=2016 AND year<=2021", "year,quarter,gear_group,lat,lon,kwfhr")
+        e = _fetch(
+            161,
+            "year>=2016 AND year<=2021",
+            "year,quarter,gear_group,lat,lon,kwfhr,kwfhr_cl,kwfhr_ch,anonymous",
+        )
         _write_snapshot(e, paths["effort"], 161)
         _write_snapshot(_fetch(146, "1=1", "ICESNAME,Total"), paths["gillnet"], 146)
         _write_snapshot(_fetch(149, "1=1", "ICESNAME,Total"), paths["traps"], 149)
@@ -180,7 +192,8 @@ def build(offline: bool = False) -> dict:
     g = PythonEngine()._resolve_grid(raw)
     lat, lon, ocean = np.asarray(g.lat), np.asarray(g.lon), np.asarray(g.ocean_mask, bool)
     src = load_sources(offline)
-    eff = src["effort"].rename(columns={"kwfhr": "value"})
+    eff = src["effort"].copy()
+    eff["value"] = effort_value(eff)
     eff = eff[eff["year"].isin(list(YEARS))]
     coastal_2007 = pd.concat([src["gillnet"], src["traps"]])
     annual07 = spread_rectangles(coastal_2007, lat, lon, ocean)

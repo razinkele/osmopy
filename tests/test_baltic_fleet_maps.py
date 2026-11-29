@@ -171,3 +171,23 @@ def test_coastal_season_follows_quarterly_totals():
     assert realised[1] / realised[0] == pytest.approx(2.61 / 0.03)
     assert realised[3] / realised[2] == pytest.approx(0.77 / 0.59)
     assert w.sum() == pytest.approx(1.0)
+
+
+def test_effort_uses_class_midpoint_when_the_value_is_withheld():
+    """Layer 161 gives an exact kwfhr only on some records; the rest carry kwfhr 0 and a class
+    (kwfhr_cl..kwfhr_ch). Reading kwfhr alone made 48-95% of records zero effort."""
+    from scripts.build_baltic_fleet_maps import effort_value
+
+    df = pd.DataFrame(
+        {"kwfhr": [4045.0, 0.0, 0.0], "kwfhr_cl": [0, 0, 5850], "kwfhr_ch": [5850, 5850, 11700]}
+    )
+    assert effort_value(df).tolist() == [4045.0, 2925.0, 8775.0]
+
+
+def test_snapshot_write_keeps_gzip(tmp_path):
+    from scripts.build_baltic_fleet_maps import _write_snapshot
+
+    p = tmp_path / "s.csv.gz"
+    _write_snapshot(pd.DataFrame({"a": [1, 2]}), p, layer=161)
+    assert p.read_bytes()[:2] == b"\x1f\x8b"  # really gzip, not a renamed plain CSV
+    assert pd.read_csv(p)["a"].tolist() == [1, 2]
