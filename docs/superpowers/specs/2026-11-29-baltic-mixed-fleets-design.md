@@ -153,3 +153,32 @@ tests the geography itself.
 
 Paging and caching details, the c-square → cell assignment rule (centroid-in-cell), the
 quarter → step mapping (above), and report layout.
+
+## Builder-check resolutions (2026-11-29; implementer's calls unless marked)
+
+- **Sprat target:** owner decision (see Goals §3). Recommended: ICES 2020–24 catch, like herring.
+- **coastal_nets map:** use HELCOM 161 `Nets`+`Traps` effort where VMS has data; elsewhere use
+  2007 gillnet + traps tonnes (layer 146 + the traps/pots layer), after rescaling each source to
+  its own mean over its non-zero cells so the units combine. Seasonality comes from VMS `Nets`
+  quarterly totals only; the annual 2007 layers carry none.
+- **Catchability splits:** the denominators are ICES 2007 catches from the in-repo SAG snapshots
+  (herring: sum of 4 stocks; flounder: sum of 4 stocks; cod: each stock). Traps/pots count as
+  nets. The split is calibrated **once**, so that the realised catch split
+  (`yieldByFishery`) on the first evaluation with real maps matches the data share. It is then
+  frozen and never refitted. This fixes the problem that a catchability split only equals a catch
+  split when fleets have equal effort and overlap.
+- **Step-1 no-op:** each species sits in exactly one fleet (herring and sprat in pelagic_trawl;
+  cod and flounder in demersal_trawl; percids, smelt and stickleback in coastal_nets, stickleback
+  keeping a50 1 by sitting in pelagic_trawl). Allowed exceptions: smelt (a50 3 → 2). Mixed splits
+  arrive in step 2.
+- **Joint convergence:** herring, cod_east and flounder must all be within ±10% of target at the
+  same time on the final config (repeat passes until so), then the cod_west SSB sweep. The
+  unassessed species' targets are their v1.25.0 catches: 5-seed (cert seeds) trailing-5-yr means
+  measured in step 1.
+- **F fence** (`test_no_severe_f_rate_drift`): model F becomes **realised** F = yield ÷ biomass
+  (≥ cutoff age) per species; western cod's cliff is re-read on that scale.
+- **VMS gaps** (no Russian data, vessels <12 m): accepted and documented bias; no infilling. The
+  stock-area yield comparison reports it.
+- **Java:** the Baltic config already cannot run on Java (oxygen–benthos coupling). The
+  certifier's `--java` arm and the background staging refuse mixed-fleet configs with a clear
+  message; they are not ported.
