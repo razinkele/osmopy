@@ -385,22 +385,24 @@ JOINT_TOL: float = 0.05
 # bisection floats as printed in docs/diagnostics/sp1b_solve.log, means from one evaluation of
 # the pair. 2026-11-28: re-solved after the fleet-rate recal (fsh0/fsh1/fsh8); the rates came out
 # identical, only the SP1-off baselines moved (cod_east 119836 -> 109722 t, cod_west 11253 -> 8795 t).
+# 2026-11-29: re-solved after cod_west fsh0 0.182 -> 0.85 and flounder M 0.006 -> 0.3; both rates
+# moved (cod_east 9.029 -> 9.066, cod_west 8.940 -> 9.133), baselines cod_east 105389 t, cod_west 2911 t.
 RECAL_RATES: dict[str, StockRecal] = {
     "cod_east": StockRecal(
-        rate=9.029238447974219,
+        rate=9.06638561653933,
         d0=10.15686139,
-        baseline=109721.77767964108,
-        mean_on=107827.19127186888,
-        rel_err=0.017267186586275424,
-        note="solved 2026-11-28 (fleet-rate recal to ICES 2020-24 catch) sweep 1: converged; joint -1.73%",
+        baseline=105389.06091597541,
+        mean_on=106923.57846915237,
+        rel_err=0.014560501249749287,
+        note="solved 2026-11-29 (cod_west fsh0 0.85, flounder M 0.3) sweep 1: converged; joint +1.46%",
     ),
     "cod_west": StockRecal(
-        rate=8.940153384902565,
+        rate=9.133417496067587,
         d0=10.44415425,
-        baseline=8795.078533829841,
-        mean_on=8694.774187340341,
-        rel_err=0.011404599299902118,
-        note="solved 2026-11-28 (fleet-rate recal to ICES 2020-24 catch) sweep 1: converged; joint -1.14%",
+        baseline=2910.693830917953,
+        mean_on=2864.0897602783007,
+        rel_err=0.016011326971121124,
+        note="solved 2026-11-29 (cod_west fsh0 0.85, flounder M 0.3) sweep 1: converged; joint -1.60%",
     ),
 }
 
