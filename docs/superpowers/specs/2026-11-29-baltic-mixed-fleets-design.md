@@ -54,8 +54,8 @@ gillnet fishery has shrunk since.
    per species, keeping its split. That keeps a 1-D solve per stock, reusing
    `osmose/calibration/fleet_rates.py`:
    - herring, cod_east, flounder → catch target (ICES 2020–24), as before;
-   - sprat → **owner decision pending** (its ICES-F anchor was a base rate under uniform effort;
-     under real maps a base rate is no longer the stock's F);
+   - sprat → **ICES 2020–24 catch target** (owner decision 2026-11-29; its old ICES-F anchor was
+     a base rate under uniform effort, which real maps make meaningless);
    - **cod_west → SSB in band (5.3–9.1 kt)** by sweep, as in v1.25.0 (high-F side);
    - perch, pike-perch, smelt, stickleback → their v1.25.0 **catch** (smelt's selectivity age
      changes, so a fixed F would not reproduce it).
@@ -145,7 +145,7 @@ tests the geography itself.
 ## Success criteria
 
 - 3 fleets, 12 quarterly maps, catchability matrix; land never fished; every species reachable.
-- Catch within ±10% of ICES target for herring, cod_east, flounder; sprat at its F anchor;
+- Catch within ±10% of ICES target for herring, cod_east, flounder and sprat;
   cod_west SSB in band on 8 Python seeds.
 - Certification 5/5 assessed, persists 9/9; full + C# suites green.
 
@@ -156,7 +156,7 @@ quarter → step mapping (above), and report layout.
 
 ## Builder-check resolutions (2026-11-29; implementer's calls unless marked)
 
-- **Sprat target:** owner decision (see Goals §3). Recommended: ICES 2020–24 catch, like herring.
+- **Sprat target:** ICES 2020–24 catch (owner decision).
 - **coastal_nets map:** use HELCOM 161 `Nets`+`Traps` effort where VMS has data; elsewhere use
   2007 gillnet + traps tonnes (layer 146 + the traps/pots layer), after rescaling each source to
   its own mean over its non-zero cells so the units combine. Seasonality comes from VMS `Nets`
