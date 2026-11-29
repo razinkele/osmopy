@@ -35,6 +35,15 @@ def trailing_catch(yield_df: pd.DataFrame, species: str, n_years: int = 5) -> fl
     return float(np.mean(yield_df[species].to_numpy(dtype=float)[-n_years:]))
 
 
+def realised_f(
+    yield_df: pd.DataFrame, biomass_df: pd.DataFrame, species: str, n_years: int = 5
+) -> float:
+    """Realised fishing mortality: trailing-``n_years`` mean yield over mean biomass (0 if the
+    stock is empty). Under non-uniform effort maps this, not a base rate, is the stock's F."""
+    b = trailing_catch(biomass_df, species, n_years)
+    return trailing_catch(yield_df, species, n_years) / b if b > 0 else 0.0
+
+
 def sweep_rates(current: float, target_ratio: float, n: int = 5) -> list[float]:
     """``n`` log-spaced rates spanning ``current`` and ``current * target_ratio``, with a factor-2
     margin on each side."""

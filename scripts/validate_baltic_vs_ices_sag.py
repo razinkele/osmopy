@@ -141,35 +141,6 @@ def _ices_ssb_envelope(
     return min(yearly_totals), max(yearly_totals)
 
 
-def _parse_model_fishing_rates() -> dict[int, float]:
-    """Parse `fisheries.rate.base.fshN;value` rows from the fishing CSV.
-
-    Assumes ';' separator — OSMOSE config reader auto-detects per-line, but
-    this helper is scoped to the single prefix `fisheries.rate.base.fsh`
-    which is ';'-formatted by convention. If the separator ever shifts
-    (e.g. '=' or ','), the row will fail parsing and the error carries
-    file:line context so the drift is obvious at CI time rather than
-    silently dropped.
-    """
-    rates: dict[int, float] = {}
-    with FISHING_CSV.open() as f:
-        for lineno, raw in enumerate(f, 1):
-            line = raw.strip()
-            if not line or line.startswith("#"):
-                continue
-            if not line.startswith("fisheries.rate.base.fsh"):
-                continue
-            key, sep, value = line.partition(";")
-            if sep != ";" or not value:
-                raise ValueError(f"{FISHING_CSV}:{lineno}: expected ';' separator in {raw!r}")
-            try:
-                idx = int(key.rsplit(".fsh", 1)[1])
-                rates[idx] = float(value.strip())
-            except (ValueError, IndexError) as e:
-                raise ValueError(f"{FISHING_CSV}:{lineno}: parse failure for {raw!r}") from e
-    return rates
-
-
 def _parse_model_targets() -> list[dict]:
     """Parse biomass targets, excluding `catch`-type rows.
 
@@ -185,18 +156,34 @@ def _parse_model_targets() -> list[dict]:
     return [row for row in reader if row.get("reference_point_type", "biomass") != "catch"]
 
 
-# Model species → fsh index (from baltic_param-fishing.csv fisheries.name.fshN rows).
-_SPECIES_FSH_INDEX = {
-    "cod_west": 0,  # fsh0 trawlcod
-    "cod_east": 8,  # fsh8 trawlcodeast (appended by the 2026-07-25 split)
-    "herring": 1,
-    "sprat": 2,
-    "flounder": 3,
-    "perch": 4,
-    "pikeperch": 5,
-    "smelt": 6,
-    "stickleback": 7,
-}
+def _species_nominal_f(fishing_csv: Path) -> dict[str, float]:
+    """Nominal model F per species: sum over fleets of base rate x catchability.
+
+    Works for one-fleet-per-species configs (each species' base rate) and for mixed fleets
+    (one species caught by several gears, catchability != 1). It is NOMINAL: under
+    non-uniform effort maps the realised F also depends on how the stock overlaps the effort;
+    the output validator (validate_outputs_vs_ices.py) reports realised F from a run.
+    """
+    import pandas as pd
+
+    kv: dict[str, str] = {}
+    for raw in fishing_csv.read_text().splitlines():
+        line = raw.strip()
+        if line and not line.startswith("#") and ";" in line:
+            k, _, v = line.partition(";")
+            kv[k.strip().lower()] = v.strip()
+    n_f = int(float(kv.get("simulation.nfisheries", "0") or 0))
+    names = [kv.get(f"fisheries.name.fsh{f}", "").replace("_", "").replace("-", "").lower()
+             for f in range(n_f)]  # fmt: skip
+    rates = [float(kv.get(f"fisheries.rate.base.fsh{f}", "0") or 0) for f in range(n_f)]
+    q = pd.read_csv(fishing_csv.parent / kv["fisheries.catchability.file"], index_col=0)
+    q.columns = [str(c).replace("_", "").replace("-", "").lower() for c in q.columns]
+    out: dict[str, float] = {}
+    for sp, row in q.iterrows():
+        out[str(sp)] = float(
+            sum(rates[f] * float(row.get(names[f], 0.0)) for f in range(n_f) if names[f] in row)
+        )
+    return out
 
 
 def _f_is_relative(manifest: dict, stock: str) -> bool:
@@ -213,7 +200,7 @@ def _f_is_relative(manifest: dict, stock: str) -> bool:
     return f_type["description"].strip() != "F" or f_type["units"].strip().lower() == "ratio"
 
 
-def _compare_f_rates(manifest: dict, model_fsh: dict[int, float]) -> list[FComparison]:
+def _compare_f_rates(manifest: dict, model_f_by_species: dict[str, float]) -> list[FComparison]:
     """Compare model F against ICES SSB-weighted F per species.
 
     Unit handling: F itself is dimensionless (per-year mortality), but the
@@ -245,10 +232,7 @@ def _compare_f_rates(manifest: dict, model_fsh: dict[int, float]) -> list[FCompa
     units = manifest.get("units_by_stock", {})
     out: list[FComparison] = []
     for species, stocks in manifest["model_species_to_ices_stocks"].items():
-        idx = _SPECIES_FSH_INDEX.get(species)
-        if idx is None:
-            continue
-        model_f = model_fsh.get(idx)
+        model_f = model_f_by_species.get(species)
         if model_f is None:
             continue
         if not stocks:
@@ -348,11 +332,11 @@ def _validate_snapshot_coverage(manifest: dict) -> None:
 def run(*, write_report: bool = True) -> dict:
     manifest = _load_manifest()
     _validate_snapshot_coverage(manifest)
-    model_fsh = _parse_model_fishing_rates()
+    model_f = _species_nominal_f(FISHING_CSV)
     targets = _parse_model_targets()
 
     report = {
-        "f_rates": [f.__dict__ for f in _compare_f_rates(manifest, model_fsh)],
+        "f_rates": [f.__dict__ for f in _compare_f_rates(manifest, model_f)],
         "biomass_envelopes": [b.__dict__ for b in _compare_biomass(manifest, targets)],
         "reference_points": _collect_reference_points(manifest),
         "units_by_stock": manifest.get("units_by_stock", {}),

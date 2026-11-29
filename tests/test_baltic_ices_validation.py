@@ -205,10 +205,11 @@ def test_both_cod_stocks_get_f_rows_from_their_own_fishery(report, validator_mod
     assert f_rows["cod_east"]["excluded_index_stocks"] == []
     assert f_rows["cod_east"]["ices_f_weighted"] is None
     assert f_rows["cod_east"]["in_tolerance"] is None
-    # Each stock reads its OWN fishery (fsh0 vs fsh8) — assert the mapping, not the values,
-    # which could legitimately coincide.
-    idx = validator_module._SPECIES_FSH_INDEX
-    assert (idx["cod_west"], idx["cod_east"]) == (0, 8)
+    # Each stock reads its OWN fishing (catchability rows differ), not a shared one.
+    nominal = validator_module._species_nominal_f(validator_module.FISHING_CSV)
+    assert f_rows["cod_west"]["model_f"] == pytest.approx(nominal["cod_west"])
+    assert f_rows["cod_east"]["model_f"] == pytest.approx(nominal["cod_east"])
+    assert nominal["cod_west"] != nominal["cod_east"]
 
 
 def test_both_cod_stocks_get_biomass_rows(report):
@@ -365,3 +366,27 @@ def test_write_report_preserves_hand_written_findings(validator_module, tmp_path
     assert "## Findings and Recommended Follow-ups" in out
     assert "keep me: cod_west 0.04x rationale" in out
     assert out.count("## Findings and Recommended Follow-ups") == 1
+
+
+def test_nominal_f_sums_catchability_times_rate_over_fleets(validator_module, tmp_path):
+    """Model F per species = sum over fleets of base rate x catchability, so a mixed-fleet
+    config (one species in several fleets, catchability != 1) reads correctly."""
+    fishing = tmp_path / "fishing.csv"
+    fishing.write_text(
+        "simulation.nfisheries;2\n"
+        "fisheries.name.fsh0;trawl\nfisheries.name.fsh1;nets\n"
+        "fisheries.rate.base.fsh0;0.5\nfisheries.rate.base.fsh1;2.0\n"
+        "fisheries.catchability.file;q.csv\n"
+    )
+    (tmp_path / "q.csv").write_text(",trawl,nets\ncod_west,0.4,0.1\nherring,1,0\nsprat,0,0\n")
+    f = validator_module._species_nominal_f(fishing)
+    assert f["cod_west"] == pytest.approx(0.5 * 0.4 + 2.0 * 0.1)
+    assert f["herring"] == pytest.approx(0.5)
+    assert f["sprat"] == 0.0
+
+
+def test_production_nominal_f_matches_single_fleet_rates(validator_module):
+    """On today's one-fleet-per-species config the nominal F is each species' base rate."""
+    f = validator_module._species_nominal_f(validator_module.FISHING_CSV)
+    assert f["cod_west"] == pytest.approx(0.85)
+    assert f["flounder"] == pytest.approx(0.15)
