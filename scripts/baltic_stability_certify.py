@@ -108,8 +108,9 @@ TARGET_WEIGHT = _load_target_weights()
 INDICATIVE_OVERRIDE: dict[str, str] = {
     "cod_east": (
         "its 70 kt target is the 2018-22 exception (ICES publishes cod.27.24-32 SSB only as a "
-        "relative index since), and its biomass cycles with a ~14-yr period in phase on every "
-        "seed, so a fixed-window floor verdict reads the phase, not the stock (2026-11-29)"
+        "relative index since), and a 50-yr run is still in its decline: over 150 yr it settles "
+        "at ~33-35 kt from year ~70 (on v1.24.0 as well), so the final-decade window scores a "
+        "transient. OPEN: its long-run level is half the target (2026-11-29)"
     ),
 }
 ASSESSED = [

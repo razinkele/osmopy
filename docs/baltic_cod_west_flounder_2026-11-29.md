@@ -11,7 +11,7 @@ Spec: `docs/superpowers/specs/2026-11-29-baltic-cod-west-flounder-design.md` · 
 | flounder additional M (`mortality.additional.rate.sp3`) | 0.006 → **0.3** /yr | almost no natural death made heavy fishing the only brake |
 | fsh3 flounder rate | 1.368 → **0.15** | ICES has flounder lightly fished (F/Fmsy 0.1–0.45, B/Bmsy 1.0–1.7) |
 | fsh8 eastern cod rate | 0.044 → **0.0315** | re-solved to ICES catch once its floor stopped binding |
-| certifier tiering | cod_east assessed → **indicative** (explicit override) | its target is the 2018–22 exception, and it cycles (below) |
+| certifier tiering | cod_east assessed → **indicative** (explicit override) | its target is the 2018–22 exception, and a 50-yr run scores its decline (below) |
 
 **Result:** certification **assessed 4/4** (before 3/4 under the same tiering); all 9 species
 persist; legacy figure 7/9. Western cod is inside the ICES SSB envelope for the first time
@@ -73,10 +73,14 @@ had full text withheld). Additional M is acting as the knob that reconciles the 
 the literature biomass envelope ("ICES Baltic flounder combined … rough estimate"). A better
 flounder biomass reference would let M come down.
 
-**Eastern cod cycles; it is not at equilibrium.** Annual biomass over years 30–48:
-98 → 114 → 105 → 85 → 71 → 61 → 71 → 76 → 64 → 52 kt, with a ~14-yr period in phase on every
-seed (forcing-driven). Its 60 kt floor verdict depended on which phase a window caught (58 kt on a
-trailing-5-yr mean, 61–64 kt on the final decade). Its 70 kt target is also the 2018–22 exception.
+**Eastern cod is still declining at year 50; it is not at equilibrium.** A first reading of years
+30–48 (98 → 114 → 105 → 85 → 71 → 61 → 71 → 76 → 64 → 52 kt) looked like a ~14-yr cycle. A
+150-yr run (C#, seeds 42 and 123) shows a decline instead: about 96 kt at year 30, 61 kt at 40,
+46 kt at 50, then a **plateau at ~33 kt from year ~70 to 150**. **This is not caused by this
+change:** v1.24.0 (master) does the same, plateauing at ~35 kt (seed 42). This change lowers the
+plateau by about 6%. So every 50-yr certification of eastern cod since at least v1.24.0 has scored
+the transient (61–64 kt final decade) rather than the stock. Its long-run level is half its 70 kt
+target, which is also the 2018–22 exception. **OPEN for the owner.**
 It is now INDICATIVE through `INDICATIVE_OVERRIDE` in `scripts/baltic_stability_certify.py`, not
 the CSV `weight` column, which calibration objectives also read. `persists` still binds.
 
@@ -92,6 +96,11 @@ the CSV `weight` column, which calibration objectives also read. `persists` stil
 | *stickleback (indicative)* | 57–75k ✓ | 55–65k ✓ | 50–500k |
 | **assessed** | **3/4** | **4/4** | |
 | indicative | 3/5 | 3/5 | |
+
+Western cod's pass is thin: its highest seed reads 8.9k against the 9.1k ceiling. The certifier
+compares `biomass()` (fish ≥ 0.5 yr, immature included) with an SSB range, which reads ~10–20%
+high for this stock; on the SSB output the validator puts it at 0.97–1.04× ICES. A change that
+raises western cod by a few percent will flip this verdict.
 
 ## Catch vs ICES 2020–24 (Python, 5 cert seeds; `cwf_final_catch.json`)
 
@@ -121,7 +130,23 @@ western cod fishing removes some cod predation on both.
 Re-solved (`docs/diagnostics/sp1b_solve.json`). Both rates moved this time: cod_east 9.029 →
 9.066, cod_west 8.940 → 9.133. Baselines cod_east 105 389 t, cod_west 2 911 t (15-yr runs).
 
-## Not changed
+## Demo variants (checked on C#, 50 yr, seeds 42 and 123, against master)
 
-`data/baltic_ev` and `data/baltic_a2` are separately calibrated variants with their own
-fishing/mortality values; left as they are.
+`baltic_a2` and `baltic_depensation` take production's fishing rates. `baltic_a2` keeps its own
+flounder M (0.0045); `baltic_depensation` takes M 0.3. Both were **already broken on master
+(v1.24.0)**:
+
+| variant | master (v1.24.0) | this branch |
+|---|---|---|
+| `baltic_depensation` western cod | **0, extinct** | 0, extinct |
+| `baltic_a2` eastern cod | **0, extinct** | declines to ~1.7 kt |
+| `baltic_a2` flounder | ~530 kt | ~870 kt (low M + low F) |
+
+Not fixed here; they need their own calibration. `data/baltic_ev` has its own fishing file and is
+unaffected.
+
+## Western cod margin
+
+A 0.1 rise in fsh0 (0.85 → 0.95) takes western cod's SSB below its band, and 1.05 is near collapse.
+Any scenario that adds cod mortality (more seals, cormorants, a closure ending) will push it over.
+Over 150 yr (C#) it holds at 8.4–9.4 kt, the top of its band.

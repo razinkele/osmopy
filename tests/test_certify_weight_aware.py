@@ -45,7 +45,8 @@ def test_tiers_partition_focal_by_weight():
 def test_the_unassessed_species_are_the_indicative_ones():
     """ICES assesses none of these four; they must never drive the headline verdict. cod_east
     joins them by override (2026-11-29): its 70 kt target is the 2018-22 exception ICES can no
-    longer give in tonnes, and its biomass cycles ~14 yr, so a window floor verdict is phase."""
+    longer give in tonnes, and a 50-yr run scores its decline (it plateaus at ~33-35 kt only from
+    year ~70), so the floor verdict reads a transient."""
     assert set(cert.INDICATIVE) == {"perch", "pikeperch", "smelt", "stickleback", "cod_east"}
     assert set(cert.ASSESSED) == {"cod_west", "herring", "sprat", "flounder"}
 

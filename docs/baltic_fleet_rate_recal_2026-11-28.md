@@ -94,6 +94,9 @@ sprat rate moves toward SMS; herring moves away, because the herring stock it is
 
 ## What did not move
 
+- **SUPERSEDED 2026-11-29** (`docs/baltic_cod_west_flounder_2026-11-29.md`): the conclusion below was
+  wrong. Western cod reaches its ICES SSB at F ≈ 0.85 on the high-F side of the catch dome, which
+  this run's lower-F solver never searched. Fishing was the lever after all.
 - **cod_west's SSB is still ~2× ICES** even with F 4.7× higher. Fishing explains only part of the
   overshoot. The next lever is biological (recruitment or the SP1 larval pathway), not fishing.
 - **Flounder** (see above).
