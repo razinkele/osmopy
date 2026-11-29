@@ -105,6 +105,8 @@ TARGET_WEIGHT = _load_target_weights()
 ASSESSED = [sp for sp in FOCAL if TARGET_WEIGHT[sp] > INDICATIVE_MAX_WEIGHT]
 INDICATIVE = [sp for sp in FOCAL if TARGET_WEIGHT[sp] <= INDICATIVE_MAX_WEIGHT]
 CERT_SEEDS = (42, 123, 7, 999, 2024)
+#: The Baltic example certified (--model); the envelopes are the same for every Baltic variant.
+MODEL = "baltic"
 
 # Python-only features with no Java-jar equivalent: the Java cross-check arm runs with these
 # pinned off and SAYS so, keeping the arm runnable while labelling the divergence
@@ -139,7 +141,7 @@ def pin_java_incompatible(cfg: dict) -> tuple[dict, list[str]]:
 def _prepare_java_cfg(params: dict[str, str]) -> tuple[dict, list[str]]:
     """Demo config + params + Java pinning — the exact config certify_java stages (test seam)."""
     tmp = Path(tempfile.mkdtemp())
-    res = osmose_demo("baltic", tmp)
+    res = osmose_demo(MODEL, tmp)
     cfg = dict(OsmoseConfigReader().read(str(res["config_file"])))
     cfg.update(params)  # bake the recalibrated params into the config
     cfg, pinned = pin_java_incompatible(cfg)
@@ -202,7 +204,7 @@ def certify_python(
     carried in a results JSON.
     """
     tmp = Path(tempfile.mkdtemp())
-    res = osmose_demo("baltic", tmp)
+    res = osmose_demo(MODEL, tmp)
     cfg = dict(OsmoseConfigReader().read(str(res["config_file"])))
     cfg["simulation.time.nyear"] = str(n_years)
     cfg.update(params)
@@ -252,7 +254,7 @@ def certify_java(params: dict[str, str], n_years: int) -> dict | None:
 
     cfg, _pinned = _prepare_java_cfg(params)
     tmp = Path(tempfile.mkdtemp())
-    res = osmose_demo("baltic", tmp)
+    res = osmose_demo(MODEL, tmp)
     stage = tmp / "stage"
     # Writes the master, stages background species (overrides incl. output.cutoff.enabled=false),
     # and reconciles names/matrices so Java can resolve cod_west/cod_east. Shared with the Run
@@ -449,6 +451,9 @@ def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__)
     ap.add_argument("--params", default="current", help="'current' or a stability_sweep.json path")
     ap.add_argument("--years", type=int, default=50)
+    ap.add_argument(
+        "--model", default="baltic", help="Baltic example to certify (e.g. baltic_spatial)"
+    )
     ap.add_argument("--seeds", type=int, nargs="+", default=list(CERT_SEEDS))
     ap.add_argument(
         "--seeding-mode",
@@ -472,6 +477,8 @@ def main() -> int:
     ap.add_argument("--java", action="store_true", help="also run a single Java 4.4.1 cross-check")
     ap.add_argument("--out", default="docs/baltic_stability_certification_2026-07-01.md")
     args = ap.parse_args()
+    global MODEL
+    MODEL = args.model
 
     params = _load_params(args.params)
     label = ENGINE_LABELS[args.engine]
