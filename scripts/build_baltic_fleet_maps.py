@@ -2,13 +2,13 @@
 """Build the Baltic gear-fleet effort maps and seasonality from HELCOM data (mixed-fleets spec).
 
 Sources (HELCOM MADS `Human_Activities` MapServer, cached under
-data/baltic/reference/helcom_snapshots/):
+data/baltic_spatial/reference/helcom_snapshots/):
   161  ICES WGSFD VMS+logbook effort, kW*fishing-hours per c-square, quarterly 2016-2021, by gear
   146  commercial gillnet catch, tonnes per ICES rectangle, 2007
   149  commercial traps and pots catch, tonnes per ICES rectangle, 2007
 
-Writes data/baltic/fishing/<fleet>_q<1..4>.csv (12 maps, in the FILE orientation: the engine
-flips rows on load) and data/baltic/fishing/fleet_seasonality.json (24 step weights per fleet
+Writes data/baltic_spatial/fishing/<fleet>_q<1..4>.csv (12 maps, in the FILE orientation: the engine
+flips rows on load) and data/baltic_spatial/fishing/fleet_seasonality.json (24 step weights per fleet
 that undo the engine's per-map mean-1 normalisation, so realised effort per quarter follows the
 data).
 
@@ -27,8 +27,8 @@ import numpy as np
 import pandas as pd
 
 REPO = Path(__file__).resolve().parents[1]
-SNAP = REPO / "data" / "baltic" / "reference" / "helcom_snapshots"
-OUT = REPO / "data" / "baltic" / "fishing"
+SNAP = REPO / "data" / "baltic_spatial" / "reference" / "helcom_snapshots"
+OUT = REPO / "data" / "baltic_spatial" / "fishing"
 BASE = "https://maps.helcom.fi/arcgis/rest/services/MADS/Human_Activities/MapServer"
 
 #: fleet -> HELCOM layer-161 gear groups whose effort makes its map
@@ -124,7 +124,7 @@ def build(offline: bool = False) -> dict:
     from osmose.engine import PythonEngine
 
     raw = dict(
-        OsmoseConfigReader().read(str(REPO / "data" / "baltic" / "baltic_all-parameters.csv"))
+        OsmoseConfigReader().read(str(REPO / "data" / "baltic_spatial" / "baltic_all-parameters.csv"))
     )
     g = PythonEngine()._resolve_grid(raw)
     lat, lon, ocean = np.asarray(g.lat), np.asarray(g.lon), np.asarray(g.ocean_mask, bool)

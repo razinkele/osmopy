@@ -11,7 +11,7 @@ each species' F lives in its catchability row.
 - ``build_mapped(dir, q)``: real HELCOM maps (fishing/<fleet>_q<n>.csv, one per quarter) and the
   per-fleet seasonality weights (fishing/fleet_seasonality.json), with catchability matrix ``q``.
 
-    PYTHONPATH=. python scripts/build_baltic_mixed_fleets.py --noop [--dir data/baltic]
+    PYTHONPATH=. python scripts/build_baltic_mixed_fleets.py --noop [--dir data/baltic_spatial]
 """
 
 from __future__ import annotations
@@ -131,7 +131,7 @@ def build_mapped(d: Path, q: pd.DataFrame, note: str) -> None:
 
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--dir", default=str(REPO / "data" / "baltic"))
+    ap.add_argument("--dir", default=str(REPO / "data" / "baltic_spatial"))
     ap.add_argument("--noop", action="store_true")
     a = ap.parse_args()
     if not a.noop:

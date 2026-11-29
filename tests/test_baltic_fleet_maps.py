@@ -81,7 +81,7 @@ def baltic():
     from osmose.engine import PythonEngine
     from osmose.engine.config import _load_spatial_csv
 
-    d = Path(__file__).resolve().parents[1] / "data" / "baltic"
+    d = Path(__file__).resolve().parents[1] / "data" / "baltic_spatial"
     raw = dict(OsmoseConfigReader().read(str(d / "baltic_all-parameters.csv")))
     ocean = np.asarray(PythonEngine()._resolve_grid(raw).ocean_mask, bool)
     maps = {

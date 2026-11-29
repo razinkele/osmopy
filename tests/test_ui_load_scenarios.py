@@ -219,6 +219,7 @@ def test_all_demos_produce_unique_configs(tmp_path):
                 "ltl.depletable.enabled",
                 "mortality.additional.rate.sp0",
                 "reproduction.depensation.gate.enabled",
+                "simulation.nfisheries",  # baltic_spatial: 3 gear fleets vs 9 per-species fleets
             )
             assert any(configs[a].get(k) != configs[b].get(k) for k in distinguishers), (
                 f"Demos {a} and {b} produced identical configs"

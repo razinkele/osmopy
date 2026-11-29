@@ -20,11 +20,9 @@ def _cfg():
 
 
 def test_percid_fishing_F_is_elevated_to_coastal_levels():
-    # Since the mixed fleets (2026-11-29) each species' F lives in its catchability row (base
-    # rates 1): the percids' nominal F is the sum of their row.
-    q = pd.read_csv("data/baltic/fishery-catchability.csv", index_col=0)
-    assert q.loc["perch"].sum() >= 0.3  # perch, coastal + recreational
-    assert q.loc["pikeperch"].sum() >= 0.3  # pikeperch
+    cfg = _cfg()
+    assert float(cfg["fisheries.rate.base.fsh4"]) >= 0.3  # perch, coastal + recreational
+    assert float(cfg["fisheries.rate.base.fsh5"]) >= 0.3  # pikeperch
 
 
 # ---- Task 3: cormorant predation (Lever B) ----
