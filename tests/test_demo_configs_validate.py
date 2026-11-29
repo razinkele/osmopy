@@ -36,13 +36,10 @@ def test_demo_passes_the_ui_validation(demo, tmp_path):
 
 
 # Shipped masters loadable on their own (via the Advanced tab's import, or as a run config).
-# Excluded: baltic_a2 / baltic_depensation are overlays (only valid merged, as their demos above
-# test), and baltic-fine's grid, maps and NetCDF files are generated locally, not tracked.
+# Excluded: baltic-fine's grid, maps and NetCDF files are generated locally, not tracked.
 _DATA = Path(__file__).resolve().parent.parent / "data"
 _STANDALONE = sorted(
-    m
-    for m in _DATA.glob("*/*all-parameters*.csv")
-    if m.parent.name not in ("baltic_a2", "baltic_depensation", "baltic-fine")
+    m for m in _DATA.glob("*/*all-parameters*.csv") if m.parent.name not in ("baltic-fine",)
 )
 
 
