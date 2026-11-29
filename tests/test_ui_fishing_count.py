@@ -15,3 +15,16 @@ def test_count_falls_back_to_named_fisheries():
 def test_no_fisheries():
     assert count_fisheries({}) == 0
     assert count_fisheries({"simulation.nfisheries": "bogus"}) == 0
+
+
+def test_count_is_capped_at_the_input_maximum():
+    from ui.pages.fishing import MAX_FISHERIES
+
+    assert count_fisheries({"simulation.nfisheries": "1000000000"}) == MAX_FISHERIES
+    assert count_fisheries({"fisheries.name.fsh99999": "x"}) == MAX_FISHERIES
+
+
+def test_non_finite_counts_do_not_crash():
+    assert count_fisheries({"simulation.nfisheries": "inf"}) == 0
+    assert count_fisheries({"simulation.nfisheries": "nan"}) == 0
+    assert count_fisheries({"simulation.nfisheries": "-3"}) == 0
