@@ -103,6 +103,7 @@ def list_demos() -> list[str]:
     """List available demo scenarios, the reference example (``eec_full``) first."""
     return [
         "eec_full",
+        "baltic_2026_11",
         "baltic",
         "bay_of_biscay",
         "eec",
@@ -156,6 +157,18 @@ DEMO_INFO: dict[str, dict[str, str]] = {
         "background species + LTL forcing. Runs on the Python engine, and on the Java 4.4.1 jar "
         "(background staging).",
     },
+    "baltic_2026_11": {
+        "title": "Baltic Sea — November 2026 (ICES-calibrated)",
+        "region": "Baltic Sea, ICES SD 22–32",
+        "species": "9 focal species (cod as western + eastern stocks)",
+        "resources": "6 LTL + 2 background groups (grey seal, cormorant)",
+        "engine": "Python + C#",
+        "summary": "A frozen snapshot of the Baltic model calibrated against ICES 2020–2024 "
+        "assessments in November 2026: fleet rates fitted to ICES catch, western cod at ICES F, "
+        "flounder lightly fished as ICES has it. All five ICES-assessed stocks persist inside "
+        "their biomass envelopes (5/5). The default 50-year run is a 1974–2024 hindcast. The "
+        "info button gives the full description, the ICES comparison and the caveats.",
+    },
     "minimal": {
         "title": "Minimal",
         "region": "Toy configuration",
@@ -183,6 +196,19 @@ def demo_info(name: str) -> dict[str, str] | None:
     return DEMO_INFO.get(name)
 
 
+#: Models whose bundled data directory carries a detailed description (``MODEL_INFO.md``).
+DEMO_DATA_DIR: dict[str, str] = {"baltic_2026_11": "baltic_2026_11"}
+
+
+def demo_details(name: str) -> str | None:
+    """The model's detailed description (Markdown) from its data bundle, or None."""
+    sub = DEMO_DATA_DIR.get(name)
+    if sub is None:
+        return None
+    path = _data_root() / sub / "MODEL_INFO.md"
+    return path.read_text(encoding="utf-8") if path.exists() else None
+
+
 def osmose_demo(scenario: str, output_dir: Path) -> dict:
     """Generate a demo OSMOSE configuration.
 
@@ -197,6 +223,7 @@ def osmose_demo(scenario: str, output_dir: Path) -> dict:
 
     generators = {
         "baltic": _generate_baltic,
+        "baltic_2026_11": _generate_baltic_2026_11,
         "bay_of_biscay": _generate_bay_of_biscay,
         "eec": _generate_eec,
         "eec_full": _generate_eec_full,
@@ -209,9 +236,9 @@ def osmose_demo(scenario: str, output_dir: Path) -> dict:
     return gen(output_dir)
 
 
-def _generate_baltic(output_dir: Path) -> dict:
-    """Generate Baltic Sea multi-species demo configuration."""
-    data_dir = _bundled_data_dir("baltic")
+def _generate_baltic(output_dir: Path, subdir: str = "baltic") -> dict:
+    """Generate Baltic Sea multi-species demo configuration (``subdir``: the data bundle)."""
+    data_dir = _bundled_data_dir(subdir)
     config_dir = output_dir / "config"
     sim_output = output_dir / "output"
     sim_output.mkdir(parents=True, exist_ok=True)
@@ -233,6 +260,11 @@ def _generate_baltic(output_dir: Path) -> dict:
 
     config_file = config_dir / "baltic_all-parameters.csv"
     return {"config_file": config_file, "output_dir": sim_output}
+
+
+def _generate_baltic_2026_11(output_dir: Path) -> dict:
+    """The frozen November 2026 ICES-calibrated Baltic model (data/baltic_2026_11)."""
+    return _generate_baltic(output_dir, subdir="baltic_2026_11")
 
 
 def _generate_bay_of_biscay(output_dir: Path) -> dict:

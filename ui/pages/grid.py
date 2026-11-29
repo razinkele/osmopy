@@ -17,7 +17,7 @@ from shiny_deckgl import (  # type: ignore[import-untyped]
     zoom_widget,
 )
 
-from osmose.demo import demo_info, list_demos, osmose_demo
+from osmose.demo import demo_details, demo_info, list_demos, osmose_demo
 from osmose.logging import setup_logging
 from osmose.schema.grid import GRID_FIELDS
 from ui.components.collapsible import collapsible_card_header, expand_tab
@@ -86,12 +86,21 @@ def _model_info_modal(selected: str | None = None):
         )
 
     info = demo_info(selected) if selected else None
-    if info is not None:
+    if info is not None and selected:
+        details = demo_details(selected)
+        body = [_block(info)]
+        if details:  # a detailed description bundled with the model's data (MODEL_INFO.md)
+            # Links open in a new tab: following one in place would leave the app and lose the
+            # session.
+            html = str(ui.markdown(details)).replace(
+                '<a href="http', '<a target="_blank" rel="noopener noreferrer" href="http'
+            )
+            body.append(ui.div(ui.HTML(html), class_="osm-model-details"))
         return ui.modal(
-            _block(info),
+            *body,
             title=f"Model: {info['title']}",
             easy_close=True,
-            size="l",
+            size="xl" if details else "l",
             footer=ui.modal_button("Close"),
         )
     blocks = [_block(demo_info(name)) for name in list_demos() if demo_info(name)]

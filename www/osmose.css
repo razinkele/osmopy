@@ -2280,3 +2280,34 @@ body > .row > [class*="col-"]:first-child {
 [data-theme="light"] .radio input[type="radio"]:checked {
   background-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='2' fill='%23fff'/%3e%3c/svg%3e");
 }
+
+/* Detailed model description in the Domain page's info modal (MODEL_INFO.md, rendered Markdown). */
+.osm-model-details h3 {
+  font-size: 1.05rem;
+  margin: 1.1rem 0 0.5rem;
+  color: var(--osm-accent-text);
+}
+.osm-model-details table {
+  width: 100%;
+  margin: 0.4rem 0 0.8rem;
+  font-size: 0.85rem;
+  border-collapse: collapse;
+}
+.osm-model-details th,
+.osm-model-details td {
+  padding: 0.25rem 0.5rem;
+  border-bottom: 1px solid rgba(128, 128, 128, 0.25);
+  vertical-align: top;
+}
+.osm-model-details ul {
+  padding-left: 1.2rem;
+}
+.osm-model-details li {
+  margin-bottom: 0.35rem;
+}
+.osm-model-details code {
+  color: inherit;
+  background: rgba(128, 128, 128, 0.15);
+  padding: 0 0.25rem;
+  border-radius: 3px;
+}

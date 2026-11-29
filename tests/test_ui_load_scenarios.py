@@ -206,8 +206,13 @@ def test_all_demos_produce_unique_configs(tmp_path):
     # in the recruitment depensation gate (it inherits baltic's roster + mortality). So also treat
     # those overlay-specific keys as distinguishers.
     demo_list = list_demos()
+    # A frozen snapshot is the development config on the day it was taken, so it may legitimately
+    # equal its source until the source moves on (baltic_2026_11: data/baltic as of 2026-11-29).
+    snapshots = {frozenset(("baltic_2026_11", "baltic"))}
     for i, a in enumerate(demo_list):
         for b in demo_list[i + 1 :]:
+            if frozenset((a, b)) in snapshots:
+                continue
             distinguishers = (
                 "simulation.nspecies",
                 "species.name.sp0",
