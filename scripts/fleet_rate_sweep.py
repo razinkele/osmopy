@@ -83,7 +83,7 @@ def main() -> int:
                 "ssb_trend_pct_per_yr": _trend(r.ssb()),
             }
             rows.append(row)
-            b, q, c = row["biomass"], row["ssb"], row["catch"]
+            q, c = row["ssb"], row["catch"]
             print(
                 f"{a.key}={rate:<6g} seed {s}: "
                 + "  ".join(
