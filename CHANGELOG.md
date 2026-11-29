@@ -4,6 +4,65 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.26.0] - 2026-11-29
+
+### Features
+
+- **certify:** --model to certify another Baltic example (5976e95)
+- **results:** yield_by_fishery() for in-memory runs; mixed-fleet calibration driver (3853505)
+- **calibration:** species-scale evaluator for mixed fleets (8d13259)
+- **baltic:** 3 gear fleets (no-op restructure) (49e19c4)
+- is_mixed_fleet; single-fleet tools refuse mixed-fleet configs (d5a92a9)
+- 'Baltic Sea - November 2026' model with a detailed info page (a2fc96f)
+
+### Bug Fixes
+
+- review findings (HELCOM pull safety, coastal-net seasonality documented) (0301ab5)
+- **ui:** cap the fishery panel count at the input maximum (e09a45b)
+- **ui:** Fishing page shows every fishery of the loaded config (e5ad50e)
+- **types:** narrow selected before demo_details (pyright) (637729c)
+- **certify:** eastern cod back to assessed; certification 5/5 (597635b)
+
+### Chores
+
+- remove the baltic_a2 and baltic_depensation demos (12d1266)
+
+### Documentation
+
+- **baltic_spatial:** model info page (vs November) + pinned catchabilities (fefc157)
+- **baltic_spatial:** final certification 4/5 (cod_east lowest seed 59.2 kt vs 60 kt floor) (9a92d83)
+- **plan:** Baltic mixed fleets (ea6aef9)
+- **spec:** sprat to ICES catch (owner) (93a0f77)
+- **spec:** mixed fleets — builder-check resolutions (37674d0)
+- **spec:** Baltic real fleet geography + mixed fleets (58f7779)
+
+### Other
+
+- Merge pull request #425 from razinkele/feat/baltic-mixed-fleets (64762e8)
+- **baltic_spatial:** cod_east corrective pass (x1.12): catch 1.00x ICES (5a950b0)
+- **baltic_spatial:** western cod x3.0; certification 4/5 (cod_west biomass vs SSB) (2e7c59d)
+- **baltic_spatial:** western cod catchability x2.75 (SSB 7.4 kt, 8 Python seeds) (da650ae)
+- **baltic_spatial:** catchabilities solved to ICES 2020-24 / Nov-2026 catches (57ab92b)
+- **baltic_spatial:** catchability splits calibrated to 2007 net shares (frozen) (c925fac)
+- **baltic:** HELCOM gear effort maps + seasonality (4ae9efe)
+- Merge pull request #423 from razinkele/feat/baltic-nov2026-model (9e07f66)
+- Merge pull request #422 from razinkele/fix/cod-east-assessed (980feb7)
+- Merge pull request #421 from razinkele/chore/remove-broken-baltic-variants (be83210)
+
+### Refactoring
+
+- spatial mixed fleets become their own model, baltic_spatial (f14e486)
+- **validate:** nominal F over fleets; realised_f helper (5413565)
+
+### Styling
+
+- ruff format (a38075d)
+
+### Tests
+
+- **baltic_spatial:** engine reads 4 quarterly maps per fleet + seasonality; C# sweep record (73a7e03)
+- percid F and F_MSY sweep tests follow the mixed-fleet Baltic (413ca80)
+
 ## [1.25.0] - 2026-11-29
 
 ### Features
