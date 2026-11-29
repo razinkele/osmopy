@@ -31,10 +31,13 @@ western cod is fished at F 0.9 against Fmsy 0.26. On the final flounder base:
 | 0.95 | 4.7, 4.4 kt | 2.1 kt |
 | 1.05 | 2.1, 1.7 kt | 0.9 kt — the cliff |
 
-0.85 was chosen over 0.9 (the highest in band) because the cliff is one step above 0.9; 0.85 sits
-at ICES's mean SSB. Python confirmation on 8 seeds (42 123 7 999 2024 1 2 3,
+0.85 was chosen over 0.9, the spec's "highest rate in band". 0.95 is already out of band and
+collapse begins near 1.05–1.1, so 0.9 leaves one step of margin and 0.85 two. 0.85 also sits at
+ICES's mean SSB. The C# sweep files carry no trend field because the field was added to
+`scripts/fleet_rate_sweep.py` after they ran. The "not declining" check comes from the Python
+confirmation only (years 41–50). Python confirmation on 8 seeds (42 123 7 999 2024 1 2 3,
 `confirm_fsh0_python.json`): SSB 5.97–7.66 kt on every seed, years 40–50 trend −1.7 to +1.8 %/yr
-(no sustained decline). 0.9 was also in band on all 8, so 0.85 has margin. Catch is 2.6–3.35 kt:
+(no sustained decline; years 41–50). 0.9 was also in band on all 8, so 0.85 has margin. Catch is 2.6–3.35 kt:
 inside the ICES band (0.12–3.26 kt) on 7 seeds and just above it on one. Catch is ~2× ICES's mean
 (1.43 kt), so the model's western cod is somewhat more productive than ICES's.
 
@@ -78,7 +81,8 @@ flounder biomass reference would let M come down.
 150-yr run (C#, seeds 42 and 123) shows a decline instead: about 96 kt at year 30, 61 kt at 40,
 46 kt at 50, then a **plateau at ~33 kt from year ~70 to 150**. **This is not caused by this
 change:** v1.24.0 (master) does the same, plateauing at ~35 kt (seed 42). This change lowers the
-plateau by about 6%. So every 50-yr certification of eastern cod since at least v1.24.0 has scored
+plateau by about 6%. Evidence: `docs/diagnostics/cwf_150yr_and_variants.md` (master production:
+seed 42 only). So every 50-yr certification of eastern cod since at least v1.24.0 has scored
 the transient (61–64 kt final decade) rather than the stock. Its long-run level is half its 70 kt
 target, which is also the 2018–22 exception. **OPEN for the owner.**
 It is now INDICATIVE through `INDICATIVE_OVERRIDE` in `scripts/baltic_stability_certify.py`, not

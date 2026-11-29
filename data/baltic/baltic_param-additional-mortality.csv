@@ -21,7 +21,8 @@ mortality.additional.rate.sp0;1.2545949046281932
 mortality.additional.rate.sp1;0.2
 mortality.additional.rate.sp2;0.21435847448826884
 # 2026-11-29: flounder 0.006 -> 0.3/yr so the stock sits at ICES's lightly-fished state at F 0.15
-# (docs/baltic_cod_west_flounder_2026-11-29.md); predation is applied on top
+# (docs/baltic_cod_west_flounder_2026-11-29.md); predation is applied on top. UNSOURCED: a fitted value
+# reconciling ICES catch with the rough 20-100 kt envelope; total adult M ~0.48/yr (vs ~0.2 flatfish convention)
 mortality.additional.rate.sp3;0.3
 mortality.additional.rate.sp4;0.09666917387416468
 mortality.additional.rate.sp5;0.013659362292110771

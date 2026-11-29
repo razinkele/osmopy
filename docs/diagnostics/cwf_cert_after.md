@@ -1,3 +1,7 @@
+> **Note (2026-11-29):** generated before the cod_east override reason was corrected. The
+> embedded text below says cod_east "cycles"; a 150-yr run showed a decline to a ~33 kt plateau
+> instead (`cwf_150yr_and_variants.md`). The verdicts and numbers are unaffected.
+
 # Baltic stability — SP-A certification
 
 **Params:** current  ·  **horizon:** 50 yr  ·  **seeds:** [42, 123, 7, 999, 2024]  ·  **seeding:** config default  ·  **engine:** Python
