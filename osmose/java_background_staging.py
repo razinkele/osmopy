@@ -252,6 +252,15 @@ def background_staging_supported(config: dict) -> bool:
     return bool(names) and all(n in BG_ACCESS for n in names)
 
 
+def refuse_mixed_fleets(raw_config: dict) -> None:
+    """The background staging augments a one-fleet-per-species catchability matrix; mixed-fleet
+    Baltic configs are not staged for Java (the Baltic config is Python/C#-only anyway)."""
+    from osmose.engine.fisheries import is_mixed_fleet
+
+    if is_mixed_fleet(dict(raw_config)):
+        raise ValueError("mixed fleets: Java background staging does not support this config")
+
+
 def stage_background_for_java(stage_dir: Path, raw_config: dict) -> dict[str, str]:
     """Materialise the 4.4.1 background-species keys/matrices into an already-staged config dir.
 
@@ -262,6 +271,7 @@ def stage_background_for_java(stage_dir: Path, raw_config: dict) -> dict[str, st
     it needs no override. Staged-copy only — never touches ``data/``. Requires
     ``background_staging_supported(raw_config)``.
     """
+    refuse_mixed_fleets(raw_config)
     stage_dir = Path(stage_dir)
     master = stage_dir / "osm_all-parameters.csv"
     ndt = int(float(raw_config.get("simulation.time.ndtperyear", "24") or "24"))

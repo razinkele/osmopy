@@ -50,6 +50,18 @@ FLEETS: dict[str, tuple[str, str]] = {
 DEFAULT_FLEETS: tuple[str, ...] = ("fsh8", "fsh1", "fsh3")
 
 
+def assert_single_species_fleets(cfg: Mapping[str, str]) -> None:
+    """This driver solves one base rate per species' fleet; a mixed-fleet config has no such
+    rate (use scripts/calibrate_mixed_fleets.py)."""
+    from osmose.engine.fisheries import is_mixed_fleet
+
+    if is_mixed_fleet(dict(cfg)):
+        raise ValueError(
+            "mixed fleets: this config catches species in several fleets or with catchability "
+            "!= 1, so a fleet's base rate is not one species' F. Use calibrate_mixed_fleets.py."
+        )
+
+
 def load_catch_targets(path: Path = TARGETS_CSV) -> dict[str, float]:
     """Species -> target_tonnes of the `catch` rows."""
     import csv
@@ -161,6 +173,7 @@ def main(argv: list[str] | None = None) -> int:
         return 0
 
     base = _base_config()
+    assert_single_species_fleets(base)
     rates = {f: start.get(f, float(base[FLEETS[f][1]])) for f in FLEETS}
     for f, r in rates.items():
         base[FLEETS[f][1]] = repr(r)
