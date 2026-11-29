@@ -86,7 +86,7 @@ def _model_info_modal(selected: str | None = None):
         )
 
     info = demo_info(selected) if selected else None
-    if info is not None:
+    if info is not None and selected:
         details = demo_details(selected)
         body = [_block(info)]
         if details:  # a detailed description bundled with the model's data (MODEL_INFO.md)
