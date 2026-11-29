@@ -82,3 +82,12 @@ def test_apply_rates_refuses_a_missing_key(tmp_path):
     p.write_text("fisheries.rate.base.fsh1;0.38\n")
     with pytest.raises(KeyError):
         apply_rates(p, {"fsh0": 0.5})
+
+
+def test_default_fleets_leave_cod_west_alone():
+    """fsh0 is set by an SSB sweep on the high-F side; the lower-root solver must not re-solve it
+    unless asked by name."""
+    from scripts.recalibrate_fleet_rates import DEFAULT_FLEETS
+
+    assert "fsh0" not in DEFAULT_FLEETS
+    assert set(DEFAULT_FLEETS) <= set(FLEETS)

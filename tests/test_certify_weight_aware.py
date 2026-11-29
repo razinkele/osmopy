@@ -35,14 +35,28 @@ def test_tiers_partition_focal_by_weight():
     assert not set(cert.ASSESSED) & set(cert.INDICATIVE)
     for sp in cert.ASSESSED:
         assert cert.TARGET_WEIGHT[sp] > cert.INDICATIVE_MAX_WEIGHT
+        assert sp not in cert.INDICATIVE_OVERRIDE
     for sp in cert.INDICATIVE:
-        assert cert.TARGET_WEIGHT[sp] <= cert.INDICATIVE_MAX_WEIGHT
+        assert (
+            cert.TARGET_WEIGHT[sp] <= cert.INDICATIVE_MAX_WEIGHT or sp in cert.INDICATIVE_OVERRIDE
+        )
 
 
 def test_the_unassessed_species_are_the_indicative_ones():
-    """ICES assesses none of these four; they must never drive the headline verdict."""
-    assert set(cert.INDICATIVE) == {"perch", "pikeperch", "smelt", "stickleback"}
-    assert set(cert.ASSESSED) == {"cod_west", "cod_east", "herring", "sprat", "flounder"}
+    """ICES assesses none of these four; they must never drive the headline verdict. cod_east
+    joins them by override (2026-11-29): its 70 kt target is the 2018-22 exception ICES can no
+    longer give in tonnes, and a 50-yr run scores its decline (it plateaus at ~33-35 kt only from
+    year ~70), so the floor verdict reads a transient."""
+    assert set(cert.INDICATIVE) == {"perch", "pikeperch", "smelt", "stickleback", "cod_east"}
+    assert set(cert.ASSESSED) == {"cod_west", "herring", "sprat", "flounder"}
+
+
+def test_the_override_does_not_touch_the_calibration_weight():
+    """Calibration objectives read the same weight column: the override must not change it."""
+    stock = {r["species"]: r for r in _rows() if r["reference_point_type"] in ("ssb", "biomass")}
+    assert float(stock["cod_east"]["weight"]) == 1.0
+    assert set(cert.INDICATIVE_OVERRIDE) == {"cod_east"}
+    assert cert.INDICATIVE_OVERRIDE["cod_east"]  # a reason, not an empty string
 
 
 def test_weights_come_from_the_stock_rows_not_the_catch_rows():
@@ -77,7 +91,8 @@ def test_envelope_drift_against_the_source_file_raises():
 
 
 def test_headline_counts_only_assessed_species(capsys):
-    """The old baseline read 7/9; both failures were indicative, so the headline is 5/5."""
+    """The old baseline read 7/9; both failures were indicative, so the headline is all-pass
+    (4/4 since cod_east became indicative by override on 2026-11-29)."""
     table = {
         sp: {
             "persists": True,
@@ -90,7 +105,7 @@ def test_headline_counts_only_assessed_species(capsys):
     headline = cert._print_table("Python", table)
     out = capsys.readouterr().out
 
-    assert headline == len(cert.ASSESSED) == 5
-    assert "ASSESSED 5/5" in out
-    assert "indicative 2/4" in out
+    assert headline == len(cert.ASSESSED) == 4
+    assert "ASSESSED 4/4" in out
+    assert "indicative 3/5" in out
     assert "7/9" in out, "the legacy all-species figure must stay visible for continuity"

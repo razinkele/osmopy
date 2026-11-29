@@ -93,17 +93,15 @@ def test_validator_produces_report_for_sprat(report):
 # Documented calibration choices that deliberately sit outside the ICES envelope.
 # Bump the corresponding KNOWN_EXCEPTIONS set (and explain why in
 # docs/baltic_ices_validation_2026-10-03.md Findings) when the model changes.
-F_KNOWN_EXCEPTIONS = {
-    # Western Baltic cod: model F=0.039 (fsh0) vs ICES ~0.91. Low F is intentional
-    # against very-low post-collapse biomass to prevent extirpation in-model.
-    # See docs/baltic_ices_validation_2026-10-03.md Findings.
-    "cod_west",
-    # cod_east and flounder were here until 2026-10-31 on "0.01 vs 0.16" and "6.4x above".
-    # Both ICES series are RELATIVE (cod.27.24-32 "Fishing pressure: Relative",
-    # fle.27.2223 "F/Fmsy"), so those ratios meant nothing; the validator now gives them
-    # no verdict and the fence skips them. Flounder's real check is catch: model ~24 kt/yr
-    # vs ICES 15.3 kt (2018-2022, all Baltic flounder stocks), ~1.6x.
-}
+# cod_west was here (model F 0.039 vs ICES ~0.91) until 2026-11-29, when fsh0 moved to 0.85
+# (docs/baltic_cod_west_flounder_2026-11-29.md): the fence now guards its rate.
+# cod_east and flounder were here until 2026-10-31 on "0.01 vs 0.16" and "6.4x above".
+# Both ICES series are RELATIVE (cod.27.24-32 "Fishing pressure: Relative",
+# fle.27.2223 "F/Fmsy"), so those ratios meant nothing; the validator now gives them
+# no verdict and the fence skips them. Flounder's real check is catch: model ~24 kt/yr
+# vs ICES 15.3 kt (2018-2022, all Baltic flounder stocks), ~1.6x.
+# Empty now. (A bare `{}` would be a dict — keep `set()`.)
+F_KNOWN_EXCEPTIONS: set[str] = set()
 # Empty since the cod split: cod_west's target [5303, 9133] t (2020-22) is the western SSB
 # envelope and cod_east is index-unit (no envelope). The pre-split aggregate 'cod' exception
 # guarded a row that no longer existed (#182). (A bare `{}` would be a dict — keep `set()`.)

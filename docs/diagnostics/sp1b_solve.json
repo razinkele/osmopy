@@ -1,6 +1,6 @@
 {
   "note": "Written by scripts/recalibrate_sp1b.py; each run REPLACES this file (a new solve is new provenance; prior solves live in git history). 'joint' is the BEST sweep (smallest worst-stock rel_err), 'per_stock' the 1-D solves of that sweep, 'sweep_history' the joint rel_errs after every sweep. Frozen values in osmose/calibration/larva_recal.py are pasted from the printed block by hand.",
-  "date": "2026-11-28",
+  "date": "2026-11-29",
   "config": "data/baltic/baltic_all-parameters.csv",
   "field": "data/baltic/forcing/baltic_rv_field.nc",
   "tol": 0.02,
@@ -9,8 +9,8 @@
     "cod_west"
   ],
   "baselines": {
-    "cod_east": 109721.77767964108,
-    "cod_west": 8795.078533829841
+    "cod_east": 105389.06091597541,
+    "cod_west": 2910.693830917953
   },
   "d0": {
     "cod_east": 10.15686139,
@@ -46,101 +46,101 @@
   },
   "per_stock": {
     "cod_east": {
-      "rate": 9.029238447974219,
+      "rate": 9.06638561653933,
       "feasible": true,
       "converged": true,
-      "mean_on": 108893.50168709228,
-      "rel_err": 0.0075488750735258885,
-      "iters": 5,
+      "mean_on": 104324.89106745903,
+      "rel_err": 0.010097536113020507,
+      "iters": 6,
       "message": "converged",
       "grid": [
         [
           0.0,
-          1683205.8046157195
+          1677902.9803775118
         ],
         [
           2.5392153475,
-          871345.7444333313
+          871641.1035701587
         ],
         [
           5.078430695,
-          540962.4555336846
+          554573.3062473213
         ],
         [
           7.6176460425,
-          297500.84181965253
+          296758.7057398638
         ],
         [
           9.995064830667108,
-          25066.835434703724
+          25923.2692439391
         ],
         [
           10.15686139,
-          16424.51006711504
+          14924.024243675478
         ]
       ]
     },
     "cod_west": {
-      "rate": 8.940153384902565,
+      "rate": 9.133417496067587,
       "feasible": true,
       "converged": true,
-      "mean_on": 8694.774187340341,
-      "rel_err": 0.011404599299902118,
-      "iters": 7,
+      "mean_on": 2864.0897602783007,
+      "rel_err": 0.016011326971121124,
+      "iters": 11,
       "message": "converged",
       "grid": [
         [
           0.0,
-          718723.5757103357
+          691412.0082308776
         ],
         [
           2.6110385625,
-          356035.74903765175
+          309349.6374360063
         ],
         [
           5.222077125,
-          139544.61358311772
+          110982.82621373002
         ],
         [
           7.8331156875,
-          29939.154118290317
+          20299.475817700863
         ],
         [
           8.904057364140225,
-          10196.192961764204
+          5192.985455648796
         ],
         [
           10.44415425,
-          394.91134162562474
+          201.30554099585262
         ]
       ]
     }
   },
   "sweep_history": [
     {
-      "cod_east": 0.017267186586275424,
-      "cod_west": 0.011404599299902118
+      "cod_east": 0.014560501249749287,
+      "cod_west": 0.016011326971121124
     }
   ],
   "joint": {
     "best_sweep": 1,
     "joint_tol": 0.05,
     "rates": {
-      "cod_east": 9.029238447974219,
-      "cod_west": 8.940153384902565
+      "cod_east": 9.06638561653933,
+      "cod_west": 9.133417496067587
     },
     "means": {
-      "cod_east": 107827.19127186888,
-      "cod_west": 8694.774187340341
+      "cod_east": 106923.57846915237,
+      "cod_west": 2864.0897602783007
     },
     "rel_errs": {
-      "cod_east": 0.017267186586275424,
-      "cod_west": 0.011404599299902118
+      "cod_east": 0.014560501249749287,
+      "cod_west": 0.016011326971121124
     },
     "converged": true,
     "sweeps": 1,
-    "evaluations": 23,
-    "total_cod_off": 118516.85621347092,
-    "total_cod_on": 116521.96545920923
+    "evaluations": 28,
+    "total_cod_off": 108299.75474689336,
+    "total_cod_on": 109787.66822943068
   }
 }

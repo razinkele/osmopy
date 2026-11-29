@@ -43,6 +43,12 @@ FLEETS: dict[str, tuple[str, str]] = {
     "fsh3": ("flounder", "fisheries.rate.base.fsh3"),
 }
 
+#: Fleets solved when --fleets is not given. fsh0 is NOT among them since 2026-11-29: western cod
+#: sits at its ICES state on the HIGH-F side of the catch dome (F ~0.85-0.9), and solve_rate always
+#: takes the lower-F root, so a plain re-run would drag fsh0 back to ~0.18 (SSB 2x ICES). Set it by
+#: an SSB sweep instead (scripts/fleet_rate_sweep.py; docs/baltic_cod_west_flounder_2026-11-29.md).
+DEFAULT_FLEETS: tuple[str, ...] = ("fsh8", "fsh1", "fsh3")
+
 
 def load_catch_targets(path: Path = TARGETS_CSV) -> dict[str, float]:
     """Species -> target_tonnes of the `catch` rows."""
@@ -129,7 +135,7 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--years", type=int, default=50)
     ap.add_argument("--passes", type=int, default=3)
     ap.add_argument("--tol", type=float, default=0.10)
-    ap.add_argument("--fleets", default=",".join(FLEETS))
+    ap.add_argument("--fleets", default=",".join(DEFAULT_FLEETS))
     ap.add_argument("--rates-json", help="start rates: a previous --out log (its final_rates)")
     ap.add_argument("--out", help="JSON log path")
     ap.add_argument("--baseline-only", action="store_true", help="evaluate the rates once")
