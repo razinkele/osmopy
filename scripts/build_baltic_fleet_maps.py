@@ -124,7 +124,9 @@ def build(offline: bool = False) -> dict:
     from osmose.engine import PythonEngine
 
     raw = dict(
-        OsmoseConfigReader().read(str(REPO / "data" / "baltic_spatial" / "baltic_all-parameters.csv"))
+        OsmoseConfigReader().read(
+            str(REPO / "data" / "baltic_spatial" / "baltic_all-parameters.csv")
+        )
     )
     g = PythonEngine()._resolve_grid(raw)
     lat, lon, ocean = np.asarray(g.lat), np.asarray(g.lon), np.asarray(g.ocean_mask, bool)
