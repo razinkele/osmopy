@@ -99,9 +99,19 @@ def _bundled_data_dir(subdir: str) -> Path | None:
     return None
 
 
+#: Configs kept as test fixtures but not offered as models: their NetCDF masks store sea as 0
+#: (land -99) while the engines count only mask > 0 as sea, so they load with NO sea cells and no
+#: cell process (predation, starvation, fishing, adult mortality) ever runs (review 2026-11-07,
+#: S2). Fixing the masks only exposes transposed accessibility matrices and collapse after
+#: seeding, so they are hidden from the picker instead (2026-11-30). ``osmose_demo`` still
+#: generates them, and OSMOSE_TEST_DEMOS=1 lists them (the browser tests use ``minimal``).
+TEST_ONLY_DEMOS: tuple[str, ...] = ("eec", "minimal")
+
+
 def list_demos() -> list[str]:
     """List available demo scenarios, the reference example (``eec_full``) first. The Baltic
-    models need the private data (osmose/private_data.py) and are left out without it."""
+    models need the private data (osmose/private_data.py) and are left out without it; the
+    ``TEST_ONLY_DEMOS`` are listed only with ``OSMOSE_TEST_DEMOS=1``."""
     from osmose import private_data
 
     names = [
@@ -114,6 +124,8 @@ def list_demos() -> list[str]:
         "minimal",
         "benguela",
     ]
+    if os.environ.get("OSMOSE_TEST_DEMOS") != "1":
+        names = [n for n in names if n not in TEST_ONLY_DEMOS]
     if private_data.baltic_data_available():
         return names
     return [n for n in names if not n.startswith("baltic")]

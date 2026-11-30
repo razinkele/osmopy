@@ -53,6 +53,20 @@ def test_osmose_demo_list():
     assert "minimal" in demos
 
 
+def test_dead_grid_demos_are_hidden_from_users(monkeypatch):
+    """eec and minimal load with no sea cells, so users are not offered them; the suite sets
+    OSMOSE_TEST_DEMOS=1 (tests/conftest.py) to keep exercising them."""
+    from osmose.demo import TEST_ONLY_DEMOS, list_demos
+
+    assert set(TEST_ONLY_DEMOS) == {"eec", "minimal"}
+    monkeypatch.delenv("OSMOSE_TEST_DEMOS")
+    shown = list_demos()
+    assert not set(TEST_ONLY_DEMOS) & set(shown)
+    assert {"eec_full", "bay_of_biscay", "benguela"} <= set(shown)
+    monkeypatch.setenv("OSMOSE_TEST_DEMOS", "1")
+    assert set(TEST_ONLY_DEMOS) <= set(list_demos())
+
+
 def test_osmose_demo_eec(tmp_path):
     result = osmose_demo("eec", tmp_path)
     assert result["config_file"].exists()

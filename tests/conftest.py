@@ -46,6 +46,11 @@ _worker_threads = worker_numba_thread_cap(
 if _worker_threads is not None:
     os.environ.setdefault("NUMBA_NUM_THREADS", _worker_threads)
 
+# The test-only demos (osmose.demo.TEST_ONLY_DEMOS: no sea cells) are hidden from users but the
+# suite still exercises them, and the browser tests load `minimal` from the picker. Set before any
+# app subprocess starts so it inherits the variable.
+os.environ.setdefault("OSMOSE_TEST_DEMOS", "1")
+
 # Register the "osmose" Plotly template once before any test runs. Without this,
 # tests that render charts (tests/test_ui_results.py, test_ui_charts.py, etc.)
 # fail in isolation because the template is normally registered only when app.py

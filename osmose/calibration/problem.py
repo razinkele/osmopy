@@ -72,6 +72,9 @@ class _EvalSpec:
     use_registry: bool
     n_workers: int = 1  # pool size; each worker applies the split thread rule for it
     engine: str = "python"  # "python", "java" or "csharp"
+    # Common-random-number seeds. A worker that rebuilt its problem without them fell back to
+    # seed = position, so the process backend scored different runs from serial/thread.
+    crn_seeds: tuple[int, ...] | None = None
 
 
 _WORKER_PROBLEM: OsmoseCalibrationProblem | None = None
@@ -141,6 +144,7 @@ def _worker_init(spec: _EvalSpec) -> None:
         subprocess_timeout=spec.subprocess_timeout,
         cleanup_after_eval=spec.cleanup_after_eval,
         engine=spec.engine,
+        crn_seeds=spec.crn_seeds,
     )
 
 
@@ -420,6 +424,7 @@ class OsmoseCalibrationProblem(Problem):
             use_registry=self._registry is not None,
             n_workers=_resolve_worker_count(self.n_parallel),
             engine=self.engine,
+            crn_seeds=self.crn_seeds,
         )
 
     def _ensure_pool(self) -> ProcessPoolExecutor:
