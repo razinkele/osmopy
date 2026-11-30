@@ -40,11 +40,11 @@ def test_seasonality_is_the_built_weights_and_not_flat(fishery_model):
 #: The calibrated catchabilities (docs/diagnostics/spatial_final_catch.json); change only with a
 #: re-calibration.
 PINNED_Q = {
-    ("cod_west", "coastalnets"): 2.170378987,
-    ("cod_east", "demersaltrawl"): 0.1116400979,
-    ("herring", "pelagictrawl"): 0.2993145525,
-    ("sprat", "pelagictrawl"): 0.8352589227,
-    ("perch", "coastalnets"): 6.228129185,
+    ("cod_west", "coastalnets"): 0.4450877755,
+    ("cod_east", "demersaltrawl"): 0.06784555792,
+    ("herring", "pelagictrawl"): 0.1697878786,
+    ("sprat", "pelagictrawl"): 0.4162573565,
+    ("perch", "coastalnets"): 0.1849581772,
 }
 
 
@@ -65,3 +65,25 @@ def test_listed_with_details():
     for h in ("### Overview", "### The fleets", "### Calibration", "### Caveats"):
         assert h in md
     assert "November 2026" in md
+
+
+def test_model_info_numbers_come_from_the_committed_diagnostics():
+    """The info page's catch ratios and stock-area shares are the committed diagnostics, rounded:
+    a re-calibration that forgets the page fails here."""
+    import re
+
+    diag = json.loads(
+        (D.parents[1] / "docs" / "diagnostics" / "spatial_vs_november.json").read_text()
+    )
+    md = (D / "MODEL_INFO.md").read_text()
+    targets = {"Herring": ("herring", 228570), "Sprat": ("sprat", 273249),
+               "Flounder": ("flounder", 9520), "Eastern cod": ("cod_east", 1566.2)}  # fmt: skip
+    for label, (sp, target) in targets.items():
+        m = re.search(rf"\| {label} \|[^\n]*\| ([0-9.]+)× \|", md)
+        assert m, label
+        assert float(m.group(1)) == pytest.approx(diag["spatial"]["catch"][sp] / target, abs=0.006)
+    her = diag["spatial"]["area"]["herring"]
+    shares = [
+        round(her[k] * 100) for k in ("her.27.20-24", "her.27.25-2932", "her.27.28", "her.27.3031")
+    ]
+    assert " / ".join(map(str, shares[:2])) in md
