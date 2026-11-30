@@ -2311,3 +2311,22 @@ body > .row > [class*="col-"]:first-child {
   padding: 0 0.25rem;
   border-radius: 3px;
 }
+
+/* Domain page model "Info" button. Bootstrap's btn-outline-secondary under shinyswatch painted its
+   text in the same colour as its fill (rgb 59,77,91 on rgb 59,77,91), so the label was invisible
+   in both themes. An explicit teal outline keeps it readable and distinct from the Load button. */
+.btn.osm-model-info-btn {
+  color: var(--osm-teal) !important;
+  background: transparent !important;
+  box-shadow: inset 0 0 0 1px var(--osm-teal);
+}
+.btn.osm-model-info-btn:hover,
+.btn.osm-model-info-btn:focus-visible {
+  color: #0b1a26 !important; /* dark label: 6.0-8.5:1 on the teals (white gave 2.1-2.9:1) */
+  background: var(--osm-teal) !important;
+}
+/* Light theme: the light teal (#2ba89e) is only 2.9:1 on the white card; #1f7a72 gives 5.1:1. */
+[data-theme="light"] .btn.osm-model-info-btn:not(:hover):not(:focus-visible) {
+  color: #1f7a72 !important;
+  box-shadow: inset 0 0 0 1px #1f7a72;
+}

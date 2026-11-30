@@ -155,7 +155,7 @@ def grid_ui():
                             ui.input_action_button(
                                 "btn_example_info",
                                 "ℹ Info",
-                                class_="btn-outline-secondary w-100 text-nowrap",
+                                class_="osm-model-info-btn w-100 text-nowrap",
                             ),
                             style="display: flex; align-items: flex-end; height: 100%;",
                         ),

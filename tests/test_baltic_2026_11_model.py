@@ -59,9 +59,17 @@ def test_details_are_the_bundled_model_info():
     assert "5/5" in md
 
 
-def test_models_without_details_return_none():
-    assert demo_details("eec_full") is None
+def test_unknown_model_has_no_details():
     assert demo_details("no_such_model") is None
+
+
+def test_every_model_documents_its_provenance():
+    # Each model the picker lists carries a MODEL_INFO.md with a provenance section, so the info
+    # button always says where the data and parameters come from.
+    for name in list_demos():
+        md = demo_details(name)
+        assert md is not None, name
+        assert "### Data and parameter provenance" in md, name
 
 
 def test_info_modal_renders_the_details():
@@ -74,4 +82,4 @@ def test_info_modal_renders_the_details():
     assert 'target="_blank"' in html
     assert '<a href="http' not in html
     plain = str(_model_info_modal("eec_full"))
-    assert "Caveats" not in plain  # other models keep the short block
+    assert "Data and parameter provenance" in plain  # every model now has its own details
