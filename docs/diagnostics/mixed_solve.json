@@ -13,141 +13,71 @@
   {
    "solves": {
     "sprat": {
-     "scale": 1.0558862464257097,
-     "catch": 257919.62569726811,
+     "scale": 1.0591732022837752,
+     "catch": 257565.86468786682,
      "target": 273249.4,
      "reachable": true,
      "note": "sweep point within tolerance"
     },
     "herring": {
-     "scale": 1.0658321481320772,
-     "catch": 209891.88125155523,
+     "scale": 1.0,
+     "catch": 211408.9639675925,
      "target": 228569.98295188035,
      "reachable": true,
      "note": "sweep point within tolerance"
     },
     "flounder": {
-     "scale": 1.0,
-     "catch": 9514.732161785965,
+     "scale": 1.0568207294628646,
+     "catch": 8906.941319416477,
      "target": 9519.661037157799,
      "reachable": true,
      "note": "sweep point within tolerance"
     },
     "cod_east": {
-     "scale": 2.701174315458387,
-     "catch": 1655.798349710164,
+     "scale": 0.9606231756375437,
+     "catch": 1623.5502460462376,
      "target": 1566.2,
      "reachable": true,
      "note": "sweep point within tolerance"
     },
     "perch": {
-     "scale": 0.4298670213899887,
-     "catch": 11939.133491712506,
-     "target": 10966.475198312117,
-     "reachable": true,
-     "note": "sweep point within tolerance"
-    },
-    "pikeperch": {
-     "scale": 0.2055568731551863,
-     "catch": 192391.04138962668,
-     "target": 207588.04345403163,
-     "reachable": true,
-     "note": "bisection"
-    },
-    "smelt": {
-     "scale": 0.2915466684385458,
-     "catch": 35420.950689616395,
-     "target": 34003.11323594786,
-     "reachable": true,
-     "note": "bisection"
-    },
-    "stickleback": {
-     "scale": 1.7231722321157887,
-     "catch": 1990.0612172159356,
-     "target": 2099.34350843003,
-     "reachable": true,
-     "note": "bisection"
-    }
-   },
-   "joint_ratios": {
-    "sprat": 0.8761191121503865,
-    "herring": 0.6957897834768679,
-    "flounder": 0.8855454175534078,
-    "cod_east": 1.1198888965788185,
-    "perch": 0.8484102509851714,
-    "pikeperch": 0.9363329018689738,
-    "smelt": 1.0170081474001456,
-    "stickleback": 0.9479445403883332
-   }
-  },
-  {
-   "solves": {
-    "sprat": {
-     "scale": 1.0683619763246173,
-     "catch": 252401.56591686423,
-     "target": 273249.4,
-     "reachable": true,
-     "note": "sweep point within tolerance"
-    },
-    "herring": {
-     "scale": 1.4833339625221524,
-     "catch": 218510.53910764604,
-     "target": 228569.98295188035,
-     "reachable": true,
-     "note": "bisection"
-    },
-    "flounder": {
-     "scale": 1.0,
-     "catch": 8596.810993369108,
-     "target": 9519.661037157799,
-     "reachable": true,
-     "note": "sweep point within tolerance"
-    },
-    "cod_east": {
-     "scale": 0.9339433665908695,
-     "catch": 1689.679825389381,
-     "target": 1566.2,
-     "reachable": true,
-     "note": "sweep point within tolerance"
-    },
-    "perch": {
-     "scale": 1.0756708934976782,
-     "catch": 10068.29084617262,
+     "scale": 1.5512658651605857,
+     "catch": 10582.820516422735,
      "target": 10966.475198312117,
      "reachable": true,
      "note": "sweep point within tolerance"
     },
     "pikeperch": {
      "scale": 1.0,
-     "catch": 201451.54463938813,
+     "catch": 188629.3705702768,
      "target": 207588.04345403163,
      "reachable": true,
      "note": "sweep point within tolerance"
     },
     "smelt": {
-     "scale": 0.9860033424131532,
-     "catch": 36308.90407488884,
+     "scale": 0.9730968049607618,
+     "catch": 36461.20090257509,
      "target": 34003.11323594786,
      "reachable": true,
      "note": "sweep point within tolerance"
     },
     "stickleback": {
-     "scale": 0.9851812418432107,
-     "catch": 2052.1208980704823,
+     "scale": 0.9929865981449318,
+     "catch": 2016.3083733340109,
      "target": 2099.34350843003,
      "reachable": true,
      "note": "sweep point within tolerance"
     }
    },
    "joint_ratios": {
-    "sprat": 0.9182095481111935,
-    "herring": 0.9620680732212267,
-    "flounder": 0.9243368689912578,
-    "cod_east": 1.0805754872576232,
-    "perch": 0.9046158903332734,
-    "pikeperch": 0.9620123470669996,
-    "smelt": 1.0329960541530028,
-    "stickleback": 0.9775060107267236
+    "sprat": 0.9248905368538007,
+    "herring": 0.9290649310131752,
+    "flounder": 0.9318350354964016,
+    "cod_east": 1.0403494078218631,
+    "perch": 1.0038066001289065,
+    "pikeperch": 0.9846357887710084,
+    "smelt": 0.9611372788613897,
+    "stickleback": 0.9604470946452608
    }
   }
  ]
