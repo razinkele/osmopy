@@ -1,0 +1,136 @@
+# UI improvement analysis — 2026-12-01
+
+A code and UX audit of `app.py`, `ui/` (~18.6k lines) and `www/osmose.css` (2,332 lines), set
+against what current Shiny for Python offers. Every finding cites a file:line that was read;
+the central claims were re-checked by hand (marked ✔).
+
+## Shiny versions: nothing to upgrade, a lot to adopt
+
+| Package | Latest on PyPI | Production |
+|---|---|---|
+| shiny | 1.9.0 (2026-10-29) | 1.9.0 ✔ |
+| shinyswatch | 0.14.0 | 0.14.0 ✔ |
+| shinywidgets | 0.8.2 | 0.8.2 ✔ |
+
+So the gains are **features added in 1.5–1.9 that the app does not use yet**. All of these exist
+in the installed 1.9.0 (checked by import ✔): `ui.input_task_button` + `@reactive.extended_task`,
+`ui.busy_indicators`, `ui.show_toast` (1.5.1), `ui.update_nav_panel` (1.5.0; `update_navs` is
+deprecated), resizable `ui.sidebar` (1.5.0), `ui.toolbar*` (1.6.0), `ui.input_code_editor`
+(1.6.0), `ui.offcanvas` (1.7.0), `session.allow_reconnect()` (1.8.0),
+`session.run_once_when_idle()` and `render.download_button(icon=)` (1.9.0). Inline validation
+needs the separate `shiny-validate` package (0.1.3, not installed; installing it into the shared
+`shiny` env needs the owner's approval).
+
+**Next release (unreleased on py-shiny main) — check before upgrading:** `reactive.poll()` will
+no longer call `poll_func` at decoration time, and reading a poll outside the reactive runtime
+will raise. The app has six polls (`ui/pages/run.py:577,644,666,688`,
+`ui/pages/calibration_handlers.py:826,1054`) ✔. It also brings `reactive.debounce`/`throttle`,
+useful for the config forms.
+
+**1.9.0 behaviour already in effect, worth auditing:** reactive effects now run concurrently, and
+setting a `reactive.value` from another thread needs `loop.call_soon_threadsafe`. The Run page's
+worker thread hands results over through queues drained by polls (`run.py:1026-1043`), which is
+safe; any direct `reactive.value.set` from the Java runner or the C# bridge threads would not be.
+The sidebar now renders `<div>`, not `<aside>`, so any selector targeting `aside` no longer
+matches.
+
+## High priority
+
+**H1. Run page: four 200 ms polls per session, forever.** ✔
+`@reactive.poll(lambda: time.time(), interval_secs=0.2)` at `run.py:577,644,666,688`, each with
+an effect. The check function changes every tick, so each connected browser costs ~20
+invalidations/s, idle or not, on the shared production host.
+*Fix:* one drain loop, active only while a run is in flight (gate on the run token / busy flag,
+`reactive.invalidate_later` inside it); completion via `ExtendedTask` (see H2). Quick win.
+
+**H2. Two different long-running-work patterns.**
+Runs use a hand-rolled thread + queue + poll and disable buttons manually (`run.py:63-66,
+1026-1043`); calibration already uses `input_task_button` + `extended_task`
+(`calibration.py:280`, `calibration_handlers.py:1022`).
+*Fix:* move `btn_run`/`btn_run_live` to `input_task_button` + `ExtendedTask`; keep the cancel
+`Event` but drive it from the task. Removes manual busy/disabled bookkeeping and most of H1.
+
+**H3. Disabled nav pills are mouse-only.** ✔
+`.osm-disabled` / engine-gated pills use only `opacity: 0.4; pointer-events: none`
+(`osmose.css:2091-2100`); no `aria-disabled`, no `tabindex="-1"` on the links (the only
+`tabindex` in `app.py:546` is on tab content). Keyboard users can still open them, screen readers
+are not told, and 0.4 opacity fails contrast.
+*Fix (quick):* set `aria-disabled="true"`, `tabindex="-1"` and a `title` with the reason in the
+same JS. *Better:* hide engine-gated panels server-side with `ui.update_nav_panel(..., method="hide")`.
+
+**H4. No Shiny modules: one global input namespace.** ✔ (0 module uses)
+Pages are plain `*_ui()`/`*_server()`; IDs come from `key_pattern.replace(".", "_")`
+(`param_form.py:119`). Duplicate IDs silently bind one input; this already happened (commit
+ca4a04c).
+*Fix:* migrate page by page to `@module.ui`/`@module.server`, starting with the schema-form pages
+(setup, fishing, movement, forcing, advanced). Larger; do with H6.
+
+**H5. 18 pages, no task flow; the model picker is buried on Domain.** ✔ (18 `nav_panel`s)
+First action (pick a model, `grid.py:135`) is not where a new user looks; results are spread over
+four tabs (Results, Fisheries, Spatial Results, Diagnostics); onboarding lives only in the Help
+modal.
+*Quick:* a "Start" section at the top with the model picker, its Info button and a 4-step
+checklist (load → review → run → results); rename "Execute" to "Run & Analyse"; move the map
+tools into Configure. *Larger:* one Results panel with `navset_card_underline` subtabs.
+
+## Medium
+
+**M1. Hard-coded colours bypass the theme tokens.** `ui/styles.py:4-6` (`#8899aa`, `#2ecc71`,
+`#e74c3c`), inline `#e67e22` at `results.py:465`, and 85 per-component `[data-theme="light"]`
+overrides (from `osmose.css:914`). Each new widget needs a hand-written light rule: the failure
+mode behind the invisible Info button fixed in v1.29.0. *Fix:* semantic tokens on `:root`,
+overridden once for light; replace the `styles.py` hex values with `var(--…)`.
+
+**M2. 217 `!important` in `osmose.css`.** ✔ *Fix:* put the overlay in `@layer osmose` (or scope
+it under one app class) and remove the flags gradually; split the file by area.
+
+**M3. Very large server functions.** `calibration_handlers.py` 1,882 lines, `grid_helpers.py`
+1,263, `run.py`/`results.py` ~1,120; `grid_server` ~745 lines. The stale-input/sync bugs (#271,
+#274) came from this coupling. *Fix:* follows from H4 — modules, pure helpers out of closures,
+`@reactive.calc` as the interface between pages.
+
+**M4. One global busy state locks everything.** `state.busy` drives the busy pill and makes every
+config tab `inert` (`app.py:772-790`), even for a quick load. *Fix:* `ui.busy_indicators.use()`
+for per-output spinners; keep `inert` for real runs; add Cancel to the pill. Use
+`ui.show_toast` for completions and errors instead of notifications that stack.
+
+**M5. Forms: no inline validation; multi-value fields are a dead end.** Labels, units and help
+popovers are good (`param_form.py:63-98,188-209`), but out-of-range values are not flagged as
+typed, and `;`-arrays render read-only and send users to Advanced. *Fix:* `shiny-validate` rules
+generated from schema bounds (needs the package); a small per-stage editor (row of
+`input_numeric`) or a button that jumps to the key in Advanced; `ui.accordion` groups for long
+species forms; later `reactive.debounce` (next Shiny) for revalidation.
+
+**M6. Charts re-render whole widgets.** `@render_plotly` at `results.py:640,808,981,1037`
+rebuilds the FigureWidget on every filter change. *Fix:* keep the widget, update traces in place
+(`batch_update()`); full-screen chart cards via `navset_card_*(full_screen=True)`.
+
+## Low
+
+- **L1.** Results empty state is a small orange inline warning (`results.py:465`); use the
+  existing `ui/components/placeholder.py` with a "Go to Run" action.
+- **L2.** One breakpoint (`osmose.css:1197`); `navset_pill_list(widths=(2, 10))` (`app.py:446`)
+  squeezes the nav at tablet widths. `page_sidebar`/`layout_sidebar` collapses natively.
+- **L3.** Custom `toggleNav()` JS (`app.py:393-405`) re-implements what
+  `sidebar(open="desktop")` gives with correct ARIA.
+- **L4.** `:focus-visible` only on form controls (`osmose.css:2159,2254-2256`); add a global
+  focus ring for pills, header buttons, cards.
+- **L5.** Header actions are `href="#"` anchors opening modals (`app.py:380-382`); make them
+  `<button type="button">`.
+- **L6.** `session.allow_reconnect()` (1.8.0) would let a long run's page survive a dropped
+  connection.
+
+## Tests to add with the changes
+
+Keyboard reachability of disabled pills (H3), a narrow-viewport layout check (L2), and light-mode
+contrast of any remaining inline colours (M1). The existing contrast e2e tests
+(`test_e2e_theme_contrast.py`, `test_e2e_control_contrast.py`) are the place.
+
+## Suggested order
+
+1. **Quick wins (one PR, < 1 day):** H1 gate the polls, H3 aria/tabindex, L4 focus ring, L5
+   buttons, M1 `styles.py` tokens, L1 placeholder.
+2. **Navigation (1 PR):** H5 quick version — Start section, renamed groups.
+3. **Runs on ExtendedTask (1 PR):** H2, with toasts (M4).
+4. **Structural (several PRs):** H4/M3 modules page by page; M2 CSS layers; H5 merged Results;
+   M5 validation and array editor (after approving `shiny-validate`).
