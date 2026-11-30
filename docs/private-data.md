@@ -18,7 +18,7 @@ Then `python -c "from osmose.private_data import baltic_data_available as a; pri
 
 Everything else works: the EEC (reference example), Bay of Biscay, Benguela and minimal models,
 every engine and the calibration tools. The Baltic models are left out of Model Selection, and the
-test modules listed in `tests/_private_data_modules.txt` are not collected (`pytest` prints how
+test modules listed in `tests/_private_data_modules.txt` are skipped, one skip each (`pytest` prints how
 many in its header).
 
 ## For maintainers

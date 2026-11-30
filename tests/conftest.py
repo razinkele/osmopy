@@ -334,8 +334,8 @@ def _restore_numba_thread_state():
 
 # --- Private (Baltic / Curonian) data -------------------------------------------------------
 # The Baltic inputs live in a private repository (docs/private-data.md). Without them, the test
-# modules listed in tests/_private_data_modules.txt are not collected (several read the data at
-# import time, so a skip marker would come too late). OSMOSE_REQUIRE_BALTIC_DATA=1 turns their
+# modules listed in tests/_private_data_modules.txt are each collected as one skip, without being
+# imported (several read the data at import time, so a skip marker would come too late). OSMOSE_REQUIRE_BALTIC_DATA=1 turns their
 # absence into an error, so CI cannot pass by silently dropping them.
 _PRIVATE_MODULES = frozenset(
     (Path(__file__).parent / "_private_data_modules.txt").read_text().split()
@@ -356,16 +356,26 @@ def pytest_configure(config):
         )
 
 
-def pytest_ignore_collect(collection_path, config):
-    if collection_path.name in _PRIVATE_MODULES and not _baltic_present():
-        return True
+class _NeedsPrivateData(pytest.Module):
+    """A listed module, without the private data: one skip, never imported."""
+
+    def collect(self):
+        pytest.skip("needs the private Baltic data (docs/private-data.md)")
+
+
+@pytest.hookimpl(tryfirst=True)
+def pytest_pycollect_makemodule(module_path, parent):
+    # This hook, not pytest_ignore_collect: the latter is not consulted for files named on the
+    # command line (CI's csharp-engine job runs `pytest tests/test_csharp_*.py`).
+    if module_path.name in _PRIVATE_MODULES and not _baltic_present():
+        return _NeedsPrivateData.from_parent(parent, path=module_path)
     return None
 
 
 def pytest_report_header(config):
     if not _baltic_present():
         return (
-            f"private Baltic data absent: {len(_PRIVATE_MODULES)} test modules not collected "
+            f"private Baltic data absent: {len(_PRIVATE_MODULES)} test modules skipped "
             "(docs/private-data.md)"
         )
     return None
