@@ -574,7 +574,19 @@ def run_server(input, output, session, state: AppState):
 
     session.on_ended(_on_session_end)
 
-    @reactive.poll(lambda: time.time(), interval_secs=0.2)
+    # The drains below poll every 0.2 s, but only while there is something to drain: a run in
+    # flight, or a queue still holding items. When idle their check returns a constant, so they do
+    # not invalidate at all. (Each used to tick unconditionally: 4 polls x 5/s = ~20 invalidations
+    # per second per connected browser, idle or not; docs/ui_improvement_analysis_2026-12-01.md H1.)
+    _run_in_flight = [False]  # set before an engine thread starts, cleared once its result is in
+    _drain_queues = (_run_done_q, _run_log_q, _live_queue, _progress_q)
+
+    def _drain_tick() -> float:
+        if _run_in_flight[0] or any(not q.empty() for q in _drain_queues):
+            return time.time()
+        return 0.0
+
+    @reactive.poll(_drain_tick, interval_secs=0.2)
     def _drain_run_done():
         if not _session_alive[0]:
             return
@@ -583,6 +595,7 @@ def run_server(input, output, session, state: AppState):
                 kind, result, msg = _run_done_q.get_nowait()
             except queue.Empty:
                 return
+            _run_in_flight[0] = False
             lines = list(run_log.get())
             if kind == "cancelled":
                 lines.append(f"--- CANCELLED ---\n{msg}")
@@ -641,7 +654,7 @@ def run_server(input, output, session, state: AppState):
     def _consume_run_done():
         _drain_run_done()
 
-    @reactive.poll(lambda: time.time(), interval_secs=0.2)
+    @reactive.poll(_drain_tick, interval_secs=0.2)
     def _drain_run_log():
         """Stream a run's console lines (Java jar console, or Python engine WARNING+ logs posted
         by _QueueLogHandler) from _run_log_q into run_log on the main thread."""
@@ -663,7 +676,7 @@ def run_server(input, output, session, state: AppState):
     def _consume_run_log():
         _drain_run_log()
 
-    @reactive.poll(lambda: time.time(), interval_secs=0.2)
+    @reactive.poll(_drain_tick, interval_secs=0.2)
     def _drain_live_queue():
         if not _session_alive[0]:
             return
@@ -685,7 +698,7 @@ def run_server(input, output, session, state: AppState):
     def _consume_live_poll():
         _drain_live_queue()
 
-    @reactive.poll(lambda: time.time(), interval_secs=0.2)
+    @reactive.poll(_drain_tick, interval_secs=0.2)
     def _drain_progress():
         if not _session_alive[0]:
             return
@@ -1040,6 +1053,7 @@ def run_server(input, output, session, state: AppState):
             )
             n_threads = int(input.py_threads() or 0)
             reset_run_warnings()  # per-UI-run: clear the engine warning-dedup so this run re-emits
+            _run_in_flight[0] = True
             threading.Thread(
                 target=_python_engine_thread,
                 args=(
@@ -1084,6 +1098,7 @@ def run_server(input, output, session, state: AppState):
             state.busy.set("Running simulation (Java)...")
             status.set("Running (Java engine)...")
             run_log.set([])  # fresh console for the new run
+            _run_in_flight[0] = True
             threading.Thread(
                 target=_java_engine_thread,
                 args=(

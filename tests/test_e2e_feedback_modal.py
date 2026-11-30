@@ -78,7 +78,7 @@ def _open_feedback_modal(page: Page, app: ShinyAppProc) -> None:
     expect(page.locator("#changelogModal")).to_be_visible(timeout=_LOAD_TIMEOUT)
     _dismiss_modal(page, "#changelogModal")
 
-    page.get_by_role("link", name="Feedback").click()
+    page.get_by_role("button", name="Feedback", exact=True).click()
     expect(page.locator("#feedbackModal")).to_be_visible(timeout=_LOAD_TIMEOUT)
 
 
@@ -111,7 +111,7 @@ def test_honeypot_hit_looks_like_success_but_stores_nothing(
     # assertion below would pass just as happily if the app were writing somewhere else
     # entirely — proving the file we read is the file the app writes is what makes an absence
     # mean anything.
-    page.get_by_role("link", name="Feedback").click()
+    page.get_by_role("button", name="Feedback", exact=True).click()
     expect(page.locator("#feedbackModal")).to_be_visible(timeout=_LOAD_TIMEOUT)
     page.locator("#feedbackModal #feedback_message").fill("e2e control record")
     page.locator("#feedback_submit").click()
@@ -150,7 +150,7 @@ def test_a_dismiss_arriving_during_the_fade_in_still_closes_the_modal(
     assert transitioning, "the handler was not called during the fade-in: the test proves nothing"
     expect(page.locator("#feedbackModal")).not_to_be_visible(timeout=_LOAD_TIMEOUT)
     # and the deferred hide must not linger to close the NEXT open
-    page.get_by_role("link", name="Feedback").click()
+    page.get_by_role("button", name="Feedback", exact=True).click()
     expect(page.locator("#feedbackModal")).to_be_visible(timeout=_LOAD_TIMEOUT)
     page.wait_for_timeout(800)
     expect(page.locator("#feedbackModal")).to_be_visible()

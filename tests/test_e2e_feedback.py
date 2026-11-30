@@ -79,7 +79,7 @@ def test_feedback_submit_writes_record(page: Page, app: ShinyAppProc, e2e_store)
     expect(changelog).to_be_visible(timeout=_LOAD_TIMEOUT)
     _dismiss_modal(page, "#changelogModal")
 
-    page.get_by_role("link", name="Feedback").click()
+    page.get_by_role("button", name="Feedback", exact=True).click()
     expect(page.locator("#feedbackModal")).to_be_visible(timeout=_LOAD_TIMEOUT)
 
     page.locator("#feedbackModal #feedback_message").fill("e2e bug report alpha")

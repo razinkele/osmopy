@@ -1,9 +1,10 @@
 """Reusable style constants for the OSMOSE UI."""
 
-# Text colors
-COLOR_MUTED = "color: #8899aa;"
-COLOR_SUCCESS = "color: #2ecc71;"
-COLOR_DANGER = "color: #e74c3c;"
+# Text colors: theme tokens (www/osmose.css), never hex, so light mode keeps its contrast.
+COLOR_MUTED = "color: var(--osm-text-muted);"
+COLOR_SUCCESS = "color: var(--osm-status-ok);"
+COLOR_DANGER = "color: var(--osm-status-error);"
+COLOR_WARNING = "color: var(--osm-status-warn);"
 
 # Console terminal
 STYLE_CONSOLE = (
