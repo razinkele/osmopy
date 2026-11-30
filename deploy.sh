@@ -304,6 +304,23 @@ if ! as_shiny git -C "$PROD_SRC" rev-parse --verify --quiet "${DEPLOY_REF}^{comm
     exit 1
 fi
 
+# The Baltic/Curonian data live in a private repository, mounted as the submodule data/private
+# (docs/private-data.md), fetched as shiny with a read-only deploy key. Check BEFORE anything is
+# removed that the key reaches the repository, so a missing key stops the deploy with the
+# previous ref (and its C# build) still in place. Refs from before the move have no submodule.
+PRIVATE_DATA_KEY="${OSMOSE_PRIVATE_DATA_KEY:-${SHINY_HOME:-/home/shiny}/.ssh/osmopy_private_data}"
+PRIVATE_SSH="ssh -i ${PRIVATE_DATA_KEY} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+HAS_PRIVATE_DATA=0
+if as_shiny git -C "$PROD_SRC" cat-file -e "${DEPLOY_REF}:.gitmodules" 2>/dev/null; then
+    HAS_PRIVATE_DATA=1
+    PRIVATE_URL="$(as_shiny git -C "$PROD_SRC" config --blob "${DEPLOY_REF}:.gitmodules" submodule.data/private.url)"
+    if ! as_shiny git -c core.sshCommand="$PRIVATE_SSH" ls-remote --quiet "$PRIVATE_URL" HEAD >/dev/null; then
+        error "Cannot read the private data repository ${PRIVATE_URL} as shiny with ${PRIVATE_DATA_KEY}."
+        error "See docs/private-data.md (deploy key). The checkout was not changed."
+        exit 1
+    fi
+fi
+
 # The C# assembly is gitignored, so `checkout --force` keeps the previous ref's build, and
 # csharp_engine_available() only compares the feature catalogue: a stale assembly would load
 # against the new Python code. Remove it on EVERY deploy, BEFORE the checkout, so a failed
@@ -322,7 +339,20 @@ if [[ -e "${PROD_SRC}/osmose/engine_cs/bin" || -L "${PROD_SRC}/osmose/engine_cs/
         warn "(no OSMOSE_DEPLOY_CSHARP=1), so the app will run WITHOUT the C# engine."
     fi
 fi
+PREVIOUS_SHA="$(as_shiny git -C "$PROD_SRC" rev-parse HEAD 2>/dev/null || true)"
 as_shiny git -C "$PROD_SRC" checkout --quiet --force --detach "$DEPLOY_REF"
+if [[ "$HAS_PRIVATE_DATA" == "1" ]]; then
+    if ! as_shiny git -c core.sshCommand="$PRIVATE_SSH" \
+            -C "$PROD_SRC" submodule update --init --force --quiet data/private; then
+        error "Fetching the private data (data/private) failed."
+        if [[ -n "$PREVIOUS_SHA" ]]; then
+            as_shiny git -C "$PROD_SRC" checkout --quiet --force --detach "$PREVIOUS_SHA"
+            error "Checked the previous ref (${PREVIOUS_SHA:0:8}) back out; the service was not restarted."
+        fi
+        exit 1
+    fi
+    info "Private data at $(as_shiny git -C "${PROD_SRC}/data/private" rev-parse --short HEAD)."
+fi
 DEPLOYED_SHA="$(as_shiny git -C "$PROD_SRC" rev-parse --short HEAD)"
 info "Prod source at ${DEPLOY_REF} (${DEPLOYED_SHA})."
 

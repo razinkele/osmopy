@@ -31,6 +31,13 @@ def baltic_overlay(name: str, out_dir: Path) -> dict:
 
 def demo_or_overlay(name: str, out_dir: Path) -> dict:
     """``osmose_demo`` for shipped demos, :func:`baltic_overlay` for the two test overlays."""
+    if name.startswith("baltic"):
+        import pytest
+
+        from osmose.private_data import baltic_data_available
+
+        if not baltic_data_available():
+            pytest.skip("needs the private Baltic data (docs/private-data.md)")
     if name in NAMES:
         return baltic_overlay(name, out_dir)
     from osmose.demo import osmose_demo
