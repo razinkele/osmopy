@@ -102,9 +102,39 @@ def test_crn_is_python_engine_only(tmp_path):
         OsmoseCalibrationProblem(_FREE, [lambda r: 0.0], _MINIMAL, tmp_path, crn_seeds=())
 
 
-@pytest.mark.skipif(not _MINIMAL.exists(), reason="minimal config absent")
+_EEC_FULL = Path(__file__).resolve().parent.parent / "data" / "eec_full"
+
+
+def _short_eec_full(tmp_path: Path) -> Path:
+    """data/eec_full cut to 2 years: a config with sea cells, so the stochastic cell processes
+    run. (data/minimal, used here until 2026-11-30, loads with NO sea cells, so any two
+    evaluations agreed whatever the backends did.)"""
+    import shutil
+
+    dst = tmp_path / "eec_full"
+    shutil.copytree(_EEC_FULL, dst, ignore=shutil.ignore_patterns("output"))
+    sim = dst / "eec_param-simulation.csv"
+    lines = sim.read_text().splitlines()
+    sim.write_text(
+        "\n".join(
+            "simulation.time.nyear;2" if ln.startswith("simulation.time.nyear") else ln
+            for ln in lines
+        )
+        + "\n"
+    )
+    return dst / "eec_all-parameters.csv"
+
+
+@pytest.mark.skipif(not _EEC_FULL.exists(), reason="eec_full config absent")
+@pytest.mark.xfail(
+    strict=True,
+    reason="pre-existing defect: on a config with sea cells the process backend's CRN objectives "
+    "differ from serial and thread ones (which agree), while staying self-consistent "
+    "(eec_full 2 yr, 2026-11-30: 110312 vs 380768). Remove this marker when fixed.",
+)
 def test_crn_thread_and_process_backends_agree_bit_for_bit(tmp_path):
-    base = OsmoseCalibrationProblem(_FREE, [lambda r: 0.0], _MINIMAL, tmp_path / "b")
+    cfg = _short_eec_full(tmp_path)
+    base = OsmoseCalibrationProblem(_FREE, [lambda r: 0.0], cfg, tmp_path / "b")
     res = base._run_python_engine({}, run_id=0)
     with res as r:
         obs = _biomass_long(r.biomass())
@@ -113,7 +143,7 @@ def test_crn_thread_and_process_backends_agree_bit_for_bit(tmp_path):
         return OsmoseCalibrationProblem(
             _FREE,
             [BiomassRMSEObjective(obs)],
-            _MINIMAL,
+            cfg,
             tmp_path / sub,
             n_parallel=2,
             parallel_backend=backend,
