@@ -126,13 +126,9 @@ def _short_eec_full(tmp_path: Path) -> Path:
 
 
 @pytest.mark.skipif(not _EEC_FULL.exists(), reason="eec_full config absent")
-@pytest.mark.xfail(
-    strict=True,
-    reason="pre-existing defect: on a config with sea cells the process backend's CRN objectives "
-    "differ from serial and thread ones (which agree), while staying self-consistent "
-    "(eec_full 2 yr, 2026-11-30: 110312 vs 380768). Remove this marker when fixed.",
-)
 def test_crn_thread_and_process_backends_agree_bit_for_bit(tmp_path):
+    """The process pool's workers rebuild the problem from an _EvalSpec; until 2026-11-30 the spec
+    dropped crn_seeds, so process workers ran seed = position and scored different runs."""
     cfg = _short_eec_full(tmp_path)
     base = OsmoseCalibrationProblem(_FREE, [lambda r: 0.0], cfg, tmp_path / "b")
     res = base._run_python_engine({}, run_id=0)
