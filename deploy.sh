@@ -251,7 +251,11 @@ if [[ -d "${PROD_SRC}/.git" ]]; then
         error "Root-owned files in ${PROD_SRC} (first: ${ROOT_OWNED}). See DEPLOY.md, \"Root-owned files in the clone\"."
         exit 1
     fi
-    as_shiny git -C "$PROD_SRC" fetch --quiet --prune origin
+    # --no-recurse-submodules: with data/private populated, a plain fetch also fetches the
+    # submodule whenever the new commits move its pointer, with shiny's DEFAULT ssh identity, which
+    # cannot read the private repository (v1.29.0 deploy, 2026-11-30). The private data are fetched
+    # below with the deploy key (submodule update). tests/test_deploy_fetch_no_submodule_recursion.py
+    as_shiny git -C "$PROD_SRC" fetch --quiet --prune --no-recurse-submodules origin
 elif [[ -e "$PROD_SRC" ]]; then
     error "${PROD_SRC} exists but is not a git clone. Remove it manually."
     exit 1
