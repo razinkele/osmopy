@@ -4,6 +4,32 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.27.0] - 2026-11-30
+
+### Bug Fixes
+
+- **c3_bioen:** herring m0 to production 14.5 cm; #424 diagnosis revised (9b68e98)
+- **baltic_spatial:** map builder syncs the fishing block's seasonality (f2c147b)
+- **baltic_spatial:** class-ratio effort correction, half-open rectangles (d865cbd)
+- **baltic_spatial:** VMS effort uses class midpoints where the value is withheld (7d17b00)
+- **baltic_spatial:** coastal nets from rectangle-spread 2007 catch + VMS seasonality (f7ba356)
+
+### Documentation
+
+- **#427:** sizing run, pike-perch and smelt knocked down by fishing (35fc286)
+- **baltic_spatial:** diagnostics re-run on the consistent config (20b4629)
+- **baltic_spatial:** diagnostics and info page on the reviewed maps (dd00b52)
+- **baltic_spatial:** info page rebuilt from the corrected-map diagnostics (796ee4c)
+- **baltic_spatial:** final diagnostics on the corrected maps (218de32)
+
+### Other
+
+- Merge pull request #431 from razinkele/fix/bioen-maturation-424 (00398a8)
+- Merge pull request #428 from razinkele/feat/baltic-spatial-coastal (16f110b)
+- **baltic_spatial:** corrective catch pass on the reviewed maps (04d596a)
+- **baltic_spatial:** western cod x0.7 (SSB 7.95 kt, 8 Python seeds) (b90b894)
+- **baltic_spatial:** re-solved on the corrected maps (joint, pass 2) (343dd92)
+
 ## [1.26.0] - 2026-11-29
 
 ### Features
