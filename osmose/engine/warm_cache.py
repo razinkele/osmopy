@@ -19,16 +19,28 @@ import time
 from pathlib import Path
 
 
+def warm_config_path() -> Path:
+    """The Baltic master config (it exercises predation, the costly kernels); without the private
+    data, the EEC full example, which also feeds."""
+    from osmose import private_data
+
+    if private_data.baltic_data_available():
+        return private_data.DATA_ROOT / "baltic" / "baltic_all-parameters.csv"
+    return private_data.DATA_ROOT / "eec_full" / "eec_all-parameters.csv"
+
+
 def main() -> int:
     from osmose.config.reader import OsmoseConfigReader
     from osmose.engine import PythonEngine
 
-    master = Path(__file__).resolve().parents[2] / "data" / "baltic" / "baltic_all-parameters.csv"
+    master = warm_config_path()
     cfg = dict(OsmoseConfigReader().read(master))
     cfg["simulation.time.nyear"] = "1"
     start = time.perf_counter()
     PythonEngine().run_in_memory(cfg, seed=1)
-    print(f"Numba cache warm: one Baltic year in {time.perf_counter() - start:.1f} s")
+    print(
+        f"Numba cache warm: one year of {master.parent.name} in {time.perf_counter() - start:.1f} s"
+    )
     return 0
 
 

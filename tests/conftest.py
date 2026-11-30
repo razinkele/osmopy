@@ -330,3 +330,42 @@ def _restore_numba_thread_state():
             numba.set_num_threads(target)
         except Exception:
             pass
+
+
+# --- Private (Baltic / Curonian) data -------------------------------------------------------
+# The Baltic inputs live in a private repository (docs/private-data.md). Without them, the test
+# modules listed in tests/_private_data_modules.txt are not collected (several read the data at
+# import time, so a skip marker would come too late). OSMOSE_REQUIRE_BALTIC_DATA=1 turns their
+# absence into an error, so CI cannot pass by silently dropping them.
+_PRIVATE_MODULES = frozenset(
+    (Path(__file__).parent / "_private_data_modules.txt").read_text().split()
+)
+
+
+def _baltic_present() -> bool:
+    from osmose.private_data import baltic_data_available
+
+    return baltic_data_available()
+
+
+def pytest_configure(config):
+    if os.environ.get("OSMOSE_REQUIRE_BALTIC_DATA") == "1" and not _baltic_present():
+        raise pytest.UsageError(
+            "OSMOSE_REQUIRE_BALTIC_DATA=1 but the private Baltic data are not checked out "
+            "(git submodule update --init data/private; see docs/private-data.md)"
+        )
+
+
+def pytest_ignore_collect(collection_path, config):
+    if collection_path.name in _PRIVATE_MODULES and not _baltic_present():
+        return True
+    return None
+
+
+def pytest_report_header(config):
+    if not _baltic_present():
+        return (
+            f"private Baltic data absent: {len(_PRIVATE_MODULES)} test modules not collected "
+            "(docs/private-data.md)"
+        )
+    return None

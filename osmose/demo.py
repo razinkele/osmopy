@@ -100,8 +100,11 @@ def _bundled_data_dir(subdir: str) -> Path | None:
 
 
 def list_demos() -> list[str]:
-    """List available demo scenarios, the reference example (``eec_full``) first."""
-    return [
+    """List available demo scenarios, the reference example (``eec_full``) first. The Baltic
+    models need the private data (osmose/private_data.py) and are left out without it."""
+    from osmose import private_data
+
+    names = [
         "eec_full",
         "baltic_2026_11",
         "baltic_spatial",
@@ -111,6 +114,9 @@ def list_demos() -> list[str]:
         "minimal",
         "benguela",
     ]
+    if private_data.baltic_data_available():
+        return names
+    return [n for n in names if not n.startswith("baltic")]
 
 
 # Per-model metadata for the UI model picker (title shown in the dropdown; the rest in the

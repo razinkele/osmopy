@@ -2,6 +2,7 @@
 
 import numpy as np
 
+from osmose.private_data import baltic_data_available
 from ui.pages.grid_helpers import build_grid_layers as _build_grid_layers
 
 
@@ -102,10 +103,11 @@ def test_model_info_modal_lists_all_models_with_engine_facts():
         "Bay of Biscay",
         "Eastern English Channel",
         "Eastern English Channel (full)",
-        "Baltic Sea",
         "Minimal",
     ]:
         assert title in html
+    # the Baltic models are listed exactly when their private data are present
+    assert ("Baltic Sea" in html) == baltic_data_available()
     # engine facts present (baltic/eec_full now run on the 4.4.1 jar too)
     assert "Java 4.4.1 + Python" in html and "Java + Python" in html
     assert "Available models" in html  # modal title
@@ -137,8 +139,9 @@ def test_model_info_modal_none_shows_overview():
 
     html = str(_model_info_modal(None))
     assert "Available models" in html
-    for title in ["Bay of Biscay", "Baltic Sea", "Minimal"]:
+    for title in ["Bay of Biscay", "Minimal"]:
         assert title in html
+    assert ("Baltic Sea" in html) == baltic_data_available()
 
 
 def test_model_info_modal_unknown_falls_back_to_overview():
@@ -146,4 +149,4 @@ def test_model_info_modal_unknown_falls_back_to_overview():
 
     html = str(_model_info_modal("bogus"))
     assert "Available models" in html
-    assert "Baltic Sea" in html
+    assert "Bay of Biscay" in html
