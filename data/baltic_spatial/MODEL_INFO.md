@@ -55,20 +55,20 @@ unassessed coastal species (the v1.25.0 November catches). Western cod was set b
 
 | | Target | Model (Python, 5 seeds) | |
 |---|---:|---:|---:|
-| Herring | 229 kt | 214 kt | 0.94× |
-| Sprat | 273 kt | 257 kt | 0.94× |
-| Flounder | 9.5 kt | 8.8 kt | 0.93× |
+| Herring | 229 kt | 211 kt | 0.92× |
+| Sprat | 273 kt | 255 kt | 0.93× |
+| Flounder | 9.5 kt | 8.9 kt | 0.93× |
 | Eastern cod | 1.57 kt | 1.60 kt | 1.02× |
-| Perch | 11.0 kt | 10.7 kt | 0.98× |
-| Pike-perch | 208 kt | 191 kt | 0.92× |
-| Smelt | 34.0 kt | 34.7 kt | 1.02× |
-| Stickleback | 2.1 kt | 2.3 kt | 1.09× |
-| **Western cod SSB** | 5.3–9.1 kt (ICES) | **8.08 kt** (8 seeds, 7.58–8.49) | in band |
+| Perch | 11.0 kt | 10.5 kt | 0.95× |
+| Pike-perch | 208 kt | 192 kt | 0.93× |
+| Smelt | 34.0 kt | 35.8 kt | 1.05× |
+| Stickleback | 2.1 kt | 2.0 kt | 0.95× |
+| **Western cod SSB** | 5.3–9.1 kt (ICES) | **7.89 kt** (8 seeds, 7.44–8.10) | in band |
 
-Western cod's catch is 3.29 kt (ICES band ≤ 3.26 kt). Its collapse threshold is **sharp**: in a
+Western cod's catch is 3.23 kt, inside its ICES band (≤ 3.26 kt). Its collapse threshold is **sharp**: in a
 C# sweep (2 seeds), SSB was 6.7 kt at a total catchability of ~0.68, 2.1 kt at ~0.85 and gone by
 ~1.06. Coastal nets and trawls together reach almost all of its habitat, leaving no refuge. The
-chosen setting (~0.60) keeps one step of margin: one step up (~0.68), SSB is still 6.2–7.1 kt on
+chosen setting (~0.60) keeps one step of margin: one step up (~0.68), SSB is still 6.4–7.3 kt on
 all 8 Python seeds.
 
 ### Against ICES, and against November
@@ -76,10 +76,10 @@ all 8 Python seeds.
 **Certification** (5 seeds, 50 yr): **3/5** assessed stocks in their biomass envelopes, all 9
 species persist. Herring, sprat and flounder pass. The two misses sit within a few percent of an
 edge:
-- **Western cod:** biomass 9.6–10.3 kt against a 9.1 kt ceiling. The certifier compares biomass
-  (fish ≥ 0.5 yr, immature included) with an SSB range; its spawning stock, 8.1 kt, is inside the
+- **Western cod:** biomass 9.1–10.1 kt against a 9.1 kt ceiling. The certifier compares biomass
+  (fish ≥ 0.5 yr, immature included) with an SSB range; its spawning stock, 7.9 kt, is inside the
   ICES band.
-- **Eastern cod:** 58.4–61.7 kt against a 60 kt floor.
+- **Eastern cod:** 59.5–60.8 kt against a 60 kt floor.
 
 November certifies 5/5. Among the indicative species, perch and stickleback are inside their
 envelopes; pike-perch and smelt sit far above theirs (issue #427).
@@ -90,9 +90,9 @@ fishing could not pass:
 | Share of catch | Spatial (this model) | November | ICES 2020–24 |
 |---|---|---|---|
 | Flounder: SD 22–23 / 24–25 / 26+28 / 27,29–32 | 22 / **42** / 22 / **14** % | 17 / 20 / 24 / 39 % | 6 / 75 / 18 / 1 % |
-| Herring: SD 20–24 / central / Gulf of Riga / Bothnian | 12 / 59 / **10** / 18 % | 22 / 50 / 7 / 20 % | 5 / 49 / 16 / 30 % |
+| Herring: SD 20–24 / central / Gulf of Riga / Bothnian | 12 / 60 / **10** / 18 % | 22 / 50 / 7 / 20 % | 5 / 49 / 16 / 30 % |
 
-Total distance from the ICES shares: flounder **110 → 66** points, herring **37 → 35**. Stock areas
+Total distance from the ICES shares: flounder **110 → 66** points, herring **37 → 36**. Stock areas
 are approximate (cells assigned to subdivisions by lat/lon boxes, not the official polygons).
 
 ### Caveats
@@ -101,8 +101,8 @@ are approximate (cells assigned to subdivisions by lat/lon boxes, not the offici
   all Russian catches were reported per subdivision and divided equally among its rectangles. That
   is why coastal nets reach nearly every rectangle.
 - **Coastal catches vs data:** HELCOM's 2007 commercial gillnet + trap catches were perch 6.1 kt,
-  pike-perch 2.6 kt and smelt 1.2 kt (commercial only, no recreational). The model catches 11, 191
-  and 35 kt. These targets are the November model's, not data; the biomass of pike-perch and smelt
+  pike-perch 2.6 kt and smelt 1.2 kt (commercial only, no recreational). The model catches 10, 192
+  and 36 kt. These targets are the November model's, not data; the biomass of pike-perch and smelt
   is far above literature (issue #427).
 - **Dated splits:** the trawl/net splits use 2007 catches; the cod gillnet fishery has shrunk since.
 - **Data gaps:** vessel tracking covers vessels ≥ 12 m and has no Russian data.
