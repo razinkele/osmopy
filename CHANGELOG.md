@@ -4,6 +4,27 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.29.0] - 2026-11-30
+
+### Features
+
+- **ui:** readable model Info button; provenance in every model's description (c908ddc)
+
+### Bug Fixes
+
+- **calibration:** process pool workers drop crn_seeds (23246c4)
+- hide the no-sea demos; move the CRN backend test to a config with sea (181a9dd)
+- review on #436 - minimal predation facts, Info button contrast (17ea9ef)
+
+### Documentation
+
+- minimal and reduced EEC grids load with no sea cells (8e48ccb)
+
+### Other
+
+- Merge pull request #437 from razinkele/fix/drop-dead-grid-demos (1e2b0f1)
+- Merge pull request #436 from razinkele/feat/model-info-provenance (10904c6)
+
 ## [1.28.0] - 2026-11-30
 
 ### Features
