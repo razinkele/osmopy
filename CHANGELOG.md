@@ -4,6 +4,27 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.28.0] - 2026-11-30
+
+### Features
+
+- Baltic/Curonian data move to the private submodule data/private (ea97719)
+- run cleanly without the private Baltic data (c0807f6)
+
+### CI/CD
+
+- private-data fetch in container jobs; apptainer drops dangling links (91bdb8e)
+
+### Other
+
+- Merge pull request #434 from razinkele/feat/private-data-submodule (7f03b51)
+- Merge pull request #433 from razinkele/feat/private-data-guards (d35b18d)
+
+### Tests
+
+- listed private-data modules skip even when named explicitly (d738831)
+- Baltic overlay fixtures move to the private repo too (7bb96be)
+
 ## [1.27.0] - 2026-11-30
 
 ### Bug Fixes
