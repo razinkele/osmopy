@@ -28,4 +28,21 @@ many in its header).
 - CI's `no-private-data` job deletes the data and runs the suite. A new test that needs the
   data must be added to `tests/_private_data_modules.txt`, or that job fails.
 - Production (laguna.ku.lt) gets the data through `deploy.sh`, which updates the submodule as
-  `shiny` with a read-only deploy key.
+  `shiny` with a read-only deploy key. Before touching anything it checks the key can read the
+  private repository and stops if not; if the fetch itself fails it checks the previous ref back
+  out.
+
+## One-time server setup (laguna.ku.lt)
+
+The key is created on the server as `shiny`, so its private half never leaves the machine:
+
+```bash
+sudo -u shiny install -m 700 -d ~shiny/.ssh
+sudo -u shiny ssh-keygen -q -t ed25519 -N "" -C "laguna osmopy private data (read-only)" \
+    -f ~shiny/.ssh/osmopy_private_data
+sudo cat ~shiny/.ssh/osmopy_private_data.pub
+```
+
+Add the printed public key to `razinkele/osmopy-baltic-data` as a **read-only** deploy key
+(Settings → Deploy keys, or `gh repo deploy-key add <file> --repo razinkele/osmopy-baltic-data`).
+A different path can be given with `OSMOSE_PRIVATE_DATA_KEY`.
