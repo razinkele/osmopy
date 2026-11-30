@@ -27,6 +27,10 @@ values, grid and movement are all independent, so results from the two are not c
 
 ### Caveats
 
+- **The grid has no sea cells.** The mask stores sea as 0 and land as −99, but the engines (like
+  Java) count only cells with mask > 0 as sea, so all 180 cells load as land. No cell-level process
+  (predation, starvation, fishing, adult additional mortality) ever runs; only larval mortality and
+  ageing do (spatial-dynamics review 2026-11-07, finding S2).
 - Illustrative only: not calibrated, not published, and no parameter has a documented source.
 - Use the full Eastern English Channel model for any ecological question.
 

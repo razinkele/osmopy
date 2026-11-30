@@ -23,10 +23,12 @@ A two-species toy configuration written for this app's tests and tutorials (2026
 
 ### Caveats
 
-- **No predation happens in practice**: over a full 5-year run (measured 2026-10-02) eaten biomass
-  and predation deaths are zero at every step, so all deaths are natural or ageing. There is no
-  plankton, and the only accessible pair (anchovy eating hake) never meets in a usable size window.
-  Do not use it for anything that depends on feeding.
+- **The grid has no sea cells.** The mask stores sea as 0 and land as −99, but the engines (like
+  Java) count only cells with mask > 0 as sea, so all 100 cells load as land. No cell-level process
+  (predation, starvation, fishing, adult additional mortality) ever runs; only larval mortality and
+  ageing do (spatial-dynamics review 2026-11-07, finding S2).
+- So **no predation happens**: over a full 5-year run (measured 2026-10-02) eaten biomass and
+  predation deaths are zero at every step. Do not use it for anything that depends on feeding.
 
 ### References
 
