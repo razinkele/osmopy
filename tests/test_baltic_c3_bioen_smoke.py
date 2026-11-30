@@ -32,10 +32,13 @@ ssb all hit exactly 0.0 by year 4 in every seed tested -- ssb stays exactly 0.0 
 ENTIRE lives, i.e. no individual of either species ever reaches reproductive maturity before
 the cohort dies out); flounder also goes extinct (abundance-by-age hits exactly 0.0 by year
 7) but DOES briefly reach positive ssb in years 3-4 (~3.9, ~3.1) before the population is
-lost anyway -- reproduction happened but could not outpace losses; herring is not extinct by
-year 8 but collapses >99.99% (abundance-by-age 5.19e12 -> 2.82e5, year 1 to year 8, ssb
-falling from ~4.0e4 to ~1.8e-8, still declining). Only sprat sustains, with real, growing
-ssb throughout. A same-seed, same-window CONTROL run of the IDENTICAL production config with
+lost anyway -- reproduction happened but could not outpace losses. Herring collapsed >99.99%
+when this was written (2026-09-05); since the herring recalibration (#250: maturity 14.5 cm,
+additional M 0.2) it SUSTAINS on master (2026-11-30, seed 42: biomass 385-505 kt, SSB
+316-419 kt in years 3-8, with the overlay's m0 corrected to 14.5). Sprat sustains, with real
+ssb throughout. Survivors of the collapsing stocks reach their m0 at about the classic
+maturity age (scripts/c3_size_at_age.py, docs/diagnostics/c3_size_at_age.json): the cods die
+before that age, so the binding loss is survival to maturity, not the maturity threshold. A same-seed, same-window CONTROL run of the IDENTICAL production config with
 the C3 overlay removed (classic growth, bioen off) SUSTAINS AND GROWS all five species under
 the identical seeding cutoff -- ruling out a generic seeding-bootstrap artifact (contrast
 Task 8's `data/examples_bioen` collapse, which was an orthogonal accessibility-matrix
@@ -91,9 +94,9 @@ OVERLAY = ROOT / "data" / "baltic" / "scenarios" / "c3_bioen" / "c3_bioen_arm.js
         "Measured (seed=42, confirmed on seeds 1 and 7): production Baltic + the C3 bioen "
         "overlay collapses cod_west and cod_east to total extinction by year 4 (ssb=0.0 for "
         "their entire lives -- no individual ever reaches maturity), flounder to extinction "
-        "by year 7 (despite briefly positive ssb in years 3-4), and herring >99.99% by year "
-        "8, once population.seeding.year.max=1 forces real reproduction to carry the "
-        "population past OSMOSE's synthetic seeding bootstrap. Only sprat sustains. A "
+        "by year 7 (despite briefly positive ssb in years 3-4) -- herring, which also "
+        "collapsed when this was written, sustains since #250 (2026-11-30) -- once population.seeding.year.max=1 forces real reproduction to carry the "
+        "population past OSMOSE's synthetic seeding bootstrap. Sprat and herring sustain. A "
         "same-seed control run of the identical config with the C3 overlay removed (classic "
         "growth, bioen off) sustains and GROWS all five species under the identical seeding "
         "cutoff, isolating the cause to the bioen arm -- not a generic seeding-bootstrap "
@@ -153,3 +156,24 @@ def test_overlay_has_no_absolute_paths():
             f"{key}={val!r} in {OVERLAY} is an absolute path -- not portable to another "
             "checkout. See F1, final-branch-review.md."
         )
+
+
+def test_overlay_maturity_m0_matches_production_maturity_size():
+    """The overlay's bioen maturity length (LMRN intercept m0, m1 = 0) is copied from production's
+    species.maturity.size by scripts/fit_baltic_bioen_params.py. Production moved herring to
+    14.5 cm (#250) after the overlay was generated, leaving it at 18.0 (found 2026-11-30, #424).
+    Sprat matures by AGE in production (#255, no maturity size), so it has nothing to match."""
+    from osmose.config.reader import OsmoseConfigReader
+
+    prod = dict(
+        OsmoseConfigReader().read(str(ROOT / "data" / "baltic" / "baltic_all-parameters.csv"))
+    )
+    ov = json.loads(OVERLAY.read_text())
+    checked = 0
+    for i in range(int(prod["simulation.nspecies"])):
+        size = prod.get(f"species.maturity.size.sp{i}")
+        if size is None:
+            continue
+        assert float(ov[f"species.maturity.m0.sp{i}"]) == float(size), prod[f"species.name.sp{i}"]
+        checked += 1
+    assert checked >= 8
