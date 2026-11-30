@@ -1,50 +1,50 @@
 {
  "pelagictrawl_q1": {
   "fished_cells": 443,
-  "max_over_mean": 5.6904564699977636
+  "max_over_mean": 7.175758453610883
  },
  "pelagictrawl_q2": {
   "fished_cells": 418,
-  "max_over_mean": 16.22052141669164
+  "max_over_mean": 20.9385332814008
  },
  "pelagictrawl_q3": {
   "fished_cells": 330,
-  "max_over_mean": 7.462029452718073
+  "max_over_mean": 9.587812920343696
  },
  "pelagictrawl_q4": {
   "fished_cells": 423,
-  "max_over_mean": 8.57479830834566
+  "max_over_mean": 10.715547348446918
  },
  "demersaltrawl_q1": {
   "fished_cells": 235,
-  "max_over_mean": 9.049373888829972
+  "max_over_mean": 9.810269281652928
  },
  "demersaltrawl_q2": {
   "fished_cells": 211,
-  "max_over_mean": 10.364646023204655
+  "max_over_mean": 11.288591169673682
  },
  "demersaltrawl_q3": {
   "fished_cells": 188,
-  "max_over_mean": 14.087274015167704
+  "max_over_mean": 15.663792849327157
  },
  "demersaltrawl_q4": {
   "fished_cells": 204,
-  "max_over_mean": 6.646954556902913
+  "max_over_mean": 7.301607307804137
  },
  "coastalnets_q1": {
-  "fished_cells": 587,
-  "max_over_mean": 35.564317572284935
+  "fished_cells": 582,
+  "max_over_mean": 34.62339788698246
  },
  "coastalnets_q2": {
-  "fished_cells": 587,
-  "max_over_mean": 33.559053450516835
+  "fished_cells": 582,
+  "max_over_mean": 33.21804199439601
  },
  "coastalnets_q3": {
-  "fished_cells": 587,
-  "max_over_mean": 34.14931742391643
+  "fished_cells": 582,
+  "max_over_mean": 33.82824469274344
  },
  "coastalnets_q4": {
-  "fished_cells": 587,
-  "max_over_mean": 34.517008584626716
+  "fished_cells": 582,
+  "max_over_mean": 33.39538530735889
  }
 }

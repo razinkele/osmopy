@@ -41,10 +41,10 @@ def test_seasonality_is_the_built_weights_and_not_flat(fishery_model):
 #: re-calibration.
 PINNED_Q = {
     ("cod_west", "coastalnets"): 0.4450877755,
-    ("cod_east", "demersaltrawl"): 0.06784555792,
+    ("cod_east", "demersaltrawl"): 0.0651740153,
     ("herring", "pelagictrawl"): 0.1697878786,
-    ("sprat", "pelagictrawl"): 0.4162573565,
-    ("perch", "coastalnets"): 0.1849581772,
+    ("sprat", "pelagictrawl"): 0.4408886373,
+    ("perch", "coastalnets"): 0.2869193068,
 }
 
 

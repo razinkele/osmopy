@@ -12,7 +12,7 @@
  "herring": {
   "habitat_cells": 593,
   "pelagictrawl": 0.791,
-  "coastalnets": 0.951
+  "coastalnets": 0.943
  },
  "sprat": {
   "habitat_cells": 480,
@@ -21,11 +21,11 @@
  "flounder": {
   "habitat_cells": 580,
   "demersaltrawl": 0.457,
-  "coastalnets": 0.95
+  "coastalnets": 0.941
  },
  "perch": {
   "habitat_cells": 62,
-  "coastalnets": 1.0
+  "coastalnets": 0.984
  },
  "pikeperch": {
   "habitat_cells": 27,
@@ -33,7 +33,7 @@
  },
  "smelt": {
   "habitat_cells": 297,
-  "coastalnets": 0.97
+  "coastalnets": 0.953
  },
  "stickleback": {
   "habitat_cells": 601,
