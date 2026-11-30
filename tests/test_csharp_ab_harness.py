@@ -21,7 +21,7 @@ BALTIC = ROOT / "data" / "baltic" / "baltic_all-parameters.csv"
 
 def test_a_fixture_name_and_a_path_to_its_file_get_the_same_gate(tmp_path, monkeypatch):
     by_name = ab.resolve_config("baltic")
-    assert by_name == (BALTIC, "baltic")
+    assert by_name == (BALTIC.resolve(), "baltic")  # resolved: data/baltic is a symlink
     assert ab.resolve_config(str(BALTIC)) == by_name
     monkeypatch.chdir(BALTIC.parent)  # a relative path, from the caller's directory
     assert ab.resolve_config(BALTIC.name) == by_name
