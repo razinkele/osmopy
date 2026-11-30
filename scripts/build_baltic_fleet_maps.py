@@ -72,11 +72,23 @@ def season_weights(maps: list[np.ndarray]) -> np.ndarray:
 
 
 def effort_value(df: pd.DataFrame) -> pd.Series:
-    """Effort per record: the exact ``kwfhr`` where layer 161 gives one, else the midpoint of the
-    record's class (``kwfhr_cl``..``kwfhr_ch``). Records without an exact value carry kwfhr = 0
-    and only a class; reading kwfhr alone counted them as no effort (48-95% of records)."""
-    mid = (df["kwfhr_cl"].astype(float) + df["kwfhr_ch"].astype(float)) / 2.0
-    return df["kwfhr"].astype(float).where(df["kwfhr"].astype(float) > 0, mid.clip(lower=0))
+    """Effort per record: the exact ``kwfhr`` where layer 161 gives one; otherwise the midpoint of
+    the record's class (``kwfhr_cl``..``kwfhr_ch``) times that class's observed exact/midpoint
+    ratio. Records without an exact value carry kwfhr = 0 (or NaN) and only a class; reading kwfhr
+    alone counted them as no effort (48-95% of records). The plain midpoint overstates: exact
+    records average ~0.6-0.75 of their class midpoint, and the withheld share differs by gear
+    (traps 100%, bottom trawls 48%), so an uncorrected midpoint biases gears against each other.
+    A class with no exact records keeps its plain midpoint."""
+    cl = df["kwfhr_cl"].astype(float)
+    ch = df["kwfhr_ch"].astype(float)
+    exact = df["kwfhr"].astype(float)
+    mid = ((cl + ch) / 2.0).clip(lower=0)
+    has = exact > 0
+    cls = pd.DataFrame({"cl": cl, "ch": ch})
+    ratio = (exact / mid)[has].groupby([cls["cl"][has], cls["ch"][has]]).mean()
+    idx = pd.MultiIndex.from_frame(cls)
+    corr = pd.Series(ratio.reindex(idx).fillna(1.0).to_numpy(), index=df.index)
+    return exact.where(has, mid * corr)
 
 
 def season_weights_from_totals(totals: list[float], maps: list[np.ndarray]) -> np.ndarray:
@@ -94,7 +106,8 @@ def spread_rectangles(
     df: pd.DataFrame, lat: np.ndarray, lon: np.ndarray, ocean: np.ndarray
 ) -> np.ndarray:
     """Share each ICES rectangle's ``Total`` equally among the grid's sea cells whose centre lies
-    in that rectangle (0.5 deg lat x 1 deg lon). Rectangles with no sea cell are dropped. Land
+    in that rectangle (0.5 deg lat x 1 deg lon, half-open so a cell on an edge belongs to exactly
+    one rectangle: grid columns at whole degrees sit on the edge). Rectangles with no sea cell are dropped. Land
     cells are NaN. (Placing a rectangle at its centre cell lost 29% of the 2007 coastal tonnes,
     whose centres fall on land.)"""
     la_g, lo_g = np.meshgrid(lat, lon, indexing="ij")
@@ -103,7 +116,13 @@ def spread_rectangles(
         if not isinstance(name, str) or len(name) != 4 or not v:
             continue
         la, lo = _rect_centre(name)
-        cells = ocean & (np.abs(la_g - la) <= 0.25) & (np.abs(lo_g - lo) <= 0.5)
+        cells = (
+            ocean
+            & (la_g >= la - 0.25)
+            & (la_g < la + 0.25)
+            & (lo_g >= lo - 0.5)
+            & (lo_g < lo + 0.5)
+        )
         if cells.any():
             out[cells] += float(v) / int(cells.sum())
     out[~ocean] = np.nan
@@ -141,7 +160,7 @@ def _write_snapshot(df: pd.DataFrame, path: Path, layer: int) -> None:
     """Write a snapshot atomically; an empty pull never replaces a good cache."""
     if df.empty:
         raise RuntimeError(f"HELCOM layer {layer} returned an empty result; cache kept: {path}")
-    tmp = path.with_name(path.name.replace(path.suffix, "") + ".tmp" + path.suffix)  # keep .gz
+    tmp = path.with_suffix(".tmp" + path.suffix)  # a.csv.gz -> a.csv.tmp.gz: pandas still gzips
     df.to_csv(tmp, index=False)
     tmp.replace(path)
 
@@ -206,8 +225,7 @@ def build(offline: bool = False) -> dict:
             if fleet == "coastalnets":
                 # Map: VMS Nets+Traps where it has data, else the 2007 gillnet + traps catch
                 # spread over each rectangle's sea cells. Seasonality: VMS quarterly totals (write()).
-                # VMS where it has data; else the 2007 coastal catch, each rescaled to its own
-                # mean over non-zero cells so the units combine (spec, builder-check resolutions).
+                # Each source is rescaled to its own mean over non-zero cells so the units combine.
                 vms_pos = np.nan_to_num(m) > 0
                 a = np.nan_to_num(annual07)
                 if vms_pos.any():

@@ -181,7 +181,10 @@ def test_effort_uses_class_midpoint_when_the_value_is_withheld():
     df = pd.DataFrame(
         {"kwfhr": [4045.0, 0.0, 0.0], "kwfhr_cl": [0, 0, 5850], "kwfhr_ch": [5850, 5850, 11700]}
     )
-    assert effort_value(df).tolist() == [4045.0, 2925.0, 8775.0]
+    v = effort_value(df).tolist()
+    assert v[0] == 4045.0 and v[1] > 0 and v[2] > 0  # withheld records are effort, not zero
+    assert v[1] == pytest.approx(4045.0)  # class midpoint 2925 x its exact/midpoint ratio 1.383
+    assert v[2] == pytest.approx(8775.0)  # class with no exact record: plain midpoint
 
 
 def test_snapshot_write_keeps_gzip(tmp_path):
@@ -191,3 +194,43 @@ def test_snapshot_write_keeps_gzip(tmp_path):
     _write_snapshot(pd.DataFrame({"a": [1, 2]}), p, layer=161)
     assert p.read_bytes()[:2] == b"\x1f\x8b"  # really gzip, not a renamed plain CSV
     assert pd.read_csv(p)["a"].tolist() == [1, 2]
+
+
+def test_each_cell_belongs_to_exactly_one_rectangle():
+    """Grid columns at x.0 deg sit on a rectangle edge; half-open bounds give each cell to one
+    rectangle, so two adjacent rectangles share nothing and each keeps its own total."""
+    from scripts.build_baltic_fleet_maps import spread_rectangles
+
+    lat = np.array([56.25])
+    lon = np.array([14.2, 14.6, 15.0, 15.4, 15.8])  # 15.0 is the 41G4/41G5 edge
+    ocean = np.ones((1, 5), dtype=bool)
+    df = pd.DataFrame({"ICESNAME": ["41G4", "41G5"], "Total": [30.0, 20.0]})
+    m = spread_rectangles(df, lat, lon, ocean)
+    assert m[0, :3].sum() + m[0, 3:].sum() == pytest.approx(50.0)
+    assert m[0, 0] == pytest.approx(15.0) and m[0, 1] == pytest.approx(15.0)  # 41G4: 14.2, 14.6
+    assert m[0, 2] == pytest.approx(20 / 3)  # 15.0 belongs to 41G5 only
+    assert m[0, 3] == pytest.approx(20 / 3) and m[0, 4] == pytest.approx(20 / 3)
+
+
+def test_spread_stays_inside_its_rectangle():
+    from scripts.build_baltic_fleet_maps import spread_rectangles
+
+    lat = np.array([56.25, 55.75])  # rows of 41G4 and 40G4
+    lon = np.array([14.2, 14.6])
+    ocean = np.ones((2, 2), dtype=bool)
+    m = spread_rectangles(pd.DataFrame({"ICESNAME": ["41G4"], "Total": [8.0]}), lat, lon, ocean)
+    assert m[0].tolist() == [4.0, 4.0] and m[1].tolist() == [0.0, 0.0]
+
+
+def test_midpoint_is_corrected_by_the_class_exact_to_midpoint_ratio():
+    """Exact records show the midpoint overstates (exact mean ~0.6-0.75 of the midpoint); a
+    withheld record gets its class midpoint times that class's observed ratio."""
+    from scripts.build_baltic_fleet_maps import effort_value
+
+    df = pd.DataFrame({"kwfhr": [6000.0, 8000.0, 0.0, 0.0, float("nan")],
+                       "kwfhr_cl": [0, 0, 0, 100, 0], "kwfhr_ch": [20000, 20000, 20000, 300, 20000]})  # fmt: skip
+    v = effort_value(df)
+    assert v[0] == 6000.0 and v[1] == 8000.0
+    assert v[2] == pytest.approx(10000 * (7000 / 10000))  # class ratio 0.7 from its exact records
+    assert v[3] == pytest.approx(200.0)  # no exact records in its class: plain midpoint
+    assert v[4] == pytest.approx(7000.0)  # NaN kwfhr treated as withheld, not NaN effort
