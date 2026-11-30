@@ -147,10 +147,10 @@ DEMO_INFO: dict[str, dict[str, str]] = {
         "title": "Eastern English Channel (full) — reference",
         "region": "English Channel",
         "species": "14 focal species",
-        "resources": "10 LTL + 1 background group",
+        "resources": "10 LTL groups (a background group is defined but switched off)",
         "engine": "Java 4.4.1 + Python",
-        "summary": "The reference example: the full 14-species EEC, from a published calibrated "
-        "model, and the cross-engine parity benchmark. Over its 70-year run 12 of the 14 "
+        "summary": "The reference example: the full 14-species EEC, imported from the GhassenH/OSMOSE_EEC "
+        "research configuration, and the cross-engine parity benchmark. Over its 70-year run 12 of the 14 "
         "species settle at stable levels; cod and whiting decline steadily toward zero. Runs on "
         "the Python engine and the Java 4.4.1 jar.",
     },
@@ -217,6 +217,12 @@ def demo_info(name: str) -> dict[str, str] | None:
 
 #: Models whose bundled data directory carries a detailed description (``MODEL_INFO.md``).
 DEMO_DATA_DIR: dict[str, str] = {
+    "bay_of_biscay": "examples",
+    "eec": "eec",
+    "eec_full": "eec_full",
+    "baltic": "baltic",
+    "minimal": "minimal",
+    "benguela": "benguela",
     "baltic_2026_11": "baltic_2026_11",
     "baltic_spatial": "baltic_spatial",
 }
