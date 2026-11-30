@@ -1,0 +1,37 @@
+{
+ "q": {
+  "pelagictrawl": {
+   "cod_west": 0.0,
+   "herring": 0.09966692,
+   "sprat": 0.369,
+   "flounder": 0.0,
+   "perch": 0.0,
+   "pikeperch": 0.0,
+   "smelt": 0.0,
+   "stickleback": 0.043006750318723266,
+   "cod_east": 0.0
+  },
+  "demersaltrawl": {
+   "cod_west": 0.22185,
+   "herring": 0.0,
+   "sprat": 0.0,
+   "flounder": 0.029999999999999992,
+   "perch": 0.0,
+   "pikeperch": 0.0,
+   "smelt": 0.0,
+   "stickleback": 0.0,
+   "cod_east": 0.025755139000000003
+  },
+  "coastalnets": {
+   "cod_west": 0.62815,
+   "herring": 0.021288079999999997,
+   "sprat": 0.0,
+   "flounder": 0.12,
+   "perch": 0.4,
+   "pikeperch": 0.5,
+   "smelt": 0.5131935063759179,
+   "stickleback": 0.0,
+   "cod_east": 0.005730361
+  }
+ }
+}

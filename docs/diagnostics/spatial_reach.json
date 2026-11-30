@@ -1,0 +1,42 @@
+{
+ "cod_west": {
+  "habitat_cells": 126,
+  "demersaltrawl": 0.817,
+  "coastalnets": 0.913
+ },
+ "cod_east": {
+  "habitat_cells": 239,
+  "demersaltrawl": 0.603,
+  "coastalnets": 1.0
+ },
+ "herring": {
+  "habitat_cells": 593,
+  "pelagictrawl": 0.791,
+  "coastalnets": 0.943
+ },
+ "sprat": {
+  "habitat_cells": 480,
+  "pelagictrawl": 0.85
+ },
+ "flounder": {
+  "habitat_cells": 580,
+  "demersaltrawl": 0.457,
+  "coastalnets": 0.941
+ },
+ "perch": {
+  "habitat_cells": 62,
+  "coastalnets": 0.984
+ },
+ "pikeperch": {
+  "habitat_cells": 27,
+  "coastalnets": 0.963
+ },
+ "smelt": {
+  "habitat_cells": 297,
+  "coastalnets": 0.953
+ },
+ "stickleback": {
+  "habitat_cells": 601,
+  "pelagictrawl": 0.78
+ }
+}

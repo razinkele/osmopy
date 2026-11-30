@@ -1,26 +1,26 @@
 {
  "cod_west": {
   "target_share": 0.739,
-  "realised_share": 0.5837219599762994,
-  "nets": 0.7234596620466786,
-  "demersaltrawl": 0.12654033795332137
+  "realised_share": 0.7297458418924904,
+  "nets": 0.6358396792636528,
+  "demersaltrawl": 0.21416032073634714
  },
  "cod_east": {
   "target_share": 0.182,
-  "realised_share": 0.12744573509963325,
-  "nets": 0.007969989084668786,
-  "demersaltrawl": 0.023515510915331213
+  "realised_share": 0.22476208663050462,
+  "nets": 0.004591941875530492,
+  "demersaltrawl": 0.02689355812446951
  },
  "herring": {
   "target_share": 0.176,
-  "realised_share": 0.13070632848117864,
-  "nets": 0.028156654305290088,
-  "pelagictrawl": 0.09279834569470993
+  "realised_share": 0.26539976555696776,
+  "nets": 0.013561270105776747,
+  "pelagictrawl": 0.10739372989422326
  },
  "flounder": {
   "target_share": 0.8,
-  "realised_share": 0.7535121747745679,
-  "nets": 0.12593800522477577,
-  "demersaltrawl": 0.024061994775224225
+  "realised_share": 0.8765828395302399,
+  "nets": 0.10388440706735669,
+  "demersaltrawl": 0.04611559293264331
  }
 }
