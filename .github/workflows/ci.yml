@@ -66,6 +66,7 @@ jobs:
           KEY: ${{ secrets.PRIVATE_DATA_DEPLOY_KEY }}
         run: |
           if [ -z "$KEY" ]; then echo "no deploy key: running without the private data"; exit 0; fi
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"  # container jobs (e2e)
           install -m 700 -d ~/.ssh
           printf '%s\n' "$KEY" | install -m 600 /dev/stdin ~/.ssh/private_data
           GIT_SSH_COMMAND="ssh -i $HOME/.ssh/private_data -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" \
@@ -208,6 +209,7 @@ jobs:
           KEY: ${{ secrets.PRIVATE_DATA_DEPLOY_KEY }}
         run: |
           if [ -z "$KEY" ]; then echo "no deploy key: running without the private data"; exit 0; fi
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"  # container jobs (e2e)
           install -m 700 -d ~/.ssh
           printf '%s\n' "$KEY" | install -m 600 /dev/stdin ~/.ssh/private_data
           GIT_SSH_COMMAND="ssh -i $HOME/.ssh/private_data -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new" \
@@ -258,7 +260,11 @@ jobs:
       - name: Install Apptainer
         uses: eWaterCycle/setup-apptainer@v2
       - name: Build the HPC image
-        run: apptainer build --fakeroot osmose.sif apptainer/osmose.def
+        # The Baltic paths are symlinks into the private submodule, which this job does not fetch;
+        # apptainer's %files copy follows links and fails on dangling ones (docs/private-data.md).
+        run: |
+          find data -maxdepth 1 -xtype l -print -delete
+          apptainer build --fakeroot osmose.sif apptainer/osmose.def
       - name: Smoke — CLI + engine import + numba cache + java + C# engine
         run: |
           apptainer exec osmose.sif osmose --help

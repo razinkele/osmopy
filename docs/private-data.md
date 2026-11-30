@@ -46,3 +46,6 @@ sudo cat ~shiny/.ssh/osmopy_private_data.pub
 Add the printed public key to `razinkele/osmopy-baltic-data` as a **read-only** deploy key
 (Settings → Deploy keys, or `gh repo deploy-key add <file> --repo razinkele/osmopy-baltic-data`).
 A different path can be given with `OSMOSE_PRIVATE_DATA_KEY`.
+
+- Building the Apptainer image from a public clone: run `find data -maxdepth 1 -xtype l -delete`
+  first, since `apptainer build` follows the dangling Baltic symlinks and stops (the CI job does).
