@@ -12,6 +12,9 @@ on:
       - "app.py"
       # A dependency bump (shiny, shiny_deckgl, ...) changes the rendered UI with no ui/ diff.
       - "pyproject.toml"
+      # A change to this file must run it: a malformed step makes GitHub reject the whole file,
+      # which then runs nothing (silent from 91bdb8e7 to 2026-11-30).
+      - ".github/workflows/visual.yml"
   workflow_dispatch:
     inputs:
       ref:
@@ -88,6 +91,8 @@ jobs:
     container: mcr.microsoft.com/playwright/python@sha256:678457c4c323b981d8b4befc57b95366bb1bb6aa30057b1269f6b171e8d9975a  # v1.58.0-noble
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.inputs.ref || github.ref }}
       - name: Fetch the private Baltic data (skipped without the key, e.g. fork PRs)
         env:
           KEY: ${{ secrets.PRIVATE_DATA_DEPLOY_KEY }}
@@ -100,8 +105,6 @@ jobs:
             git submodule update --init data/private
           rm -f ~/.ssh/private_data
           echo "OSMOSE_REQUIRE_BALTIC_DATA=1" >> "$GITHUB_ENV"
-        with:
-          ref: ${{ github.event.inputs.ref || github.ref }}
       - name: Trust the workspace
         run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
       - name: Install package with visual-test extra
