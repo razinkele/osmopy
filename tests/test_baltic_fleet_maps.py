@@ -234,3 +234,15 @@ def test_midpoint_is_corrected_by_the_class_exact_to_midpoint_ratio():
     assert v[2] == pytest.approx(10000 * (7000 / 10000))  # class ratio 0.7 from its exact records
     assert v[3] == pytest.approx(200.0)  # no exact records in its class: plain midpoint
     assert v[4] == pytest.approx(7000.0)  # NaN kwfhr treated as withheld, not NaN effort
+
+
+def test_sync_fishing_seasonality_rewrites_rows_by_fleet_name(tmp_path):
+    from scripts.build_baltic_fleet_maps import sync_fishing_seasonality
+
+    p = tmp_path / "f.csv"
+    p.write_text("fisheries.name.fsh0;b\nfisheries.seasonality.fsh0;1;1\n"
+                 "fisheries.name.fsh1;a\nfisheries.seasonality.fsh1;1;1\nother;7\n")  # fmt: skip
+    sync_fishing_seasonality(p, {"a": [0.25, 0.75], "b": [0.5, 0.5]})
+    assert p.read_text().splitlines() == [
+        "fisheries.name.fsh0;b", "fisheries.seasonality.fsh0;0.5;0.5",
+        "fisheries.name.fsh1;a", "fisheries.seasonality.fsh1;0.25;0.75", "other;7"]  # fmt: skip

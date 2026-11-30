@@ -129,6 +129,28 @@ def spread_rectangles(
     return out
 
 
+def sync_fishing_seasonality(path: Path, season: dict[str, list[float]]) -> None:
+    """Rewrite the ``fisheries.seasonality.fsh{f}`` rows of an existing fishing block from
+    ``season`` (fleet name -> 24 weights), matched by ``fisheries.name.fsh{f}``. New maps with
+    the old weights would run a model whose seasonality is not the data's (2026-11-30)."""
+    if not path.exists():
+        return
+    lines = path.read_text().splitlines()
+    names = {}
+    for ln in lines:
+        k, _, v = ln.partition(";")
+        if k.startswith("fisheries.name.fsh"):
+            names[k.removeprefix("fisheries.name.fsh")] = v.strip()
+    out = []
+    for ln in lines:
+        k = ln.partition(";")[0]
+        f = k.removeprefix("fisheries.seasonality.fsh")
+        if k.startswith("fisheries.seasonality.fsh") and names.get(f) in season:
+            ln = k + ";" + ";".join(f"{x:.8g}" for x in season[names[f]])
+        out.append(ln)
+    path.write_text("\n".join(out) + "\n")
+
+
 def _checked_page(r: dict, layer: int) -> list[dict]:
     """The attributes of one ArcGIS query page; an error response raises (never an empty page)."""
     if "error" in r:
@@ -267,6 +289,7 @@ def write(maps: dict[str, list[np.ndarray]], coastal_totals: list[float] | None 
             w = season_weights(qmaps)
         season[fleet] = [round(float(x), 8) for x in w]
     (OUT / "fleet_seasonality.json").write_text(json.dumps(season, indent=1))
+    sync_fishing_seasonality(OUT.parent / "baltic_param-fishing.csv", season)
     return skew
 
 
