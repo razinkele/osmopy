@@ -43,7 +43,7 @@ invalidations/s, idle or not, on the shared production host.
 *Fix:* one drain loop, active only while a run is in flight (gate on the run token / busy flag,
 `reactive.invalidate_later` inside it); completion via `ExtendedTask` (see H2). Quick win.
 
-**H2. Two different long-running-work patterns.**
+**H2. Two different long-running-work patterns.** ✔
 Runs use a hand-rolled thread + queue + poll and disable buttons manually (`run.py:63-66,
 1026-1043`); calibration already uses `input_task_button` + `extended_task`
 (`calibration.py:280`, `calibration_handlers.py:1022`).
