@@ -4,6 +4,25 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.31.0] - 2026-12-01
+
+### Features
+
+- **ui:** Start page with the model picker; nav regrouped; light-theme muted text (f9c8e25)
+
+### Bug Fixes
+
+- **ui:** lock the Start page while a run is busy (7e4db7f)
+
+### Other
+
+- Merge pull request #443 from razinkele/feat/ui-start-section (484bdbb)
+
+### Tests
+
+- **visual:** refresh nav_chrome and setup baselines (d7e16a0)
+- **visual:** scroll test runs on the Species page (682acda)
+
 ## [1.30.0] - 2026-12-01
 
 ### Features
