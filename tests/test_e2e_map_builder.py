@@ -43,8 +43,10 @@ def _load_baltic(page: Page, app: ShinyAppProc) -> None:
     page.goto(app.url)
     page.wait_for_selector(".nav-pills", timeout=_LOAD_TIMEOUT)
     dismiss_changelog_modal(page)
+    page.locator(".nav-pills .nav-link[data-value='start']").click()
     page.select_option("#load_example", "baltic")
     page.click("#btn_load_example")
+    page.locator(".nav-pills .nav-link[data-value='grid']").click()  # back to Domain
     page.wait_for_selector(".shiny-notification", timeout=_LOAD_TIMEOUT)
 
 

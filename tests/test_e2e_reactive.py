@@ -30,12 +30,13 @@ def test_app_loads_with_navigation(page: Page, app: ShinyAppProc):
         expect(loc.first).to_be_visible(timeout=5000)
 
 
-def test_default_tab_is_domain(page: Page, app: ShinyAppProc):
-    """Domain (grid) tab should be active by default — it hosts the example loader."""
+def test_default_tab_is_start(page: Page, app: ShinyAppProc):
+    """Start tab should be active by default — it hosts the model loader (Domain did until
+    2026-12-01)."""
     page.goto(app.url)
     page.wait_for_selector(".nav-pills", timeout=15000)
 
-    active = page.locator("#main_nav .nav-link.active[data-value='grid']")
+    active = page.locator("#main_nav .nav-link.active[data-value='start']")
     expect(active).to_be_visible(timeout=5000)
 
 
@@ -46,8 +47,10 @@ def test_load_example_updates_species_count(page: Page, app: ShinyAppProc):
     dismiss_changelog_modal(page)
 
     # Select bay_of_biscay example and click Load
+    page.locator(".nav-pills .nav-link[data-value='start']").click()
     page.select_option("#load_example", "bay_of_biscay")
     page.click("#btn_load_example")
+    page.locator(".nav-pills .nav-link[data-value='grid']").click()  # back to Domain
 
     # Wait for notification confirming load
     page.wait_for_selector(".shiny-notification", timeout=15000)
@@ -65,8 +68,10 @@ def test_config_header_shows_after_load(page: Page, app: ShinyAppProc):
     dismiss_changelog_modal(page)
 
     # Load example
+    page.locator(".nav-pills .nav-link[data-value='start']").click()
     page.select_option("#load_example", "bay_of_biscay")
     page.click("#btn_load_example")
+    page.locator(".nav-pills .nav-link[data-value='grid']").click()  # back to Domain
     page.wait_for_selector(".shiny-notification", timeout=15000)
 
     # Config header should contain the config name (title-cased)
@@ -83,8 +88,10 @@ def test_species_panels_render_after_load(page: Page, app: ShinyAppProc):
     dismiss_changelog_modal(page)
 
     # Load an example
+    page.locator(".nav-pills .nav-link[data-value='start']").click()
     page.select_option("#load_example", "bay_of_biscay")
     page.click("#btn_load_example")
+    page.locator(".nav-pills .nav-link[data-value='grid']").click()  # back to Domain
     page.wait_for_selector(".shiny-notification", timeout=15000)
 
     # Navigate to the Species tab — the species panel is rendered lazily by
@@ -110,8 +117,10 @@ def test_navigation_preserves_state(page: Page, app: ShinyAppProc):
     dismiss_changelog_modal(page)
 
     # Load example
+    page.locator(".nav-pills .nav-link[data-value='start']").click()
     page.select_option("#load_example", "bay_of_biscay")
     page.click("#btn_load_example")
+    page.locator(".nav-pills .nav-link[data-value='grid']").click()  # back to Domain
     page.wait_for_selector(".shiny-notification", timeout=15000)
 
     # Record n_species value

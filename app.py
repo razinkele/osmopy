@@ -38,6 +38,7 @@ from ui.pages.scenarios import scenarios_server, scenarios_ui
 from ui.pages.sensitivity_explorer import sensitivity_explorer_server, sensitivity_explorer_ui
 from ui.pages.setup import setup_server, setup_ui
 from ui.pages.spatial_results import spatial_results_server, spatial_results_ui
+from ui.pages.start import start_ui
 from ui.state import AppState
 from ui.theme import THEME
 
@@ -403,6 +404,9 @@ app_ui = ui.page_fillable(
                 },
             ),
         ),
+        # Start: pick and load a model (docs/ui_improvement_analysis_2026-12-01.md, H5). One
+        # entry, so no section header above it.
+        ui.nav_panel("Start", start_ui(), value="start"),
         # Configure
         _nav_section("Configure"),
         ui.nav_panel("Domain", grid_ui(), value="grid"),
@@ -420,8 +424,10 @@ app_ui = ui.page_fillable(
             economic_ui(),
             value="economic",
         ),
-        # Execute
-        _nav_section("Execute"),
+        ui.nav_panel("Map Viewer", map_viewer_ui(), value="map_viewer"),
+        ui.nav_panel("Map Builder", map_builder_ui(), value="map_builder"),
+        # Run & analyse
+        _nav_section("Run & Analyse"),
         ui.nav_panel("Run", run_ui(), value="run"),
         ui.nav_panel("Results", results_ui(), value="results"),
         ui.nav_panel("Fisheries", fisheries_ui(), value="fisheries"),
@@ -439,10 +445,8 @@ app_ui = ui.page_fillable(
         _nav_section("Manage"),
         ui.nav_panel("Scenarios", scenarios_ui(), value="scenarios"),
         ui.nav_panel("Advanced", advanced_ui(), value="advanced"),
-        ui.nav_panel("Map Viewer", map_viewer_ui(), value="map_viewer"),
-        ui.nav_panel("Map Builder", map_builder_ui(), value="map_builder"),
         id="main_nav",
-        selected="grid",
+        selected="start",
         widths=(2, 10),
         well=False,
     ),

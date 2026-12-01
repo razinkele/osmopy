@@ -52,10 +52,11 @@ def test_species_tab_does_not_impose_a_maturity_age(page: Page, app: ShinyAppPro
     page.goto(app.url)
     page.wait_for_selector(".nav-pills", timeout=_T)
     dismiss_changelog_modal(page)
-    page.locator(".nav-pills .nav-link[data-value='grid']").click()
+    page.locator(".nav-pills .nav-link[data-value='start']").click()
     page.wait_for_selector("#load_example", timeout=_T)
     page.select_option("#load_example", "baltic")
     page.click("#btn_load_example")
+    page.locator(".nav-pills .nav-link[data-value='grid']").click()  # back to Domain
     page.wait_for_selector(".shiny-notification", timeout=_T)
     page.wait_for_timeout(3_000)
 
@@ -163,10 +164,11 @@ def test_baltic_sprat_size_cell_is_age_based(page: Page, app: ShinyAppProc):
     page.goto(app.url)
     page.wait_for_selector(".nav-pills", timeout=_T)
     dismiss_changelog_modal(page)
-    page.locator(".nav-pills .nav-link[data-value='grid']").click()
+    page.locator(".nav-pills .nav-link[data-value='start']").click()
     page.wait_for_selector("#load_example", timeout=_T)
     page.select_option("#load_example", "baltic")
     page.click("#btn_load_example")
+    page.locator(".nav-pills .nav-link[data-value='grid']").click()  # back to Domain
     page.wait_for_selector(".shiny-notification", timeout=_T)
     page.wait_for_timeout(3_000)
 

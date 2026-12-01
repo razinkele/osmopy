@@ -2354,3 +2354,30 @@ a:focus-visible,
   outline: 2px solid var(--osm-teal);
   outline-offset: 2px;
 }
+
+/* Light theme: Bootstrap's .text-muted resolves to superhero's DARK-theme muted colour,
+   rgba(235,235,235,0.75): about 1.2:1 on white, so every hint using it was near-invisible.
+   Bootstrap sets it with !important, hence the !important here. */
+[data-theme="light"] .text-muted {
+  color: var(--osm-text-muted) !important;
+}
+
+/* Start page next-steps links */
+.osm-start-step {
+  font-weight: 600;
+  color: var(--osm-teal);
+  text-decoration: none;
+}
+.osm-start-step:hover {
+  text-decoration: underline;
+}
+.osm-start-page ol li::marker {
+  color: var(--osm-text-muted);
+}
+/* Light theme: #2ba89e is 2.9:1 on white; #1f7a72 gives 5.1:1 (as for the Info button). */
+[data-theme="light"] .osm-start-step {
+  color: #1f7a72;
+}
+.osm-start-step::after {
+  display: none; /* the global .btn::after gradient would draw a box behind a link-style button */
+}

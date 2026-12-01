@@ -131,46 +131,14 @@ def grid_ui():
         controls=[],
     )
 
-    demo_choices = {
-        "": "— Select model —",
-        **{
-            d: (demo_info(d) or {}).get("title") or d.replace("_", " ").title()
-            for d in list_demos()
-        },
-    }
     return ui.div(
         expand_tab("Grid Type", "grid"),
         ui.layout_columns(
             ui.card(
                 collapsible_card_header("Grid Type", "grid"),
                 ui.div(
-                    ui.layout_columns(
-                        ui.input_select(
-                            "load_example",
-                            "Model selection",
-                            choices=demo_choices,
-                            selected="",
-                        ),
-                        ui.div(
-                            ui.input_action_button(
-                                "btn_example_info",
-                                "ℹ Info",
-                                class_="osm-model-info-btn w-100 text-nowrap",
-                            ),
-                            style="display: flex; align-items: flex-end; height: 100%;",
-                        ),
-                        ui.div(
-                            ui.input_action_button(
-                                "btn_load_example", "Load", class_="btn-primary w-100"
-                            ),
-                            style="display: flex; align-items: flex-end; height: 100%;",
-                        ),
-                        col_widths=[6, 3, 3],
-                    ),
-                ),
-                ui.div(
-                    "Want to name and save it? Use Scenarios → + New Scenario.",
-                    class_="text-muted small mt-1",
+                    "Models are chosen and loaded on the Start page.",
+                    class_="text-muted small",
                 ),
                 ui.hr(),
                 ui.output_ui("grid_overlay_selector"),

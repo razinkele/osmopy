@@ -93,11 +93,12 @@ def prepare_page(page: Page, app_url: str) -> None:
     page.wait_for_selector(".nav-pills", timeout=_CONNECT_TIMEOUT)
     dismiss_changelog_modal(page)
 
-    # Load the deterministic `minimal` demo (controls live only on the Domain page).
-    page.locator(".nav-pills .nav-link[data-value='grid']").click()
+    # Load the deterministic `minimal` demo (the model picker lives on the Start page).
+    page.locator(".nav-pills .nav-link[data-value='start']").click()
     page.wait_for_selector("#load_example", timeout=_TIMEOUT)
     page.select_option("#load_example", "minimal")
     page.click("#btn_load_example")
+    page.locator(".nav-pills .nav-link[data-value='grid']").click()  # back to Domain
     # config_header renders ".osm-config-stats" only once a config is loaded (app.py:547).
     expect(page.locator(".osm-config-stats")).to_contain_text("params", timeout=_TIMEOUT)
 

@@ -69,10 +69,11 @@ def test_species_tab_keeps_per_stage_arrays(page: Page, app: ShinyAppProc, examp
         page.goto(app.url)
         page.wait_for_selector(".nav-pills", timeout=_T)
         dismiss_changelog_modal(page)
-        page.locator(".nav-pills .nav-link[data-value='grid']").click()
+        page.locator(".nav-pills .nav-link[data-value='start']").click()
         page.wait_for_selector("#load_example", timeout=_T)
         page.select_option("#load_example", example)
         page.click("#btn_load_example")
+        page.locator(".nav-pills .nav-link[data-value='grid']").click()  # back to Domain
         page.wait_for_selector(".shiny-notification", timeout=_T)
         page.wait_for_timeout(3_000)
 
