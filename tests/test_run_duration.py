@@ -32,8 +32,8 @@ def test_handle_result_records_real_duration(monkeypatch, tmp_path):
 def test_both_engine_paths_thread_start_time():
     """Guard the wiring: the run start time reaches _handle_result for BOTH engine paths.
 
-    Both paths are now fire-and-forget (background thread + _drain_run_done), so each captures the
-    start time in ``_run_start_cell`` at launch; _drain_run_done forwards it to _handle_result."""
+    Both paths are now fire-and-forget (ExtendedTask + _finish_run), so each captures the
+    start time in ``_run_start_cell`` at launch; _finish_run forwards it to _handle_result."""
     import inspect
     import pathlib
 

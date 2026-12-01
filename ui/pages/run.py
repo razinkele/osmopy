@@ -1,5 +1,6 @@
 """Run control page - execute OSMOSE simulations."""
 
+import asyncio
 import logging
 import queue
 import shutil
@@ -60,10 +61,28 @@ _log = setup_logging("osmose.run")
 JAR_DIR = Path("osmose-java")
 
 
-def _set_run_buttons(disabled: bool, session) -> None:
-    """Toggle both Run buttons (top-of-page + the Live Movement pane) together."""
-    ui.update_action_button("btn_run", disabled=disabled, session=session)
-    ui.update_action_button("btn_run_live", disabled=disabled, session=session)
+async def _await_in_daemon_thread(target) -> tuple:
+    """Run an engine thread function (``target(done_q)``) on a DAEMON thread and await
+    the ``(kind, result_or_None, message)`` it posts.
+
+    Not ``asyncio.to_thread``: its executor threads are non-daemon, so a run still going at
+    shutdown would hold the server open. A daemon thread dies with the process, as the
+    fire-and-forget threads always did.
+    """
+    loop = asyncio.get_running_loop()
+    fut: asyncio.Future = loop.create_future()
+    done_q: queue.Queue = queue.Queue(maxsize=1)
+
+    def _body() -> None:
+        try:
+            target(done_q)
+            outcome = done_q.get_nowait()
+        except BaseException as exc:  # the engine functions catch their own; this is a backstop
+            outcome = ("failed", None, f"{type(exc).__name__}: {exc}")
+        loop.call_soon_threadsafe(lambda: fut.done() or fut.set_result(outcome))
+
+    threading.Thread(target=_body, daemon=True).start()
+    return await fut
 
 
 def _species_choices(config: dict[str, str]) -> dict[str, str]:
@@ -260,8 +279,12 @@ def run_ui():
                 ui.output_ui("engine_capability"),
                 ui.hr(),
                 ui.layout_columns(
-                    ui.input_action_button(
-                        "btn_run", "Start Run", class_="btn-success btn-lg w-100"
+                    ui.input_task_button(
+                        "btn_run",
+                        "Start Run",
+                        label_busy="Running...",
+                        type="success",
+                        class_="btn-lg w-100",
                     ),
                     ui.input_action_button(
                         "btn_cancel", "Cancel", class_="btn-danger btn-lg w-100"
@@ -286,7 +309,9 @@ def run_ui():
                 "run_live_movement",
             ),
             ui.layout_columns(
-                ui.input_action_button("btn_run_live", "▶ Run", class_="btn-success"),
+                ui.input_task_button(
+                    "btn_run_live", "▶ Run", label_busy="Running...", type="success"
+                ),
                 ui.input_radio_buttons(
                     "live_movement_mode",
                     "Mode",
@@ -446,7 +471,7 @@ def _java_engine_thread(
     ``done_q`` as ``(kind, result_or_None, message)``.
 
     Fire-and-forget (mirrors ``_python_engine_thread``): handle_run launches this and returns, so
-    Shiny keeps flushing — ``_drain_run_log`` streams the jar console live and ``_drain_run_done``
+    Shiny keeps flushing — ``_drain_run_log`` streams the jar console live and ``_finish_run``
     finishes the run. Touches NO reactive state.
     """
     import asyncio
@@ -547,8 +572,7 @@ def run_server(input, output, session, state: AppState):
     ]  # plain flag for the species-selector changed-only guard
     _live_note: reactive.Value = reactive.Value(None)  # heatmap-fallback note | None
 
-    # ── Run completion (fire-and-forget thread → main-thread poll), both engines ──
-    _run_done_q: queue.Queue = queue.Queue(maxsize=1)  # (kind, result|None, message)
+    # ── Run completion: the _run_task ExtendedTask (below) awaits the engine thread ──
     _run_config_cell: list = [None]  # config captured at run start, for _handle_result
     _run_start_cell: list = [None]  # run start (time.monotonic) for duration_sec
 
@@ -578,81 +602,106 @@ def run_server(input, output, session, state: AppState):
     # flight, or a queue still holding items. When idle their check returns a constant, so they do
     # not invalidate at all. (Each used to tick unconditionally: 4 polls x 5/s = ~20 invalidations
     # per second per connected browser, idle or not; docs/ui_improvement_analysis_2026-12-01.md H1.)
-    _run_in_flight = [False]  # set before an engine thread starts, cleared once its result is in
-    _drain_queues = (_run_done_q, _run_log_q, _live_queue, _progress_q)
+    _run_in_flight = [False]  # set while _run_task awaits an engine thread
+    _drain_queues = (_run_log_q, _live_queue, _progress_q)
 
     def _drain_tick() -> float:
         if _run_in_flight[0] or any(not q.empty() for q in _drain_queues):
             return time.time()
         return 0.0
 
-    @reactive.poll(_drain_tick, interval_secs=0.2)
-    def _drain_run_done():
+    # Both Run buttons are input_task_buttons bound to this task: Shiny shows them busy (and
+    # disabled) for exactly as long as it runs, so there is no hand-made disable/enable to get
+    # out of step. An ExtendedTask does not block the session while it awaits, so the drains
+    # below keep flushing the console, progress and live map during the run.
+    @ui.bind_task_button(button_id="btn_run")
+    @ui.bind_task_button(button_id="btn_run_live")
+    @reactive.extended_task
+    async def _run_task(target) -> tuple:
+        _run_in_flight[0] = True
+        try:
+            return await _await_in_daemon_thread(target)
+        finally:
+            _run_in_flight[0] = False
+
+    @reactive.effect
+    def _sync_cancel_button():
+        """Cancel is enabled exactly while a run is in flight."""
+        running = _run_task.status() == "running"
+        ui.update_action_button("btn_cancel", disabled=not running, session=session)
+
+    @reactive.effect
+    def _finish_run():
+        """Finish a run on the main thread once _run_task settles (success or error)."""
+        task_status = _run_task.status()
+        if task_status not in ("success", "error"):
+            return
         if not _session_alive[0]:
             return
         try:
-            try:
-                kind, result, msg = _run_done_q.get_nowait()
-            except queue.Empty:
-                return
-            _run_in_flight[0] = False
-            lines = list(run_log.get())
-            if kind == "cancelled":
-                lines.append(f"--- CANCELLED ---\n{msg}")
-                _live_status_val.set("cancelled")
-                result = RunResult(
-                    returncode=-1,
-                    output_dir=Path(""),
-                    stdout="",
-                    stderr=msg,
-                    status="cancelled",
-                    message=msg or "user cancelled",
-                )
-            elif kind == "failed":
-                lines.append(f"--- ERROR ---\n{msg}")
-                _live_status_val.set("failed")
-                result = RunResult(
-                    returncode=1,
-                    output_dir=Path(""),
-                    stdout="",
-                    stderr=msg,
-                    status="failed",
-                    message=msg,
-                )
-            else:  # done
-                _live_status_val.set("done")
-            run_log.set(lines)
-            state.busy.set(None)
-            _set_run_buttons(False, session)
-            ui.update_action_button("btn_cancel", disabled=True, session=session)
-            _handle_result(result, _run_config_cell[0], state, run_log, status, _run_start_cell[0])
-            if result.returncode == 0:
-                show_completion_toast(
-                    "Simulation complete",
-                    f"Output: {result.output_dir}",
-                    tab="results",
-                    action="Open Results \u2192",
-                )
-            elif result.returncode != -1 and getattr(result, "status", "") != "cancelled":
-                show_completion_toast(
-                    "Simulation failed",
-                    (result.message or result.stderr or "See the run log.")[:300],
-                    ok=False,
-                )
-            while True:
+            if task_status == "success":
+                kind, result, msg = _run_task.result()
+            else:
                 try:
-                    _progress_q.get_nowait()
-                except queue.Empty:
-                    break
-            _progress.set(None)
+                    _run_task.result()
+                    kind, result, msg = "failed", None, "run task failed"
+                except Exception as exc:
+                    kind, result, msg = "failed", None, f"{type(exc).__name__}: {exc}"
+            with reactive.isolate():
+                _finish_run_outcome(kind, result, msg)
         except BaseException:
             if _session_alive[0]:
                 raise  # genuine bug during a live session — surface it
-            _log.debug("run-done poll skipped (session ending)", exc_info=True)
+            _log.debug("run finish skipped (session ending)", exc_info=True)
 
-    @reactive.effect
-    def _consume_run_done():
-        _drain_run_done()
+    def _finish_run_outcome(kind, result, msg) -> None:
+        lines = list(run_log.get())
+        if kind == "cancelled":
+            lines.append(f"--- CANCELLED ---\n{msg}")
+            _live_status_val.set("cancelled")
+            result = RunResult(
+                returncode=-1,
+                output_dir=Path(""),
+                stdout="",
+                stderr=msg,
+                status="cancelled",
+                message=msg or "user cancelled",
+            )
+        elif kind == "failed":
+            lines.append(f"--- ERROR ---\n{msg}")
+            _live_status_val.set("failed")
+            result = RunResult(
+                returncode=1,
+                output_dir=Path(""),
+                stdout="",
+                stderr=msg,
+                status="failed",
+                message=msg,
+            )
+        else:  # done
+            _live_status_val.set("done")
+        run_log.set(lines)
+        state.busy.set(None)
+        _handle_result(result, _run_config_cell[0], state, run_log, status, _run_start_cell[0])
+        if result.returncode == 0:
+            show_completion_toast(
+                "Simulation complete",
+                f"Output: {result.output_dir}",
+                tab="results",
+                action="Open Results \u2192",
+            )
+        elif result.returncode != -1 and getattr(result, "status", "") != "cancelled":
+            show_completion_toast(
+                "Simulation failed",
+                (result.message or result.stderr or "See the run log.")[:300],
+                ok=False,
+            )
+        while True:
+            try:
+                _progress_q.get_nowait()
+            except queue.Empty:
+                break
+        _progress.set(None)
 
     @reactive.poll(_drain_tick, interval_secs=0.2)
     def _drain_run_log():
@@ -935,6 +984,8 @@ def run_server(input, output, session, state: AppState):
     @reactive.effect
     @reactive.event(input.btn_run, input.btn_run_live)
     async def handle_run():
+        if _run_task.status() == "running":
+            return  # both buttons are busy while a run is on; a stray click must not queue another
         _progress.set(None)
         engine_mode = state.engine_mode.get()
 
@@ -946,7 +997,7 @@ def run_server(input, output, session, state: AppState):
         if block:
             run_log.set(["--- RUN BLOCKED (no output would be written) ---", block])
             status.set("Run blocked: output.start.year is beyond the run")
-            ui.notification_show(block, type="error", duration=20)
+            show_completion_toast("Run blocked", block, ok=False)
             return
 
         # Engine-compatibility guard: configs with background species (e.g. Baltic's
@@ -963,7 +1014,7 @@ def run_server(input, output, session, state: AppState):
             if block:
                 run_log.set(["--- RUN BLOCKED (engine not supported) ---", block])
                 status.set("Java engine not supported for this configuration")
-                ui.notification_show(block, type="error", duration=20)
+                show_completion_toast("Run blocked", block, ok=False)
                 return
         elif engine_mode == "csharp":
             # The C# engine refuses a config with a feature it does not implement (and says
@@ -973,7 +1024,7 @@ def run_server(input, output, session, state: AppState):
             if block:
                 run_log.set(["--- RUN BLOCKED (engine not supported) ---", block])
                 status.set("C# engine not supported for this configuration")
-                ui.notification_show(block, type="error", duration=20)
+                show_completion_toast("Run blocked", block, ok=False)
                 return
         errors, warnings = summarize_config_validation(
             config, state.registry, state.config_dir.get()
@@ -997,8 +1048,6 @@ def run_server(input, output, session, state: AppState):
             run_log.set([])
 
         status.set("Writing config...")
-        _set_run_buttons(True, session)
-        ui.update_action_button("btn_cancel", disabled=False, session=session)
 
         work_dir = Path(tempfile.mkdtemp(prefix="osmose_run_"))
         source_dir = state.config_dir.get()
@@ -1025,7 +1074,7 @@ def run_server(input, output, session, state: AppState):
         run_t0 = time.monotonic()
         if is_in_process(engine_mode):
             # Fire-and-forget: launch the engine in a background thread and RETURN, so the
-            # reactive polls (_drain_live_queue + _drain_run_done) flush live frames and the
+            # reactive polls (_drain_live_queue etc.) flush live frames and the
             # final result on the main thread. Awaiting the run here would suspend handle_run
             # and Shiny would defer every flush until the run finished (no live updates).
             run_config = effective_run_config(config, input.py_param_overrides() or "")
@@ -1053,26 +1102,23 @@ def run_server(input, output, session, state: AppState):
             )
             n_threads = int(input.py_threads() or 0)
             reset_run_warnings()  # per-UI-run: clear the engine warning-dedup so this run re-emits
-            _run_in_flight[0] = True
-            threading.Thread(
-                target=_python_engine_thread,
-                args=(
+            _run_task.invoke(
+                lambda done_q: _python_engine_thread(
                     run_config,
                     output_dir,
                     cancel_token,
                     run_observer,
-                    _run_done_q,
+                    done_q,
                     n_threads,
                     _run_log_q,
                     engine_mode,
-                ),
-                daemon=True,
-            ).start()
-            # handle_run returns now; _drain_run_done finishes the run on the main thread.
+                )
+            )
+            # handle_run returns now; _finish_run finishes the run on the main thread.
         else:
             # Java: set up synchronously (jar check + stage), then run OFF the main thread so
             # handle_run returns and Shiny keeps flushing — _drain_run_log streams the jar console
-            # live and _drain_run_done finishes the run (mirrors the Python fire-and-forget path).
+            # live and _finish_run finishes the run (mirrors the Python fire-and-forget path).
             try:
                 params = _java_engine_setup(input, state, config, work_dir, source_dir)
             except Exception as exc:
@@ -1083,14 +1129,10 @@ def run_server(input, output, session, state: AppState):
                 run_log.set(
                     list(run_log.get()) + [f"--- JAVA SETUP ERROR ---\n{traceback.format_exc()}"]
                 )
-                _set_run_buttons(False, session)
-                ui.update_action_button("btn_cancel", disabled=True, session=session)
                 return
             if isinstance(params, str):  # known setup error (jar missing / staging / bad java opts)
                 status.set(params)
                 run_log.set([params])
-                _set_run_buttons(False, session)
-                ui.update_action_button("btn_cancel", disabled=True, session=session)
                 return
             runner_ref.set(params["runner"])  # type: ignore[arg-type]
             _run_config_cell[0] = config
@@ -1098,10 +1140,8 @@ def run_server(input, output, session, state: AppState):
             state.busy.set("Running simulation (Java)...")
             status.set("Running (Java engine)...")
             run_log.set([])  # fresh console for the new run
-            _run_in_flight[0] = True
-            threading.Thread(
-                target=_java_engine_thread,
-                args=(
+            _run_task.invoke(
+                lambda done_q: _java_engine_thread(
                     params["runner"],
                     params["config_path"],
                     params["output_dir"],
@@ -1109,11 +1149,10 @@ def run_server(input, output, session, state: AppState):
                     params["overrides"],
                     params["timeout_sec"],
                     _run_log_q,
-                    _run_done_q,
-                ),
-                daemon=True,
-            ).start()
-            # handle_run returns now; _drain_run_log streams the console + _drain_run_done finishes.
+                    done_q,
+                )
+            )
+            # handle_run returns now; _drain_run_log streams the console + _finish_run finishes.
 
     @reactive.effect
     @reactive.event(input.btn_cancel)
