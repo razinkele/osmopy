@@ -737,6 +737,7 @@ app_ui = ui.page_fillable(
 # Tabs whose inputs write the config. They are locked while state.busy is set (see
 # _lock_editing_while_busy). Run stays live (Cancel), and so do Results, Scenarios and the rest.
 _EDIT_PANELS = (
+    "start",  # its Load button replaces the whole config (the model picker moved here from grid)
     "grid",
     "setup",
     "forcing",

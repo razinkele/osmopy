@@ -25,7 +25,7 @@ pytestmark = pytest.mark.e2e
 app = create_app_fixture("../app.py")
 _T = 60_000
 _RUN_T = 180_000
-_LOCKED = ["grid", "setup", "forcing", "fishing", "movement", "advanced"]
+_LOCKED = ["start", "grid", "setup", "forcing", "fishing", "movement", "advanced"]
 
 
 def _pane(page: Page, value: str):
