@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.32.0] - 2026-12-01
+
+### Features
+
+- **ui:** run simulations through an ExtendedTask bound to both Run buttons (8a64305)
+
+### Other
+
+- Merge pull request #445 from razinkele/feat/ui-runs-extended-task (bf724aa)
+
 ## [1.31.0] - 2026-12-01
 
 ### Features
