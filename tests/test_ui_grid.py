@@ -113,16 +113,33 @@ def test_model_info_modal_lists_all_models_with_engine_facts():
     assert "Available models" in html  # modal title
 
 
-def test_grid_loader_rename_and_labels():
-    # The headline user-facing change: assert the rename + registry-driven labels on the rendered
-    # loader (grid_ui() is a zero-arg module-level function that renders to HTML).
+def test_model_loader_lives_on_the_start_page():
+    """The picker moved from the Domain page to the Start page (2026-12-01): same input IDs, so
+    grid_server's handlers still serve it; the Domain card no longer carries it."""
     from ui.pages.grid import grid_ui
+    from ui.pages.start import start_ui
 
-    html = str(grid_ui())
-    assert "Model selection" in html  # was "Example configuration"
-    assert "— Select model —" in html  # was "— Select example —"
-    assert "Eastern English Channel" in html  # eec registry title (auto-title "Eec" gone)
-    assert "btn_example_info" in html  # the info button is present
+    html = str(start_ui())
+    assert "Model selection" in html
+    assert "— Select model —" in html
+    assert "Eastern English Channel" in html  # registry title
+    for input_id in ("load_example", "btn_example_info", "btn_load_example"):
+        assert f'id="{input_id}"' in html, input_id
+        assert f'id="{input_id}"' not in str(grid_ui()), input_id  # no duplicate IDs
+
+
+def test_start_page_is_the_landing_tab_and_links_the_next_steps():
+    import re
+
+    import app
+    from ui.pages.start import start_ui
+
+    html = str(app.app_ui)
+    start_link = re.search(r"<a[^>]*data-value=\"start\"[^>]*>", html)
+    assert start_link and "active" in start_link.group(0)  # the tab users land on
+    steps = str(start_ui())
+    for target in ("grid", "setup", "run", "results"):
+        assert f"data-value=&quot;{target}&quot;" in steps, target
 
 
 def test_model_info_modal_single_model_when_selected():

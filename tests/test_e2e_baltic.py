@@ -36,10 +36,11 @@ def test_baltic_full_run_and_outputs(page: Page, app: ShinyAppProc):
     dismiss_changelog_modal(page)
 
     # 1. Load Baltic (Domain/Grid page).
-    page.locator(".nav-pills .nav-link[data-value='grid']").click()
+    page.locator(".nav-pills .nav-link[data-value='start']").click()
     page.wait_for_selector("#load_example", timeout=_LOAD_TIMEOUT)
     page.select_option("#load_example", "baltic")
     page.click("#btn_load_example")
+    page.locator(".nav-pills .nav-link[data-value='grid']").click()  # back to Domain
     page.wait_for_selector(".shiny-notification", timeout=_LOAD_TIMEOUT)
 
     # 2. Run page: Python engine (Baltic is Python-only), short run + spatial output on.

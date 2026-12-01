@@ -25,7 +25,7 @@ pytestmark = pytest.mark.e2e
 app = create_app_fixture("../app.py")
 _T = 60_000
 _RUN_T = 180_000
-_LOCKED = ["grid", "setup", "forcing", "fishing", "movement", "advanced"]
+_LOCKED = ["start", "grid", "setup", "forcing", "fishing", "movement", "advanced"]
 
 
 def _pane(page: Page, value: str):
@@ -36,9 +36,10 @@ def test_config_tabs_are_locked_while_a_run_is_in_progress(page: Page, app: Shin
     page.goto(app.url)
     page.wait_for_selector(".nav-pills", timeout=_T)
     dismiss_changelog_modal(page)
-    page.locator(".nav-pills .nav-link[data-value='grid']").click()
+    page.locator(".nav-pills .nav-link[data-value='start']").click()
     page.select_option("#load_example", "baltic")
     page.click("#btn_load_example")
+    page.locator(".nav-pills .nav-link[data-value='grid']").click()  # back to Domain
     page.wait_for_selector(".shiny-notification", timeout=_T)
     page.wait_for_timeout(2_000)
     for value in _LOCKED:  # unlocked once the load (itself a busy operation) is done

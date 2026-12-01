@@ -83,10 +83,11 @@ def test_light_mode_advanced_table_rows_both_readable(page: Page, app: ShinyAppP
     assert page.evaluate("document.documentElement.getAttribute('data-theme')") == "light"
 
     # The Advanced table needs a loaded config; the `minimal` demo lives on the Domain page.
-    page.locator(".nav-pills .nav-link[data-value='grid']").click()
+    page.locator(".nav-pills .nav-link[data-value='start']").click()
     page.wait_for_selector("#load_example", timeout=15000)
     page.select_option("#load_example", "minimal")
     page.click("#btn_load_example")
+    page.locator(".nav-pills .nav-link[data-value='grid']").click()  # back to Domain
     page.locator(".nav-pills .nav-link[data-value='advanced']").click()
     page.wait_for_selector("table.table-striped tbody tr", timeout=15000)
 

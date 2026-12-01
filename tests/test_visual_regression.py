@@ -55,6 +55,10 @@ def test_a_capture_does_not_depend_on_where_the_page_was_left_scrolled(
     other, so this holds in any browser.
     """
     prepare_page(page, app.url)
+    # A page tall enough to scroll past the rail: since 2026-12-01 the Domain page that
+    # prepare_page leaves open is shorter (the model picker moved to Start) and can scroll only
+    # ~52 px, which the guard below rightly refuses.
+    navigate_to(page, "setup")
     rail = page.locator("#main_nav")
     normal, stable, _ = _stable_screenshot(page, rail, mask=None)
     assert stable

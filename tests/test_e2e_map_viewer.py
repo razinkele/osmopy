@@ -21,8 +21,10 @@ def _load_eec_full_and_goto_map_viewer(page: Page, app: ShinyAppProc) -> None:
     page.goto(app.url)
     page.wait_for_selector(".nav-pills", timeout=15_000)
     dismiss_changelog_modal(page)
+    page.locator(".nav-pills .nav-link[data-value='start']").click()
     page.select_option("#load_example", "eec_full")
     page.click("#btn_load_example")
+    page.locator(".nav-pills .nav-link[data-value='grid']").click()  # back to Domain
     page.wait_for_selector(".shiny-notification", timeout=15_000)
     page.locator(".nav-pills .nav-link[data-value='map_viewer']").click()
     page.wait_for_timeout(2_000)
