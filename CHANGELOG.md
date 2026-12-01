@@ -4,6 +4,35 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.30.0] - 2026-12-01
+
+### Features
+
+- **ui:** quick wins from the 2026-12-01 UI analysis (25216e2)
+
+### Bug Fixes
+
+- **deploy:** prod-clone fetch must not recurse into data/private (ac94d57)
+
+### CI/CD
+
+- **visual:** fix the malformed step that disabled the workflow (a24998e)
+
+### Documentation
+
+- UI improvement analysis (2026-12-01) (25e5151)
+
+### Other
+
+- Merge pull request #441 from razinkele/feat/ui-quick-wins (9e027b0)
+- Merge remote-tracking branch 'origin/master' into feat/ui-quick-wins (97f9e68)
+- Merge pull request #440 from razinkele/fix/visual-workflow-yaml (a307949)
+- Merge pull request #439 from razinkele/fix/deploy-fetch-no-submodule-recursion (fc4a8b2)
+
+### Tests
+
+- **visual:** refresh the Advanced page baseline (191a87f)
+
 ## [1.29.0] - 2026-11-30
 
 ### Features
