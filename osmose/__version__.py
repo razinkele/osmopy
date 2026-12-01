@@ -1,3 +1,3 @@
 """Single source of truth for the OSMOSE Python package version."""
 
-__version__ = "1.29.0"
+__version__ = "1.30.0"
