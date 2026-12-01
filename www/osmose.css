@@ -2362,6 +2362,12 @@ a:focus-visible,
   color: var(--osm-text-muted) !important;
 }
 
+/* Light theme: --bs-heading-color is also superhero's dark-theme value (#ebebeb), so any h1-h6
+   without its own colour (e.g. "Bootstrap from FishBase" on Species) read 1.19:1 on white. */
+[data-theme="light"] {
+  --bs-heading-color: var(--osm-text-primary);
+}
+
 /* Start page next-steps links */
 .osm-start-step {
   font-weight: 600;
