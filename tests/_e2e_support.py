@@ -26,5 +26,16 @@ def dismiss_changelog_modal(page: Page, timeout: int = _CHANGELOG_TIMEOUT) -> No
     """
     changelog = page.locator("#changelogModal")
     expect(changelog).to_be_visible(timeout=timeout)
-    changelog.locator("[data-bs-dismiss='modal']").click()
+    # Bootstrap ignores a dismiss while the modal is still fading in (``_isTransitioning``), so a
+    # single early click can be swallowed and the modal stays up (CI flake, 2026-12-01: three
+    # failures in one day at the not_to_be_visible below). Click again until it is hidden.
+    close = changelog.locator("[data-bs-dismiss='modal']")
+    for _ in range(10):
+        if not changelog.is_visible():
+            break
+        try:
+            close.click(timeout=2_000)
+        except Exception:
+            pass  # hidden between the check and the click
+        page.wait_for_timeout(500)
     expect(changelog).not_to_be_visible(timeout=timeout)
