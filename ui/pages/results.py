@@ -30,7 +30,7 @@ from osmose.logging import setup_logging
 from ui.components.collapsible import collapsible_card_header, expand_tab
 from ui.pages.scenario_diff import scenario_diff_nav_panel, scenario_diff_server
 from ui.state import AppState, get_theme_mode
-from ui.styles import STYLE_EMPTY, STYLE_MONO_KEY
+from ui.styles import COLOR_DANGER, COLOR_SUCCESS, COLOR_WARNING, STYLE_EMPTY, STYLE_MONO_KEY
 
 _log = setup_logging("osmose.results.ui")
 
@@ -453,7 +453,7 @@ def results_server(input, output, session, state: AppState):
             return ui.div()
         p = Path(path_str)
         if not p.is_dir():
-            return ui.tags.small("Directory not found", style="color: #e74c3c;")
+            return ui.tags.small("Directory not found", style=COLOR_DANGER)
         csvs = list(p.glob("*.csv"))
         # Also search engine subdirectories (Mortality/, Bioen/)
         for subdir in ("Mortality", "Bioen"):
@@ -462,8 +462,8 @@ def results_server(input, output, session, state: AppState):
                 csvs.extend(sub.glob("*.csv"))
         csvs = csvs[:200]
         if not csvs:
-            return ui.tags.small("No results found in this directory", style="color: #e67e22;")
-        return ui.tags.small(f"Found {len(csvs)} output files", style="color: #2ecc71;")
+            return ui.tags.small("No results found in this directory", style=COLOR_WARNING)
+        return ui.tags.small(f"Found {len(csvs)} output files", style=COLOR_SUCCESS)
 
     def _do_load_results(out_dir: Path):
         state.busy.set("Loading results\u2026")

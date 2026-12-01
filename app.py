@@ -363,22 +363,22 @@ app_ui = ui.page_fillable(
                 onclick="toggleTheme()",
                 **{"aria-label": "Toggle light/dark theme"},
             ),
-            ui.tags.a(
+            ui.tags.button(
                 "About",
+                type="button",
                 class_="osmose-header-btn",
-                href="#",
                 **{"data-bs-toggle": "modal", "data-bs-target": "#aboutModal"},
             ),
-            ui.tags.a(
+            ui.tags.button(
                 "Help",
+                type="button",
                 class_="osmose-header-btn",
-                href="#",
                 **{"data-bs-toggle": "modal", "data-bs-target": "#helpModal"},
             ),
-            ui.tags.a(
+            ui.tags.button(
                 "Feedback",
+                type="button",
                 class_="osmose-header-btn",
-                href="#",
                 **{"data-bs-toggle": "modal", "data-bs-target": "#feedbackModal"},
             ),
             class_="osmose-header-actions",
@@ -503,15 +503,27 @@ app_ui = ui.page_fillable(
                 Shiny.setInputValue('engine_mode', mode);
             }
             document.querySelectorAll('.osm-engine-gated').forEach(function(el) {
-                if (mode === 'python') {
-                    el.classList.remove('osm-disabled');
-                    el.removeAttribute('title');
-                } else {
-                    el.classList.add('osm-disabled');
-                    el.setAttribute('title', 'Requires Python engine');
-                }
+                var off = mode !== 'python';
+                el.classList.toggle('osm-disabled', off);
+                osmNavDisabled(el.closest('.nav-link'), off, 'Requires the Python engine');
             });
         };
+
+        // A disabled nav pill must be unreachable for keyboard and assistive tech too, not
+        // just faded with pointer-events: none (docs/ui_improvement_analysis_2026-12-01.md H3).
+        function osmNavDisabled(link, disabled, reason) {
+            if (!link) return;
+            link.classList.toggle('disabled', disabled);  // Bootstrap's tab keyboard nav skips it
+            if (disabled) {
+                link.setAttribute('aria-disabled', 'true');
+                link.setAttribute('tabindex', '-1');
+                link.setAttribute('title', reason);
+            } else {
+                link.removeAttribute('aria-disabled');
+                link.removeAttribute('tabindex');
+                link.removeAttribute('title');
+            }
+        }
 
         // ── Consolidated one-shot DOM setup ──────────────────────
         function initOnceElements() {
@@ -533,7 +545,10 @@ app_ui = ui.page_fillable(
 
             // 2. Disable spatial results pill initially
             var pill = document.querySelector('.nav-link[data-value="spatial_results"]');
-            if (pill) pill.classList.add('osm-disabled');
+            if (pill) {
+                pill.classList.add('osm-disabled');
+                osmNavDisabled(pill, true, 'Run a simulation first');
+            }
 
             // 3. Set id/role on main tab-content for skip link
             var mainNav = document.getElementById('main_nav');
@@ -595,11 +610,9 @@ app_ui = ui.page_fillable(
             Shiny.addCustomMessageHandler('toggle-spatial-pill', function(msg) {
                 var pill = document.querySelector('.nav-link[data-value="spatial_results"]');
                 if (pill) {
-                    if (msg.action === 'add') {
-                        pill.classList.add('osm-disabled');
-                    } else {
-                        pill.classList.remove('osm-disabled');
-                    }
+                    var off = msg.action === 'add';
+                    pill.classList.toggle('osm-disabled', off);
+                    osmNavDisabled(pill, off, 'Run a simulation first');
                 }
             });
         });

@@ -8,6 +8,10 @@
 
 /* ── CSS Custom Properties ────────────────────────────────────────── */
 :root {
+  /* Status text colours, >= 4.5:1 on each theme's surfaces (dark: 5.5-7.4:1 on #162634). */
+  --osm-status-ok:     #2ecc71;
+  --osm-status-warn:   #e8a838;
+  --osm-status-error:  #ff6b5e;
   /* Ocean depths palette */
   --osm-bg-deep:       #0f1923;
   --osm-bg-mid:        #162029;
@@ -212,6 +216,11 @@ body {
   text-decoration: none !important;
   transition: all var(--osm-transition);
   cursor: pointer;
+  /* They are <button>s (they open modals; they do not navigate): drop the native button look. */
+  background: transparent;
+  border: 0;
+  font-family: inherit;
+  line-height: inherit;
 }
 
 .osmose-header-btn:hover {
@@ -912,6 +921,10 @@ hr {
    ═══════════════════════════════════════════════════════════════════ */
 
 [data-theme="light"] {
+  /* Status text on white: 5.1 / 5.5 / 6.5:1 (the old #2ecc71 / #e67e22 / #e74c3c gave 2.1-3.8:1). */
+  --osm-status-ok:     #1e7e45;
+  --osm-status-warn:   #9a5a00;
+  --osm-status-error:  #b3261e;
   /* Ocean blue-white palette */
   --osm-bg-deep:       #f0f4f8;
   --osm-bg-mid:        #e8edf2;
@@ -2329,4 +2342,15 @@ body > .row > [class*="col-"]:first-child {
 [data-theme="light"] .btn.osm-model-info-btn:not(:hover):not(:focus-visible) {
   color: #1f7a72 !important;
   box-shadow: inset 0 0 0 1px #1f7a72;
+}
+
+/* Keyboard focus ring for everything the form-control rules above do not cover: nav pills,
+   header buttons, cards, links. Only on :focus-visible, so mouse clicks show no ring. */
+.nav-link:focus-visible,
+.osmose-header-btn:focus-visible,
+.btn:focus-visible,
+a:focus-visible,
+[tabindex]:not([tabindex="-1"]):focus-visible {
+  outline: 2px solid var(--osm-teal);
+  outline-offset: 2px;
 }

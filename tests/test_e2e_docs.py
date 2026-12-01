@@ -59,7 +59,7 @@ def test_about_modal_changelog_tab(page: Page, app: ShinyAppProc):
     expect(page.locator("#changelogModal")).not_to_be_visible(timeout=_LOAD_TIMEOUT)
 
     # Open About from the header, switch to the Changelog tab, assert rendered content.
-    page.get_by_role("link", name="About").click()
+    page.get_by_role("button", name="About", exact=True).click()
     expect(page.locator("#aboutModal")).to_be_visible(timeout=_LOAD_TIMEOUT)
     page.locator("#aboutModal").get_by_role("tab", name="Changelog").click()
     expect(page.locator("#aboutModal")).to_contain_text("0.13.0", timeout=_LOAD_TIMEOUT)
@@ -75,7 +75,7 @@ def test_about_readme_links_resolve_and_pictures_load(page: Page, app: ShinyAppP
     page.locator("#changelogModal [data-bs-dismiss='modal']").click()
     expect(page.locator("#changelogModal")).not_to_be_visible(timeout=_LOAD_TIMEOUT)
 
-    page.get_by_role("link", name="About").click()
+    page.get_by_role("button", name="About", exact=True).click()
     expect(page.locator("#aboutModal")).to_be_visible(timeout=_LOAD_TIMEOUT)
     page.locator("#aboutModal").get_by_role("tab", name="README").click()
     pane = page.locator("#aboutModal .tab-pane.active")

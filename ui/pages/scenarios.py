@@ -455,7 +455,10 @@ def scenarios_server(input, output, session, state: AppState):
         ui.modal_show(
             ui.modal(
                 ui.p(f"Are you sure you want to delete scenario '{selected}'?"),
-                ui.p("This action cannot be undone.", style="color: #e74c3c; font-size: 0.9em;"),
+                ui.p(
+                    "This action cannot be undone.",
+                    style="color: var(--osm-status-error); font-size: 0.9em;",
+                ),
                 title="Confirm Delete",
                 easy_close=True,
                 footer=ui.div(

@@ -231,7 +231,8 @@ def test_the_header_offers_the_csharp_button_only_where_the_engine_is_installed(
     assert "if (!buttons[mode]) {\n                mode = 'python';" in text
     # The Python-only pages stay gated on the Python engine, by name.
     assert (
-        "if (mode === 'python') {\n                    el.classList.remove('osm-disabled');" in text
+        "var off = mode !== 'python';\n                el.classList.toggle('osm-disabled', off);"
+        in text
     )
 
 
