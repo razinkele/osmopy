@@ -16,6 +16,7 @@ from osmose.network_indicators import (
     network_indicators,
     network_indicators_timeseries,
 )
+from osmose.private_data import baltic_data_available
 
 
 def _reference(imports, flows, exports):
@@ -155,6 +156,9 @@ def test_window_and_timeseries():
 
 
 @pytest.mark.slow
+@pytest.mark.skipif(
+    not baltic_data_available(), reason="needs the private Baltic data (docs/private-data.md)"
+)
 def test_a_real_run_gives_finite_indicators(tmp_path):
     """One Baltic-derived year (feeding happens, unlike data/minimal): every indicator is finite,
     background predators are compartments, and resources only donate (imports, no inflow)."""
