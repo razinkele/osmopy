@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.37.0] - 2026-12-02
+
+### Features
+
+- **ui:** Food-Web Network tab on the Results page (731d397)
+
+### Other
+
+- Merge pull request #456 from razinkele/feat/results-network-tab (6da64f5)
+
 ## [1.36.0] - 2026-12-02
 
 ### Features
