@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.34.0] - 2026-12-02
+
+### Features
+
+- **ui:** Movement page as a Shiny module (H4, first page) (3b378ea)
+
+### Other
+
+- Merge pull request #450 from razinkele/feat/ui-movement-module (a56085d)
+
 ## [1.33.0] - 2026-12-01
 
 ### Bug Fixes
