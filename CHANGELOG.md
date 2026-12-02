@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.36.0] - 2026-12-02
+
+### Features
+
+- ENA food-web network indicators from predatorPressure (Ito et al. 2023) (cf8b221)
+
+### Other
+
+- Merge pull request #454 from razinkele/feat/network-indicators (a16375d)
+
+### Tests
+
+- skip the Baltic real-run indicator test without the private data (3e70cde)
+
 ## [1.35.0] - 2026-12-02
 
 ### Features
