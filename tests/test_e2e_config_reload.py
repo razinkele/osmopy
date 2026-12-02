@@ -128,7 +128,7 @@ def test_second_load_is_not_corrupted_by_a_viewed_tab(
         ("fishing", "fishing-fisheries_rate_base_fsh0", "fisheries.rate.base.fsh0", "0.5"),
         # Grid and Forcing edits were never saved at all before 2026-11-15: the sync aborted on an
         # unrendered advanced key (SilentException) before writing anything.
-        ("forcing", "ltl_nstep", "ltl.nstep", "13"),
+        ("forcing", "forcing-ltl_nstep", "ltl.nstep", "13"),
         ("grid", "grid_nlon", "grid.nlon", "51"),
     ],
 )
@@ -177,7 +177,10 @@ def test_the_resource_copy_button_does_not_copy_stale_species(
         _visit(page, "setup")
         _load_example(page, "baltic")
         _visit(page, "forcing")
-        page.locator("#resource_panels button", has_text="Copy to all").click(timeout=_T)
+        button = page.locator("#forcing-resource_panels button", has_text="Copy to all")
+        # The module's server listens on the prefixed id; an unprefixed one would do nothing.
+        assert "'forcing-copy_rsc0_to_all'" in (button.get_attribute("onclick", timeout=_T) or "")
+        button.click(timeout=_T)
         page.wait_for_timeout(2_000)
         saved = _save_scenario(page, name)
         wrong = {

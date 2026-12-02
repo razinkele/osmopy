@@ -1,9 +1,15 @@
-"""Environmental forcing / LTL configuration page."""
+"""Environmental forcing / LTL configuration page.
+
+A Shiny module (UI analysis H4, after Movement and Fishing): its inputs live in the ``forcing``
+namespace (``forcing-n_resources``, ``forcing-ltl_nstep``, ...). ``render_field``, ``sync_inputs``,
+``state.mark_rendered`` and the ``ui.update_*`` calls resolve it by themselves; the resource table's
+"Copy to all" button sets its input from JavaScript, so its id is resolved explicitly.
+"""
 
 from collections.abc import Callable
 from typing import Any
 
-from shiny import reactive, render, ui
+from shiny import module, reactive, render, ui
 from shiny.types import SilentException
 
 from osmose.config.multivalue import is_multi_value
@@ -53,7 +59,11 @@ def collect_resource_table_updates(
     return updates
 
 
-def forcing_ui():
+MODULE_ID = "forcing"
+
+
+@module.ui
+def _forcing_module_ui():
     return ui.div(
         expand_tab("Lower Trophic Level (Plankton)", "forcing"),
         ui.layout_columns(
@@ -82,7 +92,18 @@ def forcing_ui():
     )
 
 
+def forcing_ui():
+    """The Forcing page, in the ``forcing`` namespace."""
+    return _forcing_module_ui(MODULE_ID)
+
+
 def forcing_server(input, output, session, state: AppState):
+    """Start the Forcing page's module (it gets its own namespaced input/output/session)."""
+    _forcing_module_server(MODULE_ID, state)
+
+
+@module.server
+def _forcing_module_server(input, output, session, state: AppState):
     global_ltl = [f for f in LTL_FIELDS if not f.indexed]
     temp_fields = [f for f in BIOENERGETICS_FIELDS if f.key_pattern.startswith("temperature.")]
 
@@ -126,7 +147,7 @@ def forcing_server(input, output, session, state: AppState):
             species_names=names,
             start_idx=n_focal,
             config=cfg,
-            copy_event="copy_rsc0_to_all",
+            copy_event=module.resolve_id("copy_rsc0_to_all"),  # set from JS: needs the prefix
         )
         return ui.TagList(gen_input, content)  # see mark_rendered
 
