@@ -64,6 +64,7 @@ Pages are plain `*_ui()`/`*_server()`; IDs come from `key_pattern.replace(".", "
 ca4a04c).
 *Fix:* migrate page by page to `@module.ui`/`@module.server`, starting with the schema-form pages
 (setup, fishing, movement, forcing, advanced). Larger; do with H6.
+*Progress:* Movement is a module (`ui/pages/movement.py`, namespace `movement`, 2026-12-02); it sets the pattern for the other pages.
 
 **H5. 18 pages, no task flow; the model picker is buried on Domain.** ✔ (18 `nav_panel`s)
 First action (pick a model, `grid.py:135`) is not where a new user looks; results are spread over
