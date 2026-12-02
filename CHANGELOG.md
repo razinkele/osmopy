@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.35.0] - 2026-12-02
+
+### Features
+
+- **ui:** Fishing page as a Shiny module (H4, second page) (5c706b2)
+
+### Other
+
+- Merge pull request #452 from razinkele/feat/ui-fishing-module (2fc58a8)
+
 ## [1.34.0] - 2026-12-02
 
 ### Features
