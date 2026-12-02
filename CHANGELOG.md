@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.38.0] - 2026-12-02
+
+### Features
+
+- **ui:** Forcing page as a Shiny module (H4, third page) (6fce267)
+
+### Documentation
+
+- ENA indicators along a fishing gradient on eec_full (977bc26)
+
+### Other
+
+- Merge pull request #459 from razinkele/feat/forcing-module (036ec59)
+- Merge pull request #458 from razinkele/docs/ena-fishing-gradient (4420930)
+- ENA fishing-gradient scripts (F_MSY sweep, gradient, scorecard) (ed16cce)
+
 ## [1.37.0] - 2026-12-02
 
 ### Features
