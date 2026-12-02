@@ -106,6 +106,14 @@ nothing about noise or about forage-fish fishing.
 
 ## Reproduce
 
-The scripts lived in the session scratch directory (`fmsy.py`, `gradient.py`, `analyse.py`); the
-design above is complete enough to rerun them. Runtime on 20 workers: F_MSY sweep ~75 min,
-gradient (264 runs) ~40 min.
+Scripts in `scripts/ena_gradient/` (outputs go to `$ENA_GRADIENT_DIR`, default
+`./ena_gradient_out`; the pre-registration is `EXPECTATIONS.md` there):
+
+```
+python scripts/ena_gradient/fmsy.py      # fmsy.json, ~75 min on 20 workers
+python scripts/ena_gradient/gradient.py  # gradient.pkl, 264 runs, ~40 min
+python scripts/ena_gradient/analyse.py   # scorecard.csv + biomass / realised F tables
+```
+
+`analyse.py` scores LTL cells too and prints "x/18"; the LTL cells are artefacts here (nothing
+varies), so the reported totals are the 13 ALL + HTL cells.
