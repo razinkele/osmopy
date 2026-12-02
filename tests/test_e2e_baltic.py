@@ -100,6 +100,18 @@ def test_baltic_full_run_and_outputs(page: Page, app: ShinyAppProc):
     )
     expect(trophic.locator(".pyvis-network-canvas canvas")).to_be_visible(timeout=_LOAD_TIMEOUT)
 
+    # Food-Web Network tab (ENA indicators, osmose.network_indicators): the summary table holds
+    # a number for each of the nine indicators (not the "no food-web flows" empty state), and
+    # the chart plots the selected indicator over time.
+    page.get_by_role("tab", name="Food-Web Network").click()
+    summary = page.locator("#network_summary table")
+    expect(summary).to_be_visible(timeout=_RUN_TIMEOUT)
+    expect(summary.locator("tbody tr")).to_have_count(9)
+    ratio = summary.locator("tr", has_text="Relative ascendency").locator("td").nth(1)
+    assert 0 < float(ratio.inner_text()) < 1, f"A/DC = {ratio.inner_text()!r}"
+    expect(page.locator("#network_chart .js-plotly-plot")).to_be_visible(timeout=_LOAD_TIMEOUT)
+    assert page.locator("#network_chart .js-plotly-plot .trace").count() > 0
+
     # 5. Spatial output (enabled via the override). The Spatial Results pill is ALWAYS
     # present but carries `osm-disabled` until the server detects spatial output; wait for
     # it to ENABLE (proves the run's spatial NetCDF flowed to the UI), then render the Flat
