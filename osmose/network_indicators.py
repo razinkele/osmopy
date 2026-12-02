@@ -40,6 +40,19 @@ from osmose.trophic_network import _ENGINE_META_COLS, _split_species
 #: Indicator names, in the order of Ito et al.'s Table 2.
 INDICATORS = ("TSTp", "AMI", "H", "OH", "DC", "A_DC", "R_DC", "APL", "C")
 
+#: Display label and one-line meaning per indicator (Results page, reports).
+INDICATOR_INFO: dict[str, tuple[str, str]] = {
+    "TSTp": ("Total system throughput", "all energy moved through the food web (flow units)"),
+    "AMI": ("Average mutual information", "how organised the flows are (bits)"),
+    "H": ("Flow diversity", "how many and how even the flows are (bits)"),
+    "OH": ("Overhead", "unorganised, parallel part of the capacity (flow units x bits)"),
+    "DC": ("Development capacity", "upper limit of organisation, TSTp x H (flow units x bits)"),
+    "A_DC": ("Relative ascendency (A/DC)", "share of the capacity that is organised"),
+    "R_DC": ("Relative redundancy (R/DC)", "share in parallel internal paths: resilience"),
+    "APL": ("Average path length", "steps an imported unit takes before leaving"),
+    "C": ("Connectance", "realised share of possible links"),
+}
+
 
 @dataclass(frozen=True)
 class FlowNetwork:

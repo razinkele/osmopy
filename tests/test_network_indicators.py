@@ -182,3 +182,19 @@ def test_a_real_run_gives_finite_indicators(tmp_path):
     ind = results_network_indicators(res).as_dict()
     assert all(math.isfinite(v) for v in ind.values()), ind
     assert 0 < ind["A_DC"] < 1 and 0 < ind["R_DC"] < 1 and ind["APL"] > 1
+
+
+def test_every_indicator_has_a_label_and_meaning():
+    from osmose.network_indicators import INDICATOR_INFO
+
+    assert tuple(INDICATOR_INFO) == INDICATORS
+    assert all(label and meaning for label, meaning in INDICATOR_INFO.values())
+
+
+def test_results_page_summary_table_lists_every_indicator():
+    from ui.pages.results import network_summary_table
+
+    ind = dict.fromkeys(INDICATORS, 0.5)
+    html = str(network_summary_table(ind, 10))
+    assert html.count("<tr>") == len(INDICATORS) + 1  # header + one row each
+    assert "Relative redundancy (R/DC)" in html and "last 10 model years" in html

@@ -288,6 +288,43 @@ _RESULT_METHODS: dict[str, str] = {
 # ---------------------------------------------------------------------------
 
 
+def _network_indicator_choices() -> dict[str, str]:
+    from osmose.network_indicators import INDICATOR_INFO
+
+    return {k: label for k, (label, _) in INDICATOR_INFO.items()}
+
+
+def network_summary_table(ind: dict[str, float], last_years: float) -> ui.Tag:
+    """Table of food-web network indicators: label, value, meaning (Results page)."""
+    from osmose.network_indicators import INDICATOR_INFO
+
+    rows = [
+        ui.tags.tr(
+            ui.tags.td(label),
+            ui.tags.td(
+                f"{ind[k]:.4g}", style="text-align:right; font-variant-numeric:tabular-nums"
+            ),
+            ui.tags.td(meaning, class_="text-muted"),
+        )
+        for k, (label, meaning) in INDICATOR_INFO.items()
+    ]
+    return ui.div(
+        ui.tags.table(
+            ui.tags.thead(ui.tags.tr(ui.tags.th("Indicator"), ui.tags.th("Value"), ui.tags.th(""))),
+            ui.tags.tbody(*rows),
+            class_="table table-sm",
+        ),
+        ui.p(
+            f"Mean predator-prey flows of the last {last_years:g} model years (or the whole run, "
+            "if shorter), from the "
+            "predatorPressure output (tonnes per time step). Indicators after Ito et al. (2023), "
+            "Ecol. Indic. 147, 110011. Compare runs of the same configuration: absolute values "
+            "depend on how the food web is grouped.",
+            class_="small text-muted",
+        ),
+    )
+
+
 def results_ui():
     return ui.div(
         ui.div(
@@ -388,6 +425,27 @@ def results_ui():
             ui.nav_panel(
                 "Community Metrics",
                 ui.output_ui("community_metrics_panel"),
+            ),
+            ui.nav_panel(
+                "Food-Web Network",
+                ui.layout_columns(
+                    ui.input_numeric(
+                        "network_last_years",
+                        "Average over the last N years",
+                        value=10,
+                        min=1,
+                        max=200,
+                    ),
+                    ui.input_select(
+                        "network_indicator",
+                        "Indicator over time",
+                        choices=_network_indicator_choices(),
+                        selected="A_DC",
+                    ),
+                    col_widths=[4, 8],
+                ),
+                ui.output_ui("network_summary"),
+                output_widget("network_chart"),
             ),
             ui.nav_panel(
                 "Compare Runs",
@@ -977,6 +1035,60 @@ def results_server(input, output, session, state: AppState):
             return ui.markdown("_Community metrics unavailable — run a simulation first._")
         diag = community_report(out_dir, state.config.get() or None)
         return ui.markdown(format_community_report(diag))
+
+    @reactive.calc
+    def _network_pressure() -> pd.DataFrame | None:
+        """The run's predatorPressure frame, or None when the run did not write it."""
+        res = results_obj.get()
+        if res is None:
+            return None
+        try:
+            df = res.predator_pressure()
+        except (FileNotFoundError, ValueError, KeyError):
+            return None
+        return df if df is not None and not df.empty else None
+
+    _NO_NETWORK = (
+        "No food-web flows in this run: it needs the predatorPressure output "
+        "(output.diet.pressure.enabled = true)."
+    )
+
+    @render.ui
+    def network_summary():
+        from osmose.network_indicators import network_indicators
+
+        if results_obj.get() is None:
+            return ui.div("Load or run a simulation first.", style=STYLE_EMPTY)
+        df = _network_pressure()
+        if df is None:
+            return ui.div(_NO_NETWORK, style=STYLE_EMPTY)
+        years = float(input.network_last_years() or 10)
+        try:
+            ind = network_indicators(df, last_years=years).as_dict()
+        except ValueError as e:
+            return ui.div(f"Indicators unavailable: {e}", style=STYLE_EMPTY)
+        return network_summary_table(ind, years)
+
+    @render_plotly
+    def network_chart():
+        from osmose.network_indicators import INDICATOR_INFO, network_indicators_timeseries
+
+        tmpl = _tpl(input)
+        df = _network_pressure()
+        if df is None:
+            return go.Figure().update_layout(template=tmpl, title="No food-web flows")
+        key = input.network_indicator() or "A_DC"
+        label = INDICATOR_INFO.get(key, (key, ""))[0]
+        ts = network_indicators_timeseries(df)
+        fig = go.Figure(go.Scatter(x=ts["Time"], y=ts[key], mode="lines", name=label))
+        fig.update_layout(
+            template=tmpl,
+            title=label,
+            xaxis_title="Year",
+            showlegend=False,
+            margin={"l": 70},
+        )
+        return fig
 
     @render_plotly
     def comparison_chart():
