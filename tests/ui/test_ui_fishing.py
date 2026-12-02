@@ -31,3 +31,14 @@ def test_collect_resolved_keys_start_idx():
     fields = [_FakeField("mpa.file.mpa{idx}")]
     result = collect_resolved_keys(fields, count=2, start_idx=3)
     assert result == ["mpa.file.mpa3", "mpa.file.mpa4"]
+
+
+def test_fishing_page_inputs_are_namespaced():
+    """H4: the Fishing page is a Shiny module, so its static inputs carry the ``fishing-``
+    prefix and cannot collide with another page's ids."""
+    from ui.pages.fishing import fishing_ui
+
+    html = str(fishing_ui())
+    assert 'id="fishing-n_fisheries"' in html
+    assert 'id="fishing-n_mpas"' in html
+    assert 'id="n_fisheries"' not in html

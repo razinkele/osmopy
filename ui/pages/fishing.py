@@ -1,6 +1,12 @@
-"""Fishing configuration page."""
+"""Fishing configuration page.
 
-from shiny import reactive, render, ui
+A Shiny module (UI analysis H4, after Movement): its inputs live in the ``fishing`` namespace
+(``fishing-n_fisheries``, ``fishing-fisheries_name_fsh0``, ...), so they cannot collide with
+another page's ids. ``render_field``, ``sync_inputs``, ``state.mark_rendered`` and
+``ui.update_numeric`` resolve the namespace by themselves inside the module.
+"""
+
+from shiny import module, reactive, render, ui
 
 from osmose.schema.fishing import FISHING_FIELDS
 from ui.components.collapsible import collapsible_card_header, expand_tab
@@ -38,7 +44,11 @@ def count_fisheries(cfg: dict[str, str]) -> int:
     return min(max(idx) + 1, MAX_FISHERIES) if idx else 0
 
 
-def fishing_ui():
+MODULE_ID = "fishing"
+
+
+@module.ui
+def _fishing_module_ui():
     return ui.div(
         expand_tab("Fisheries Module", "fishing"),
         ui.layout_columns(
@@ -63,7 +73,18 @@ def fishing_ui():
     )
 
 
+def fishing_ui():
+    """The Fishing page, in the ``fishing`` namespace."""
+    return _fishing_module_ui(MODULE_ID)
+
+
 def fishing_server(input, output, session, state: AppState):
+    """Start the Fishing page's module (it gets its own namespaced input/output/session)."""
+    _fishing_module_server(MODULE_ID, state)
+
+
+@module.server
+def _fishing_module_server(input, output, session, state: AppState):
     global_fields = [f for f in FISHING_FIELDS if not f.indexed]
 
     @render.ui
