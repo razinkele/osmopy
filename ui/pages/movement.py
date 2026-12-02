@@ -1,6 +1,14 @@
-"""Movement / spatial distribution page."""
+"""Movement / spatial distribution page.
 
-from shiny import reactive, render, ui
+The first page built as a Shiny module (UI analysis H4): its inputs live in the ``movement``
+namespace (``movement-n_maps``, ``movement-movement_initialage_map0``, ...), so an input id here
+cannot collide with one on another page, the way duplicate schema-form ids once silently bound a
+single input (commit ca4a04c). Inside the module, ``input`` and ``ui.input_*`` resolve ids in the
+namespace by themselves, so ``render_field``, ``sync_inputs`` and ``state.mark_rendered`` need no
+change.
+"""
+
+from shiny import module, reactive, render, ui
 
 from osmose.schema.movement import MOVEMENT_FIELDS
 from ui.components.collapsible import collapsible_card_header, expand_tab
@@ -11,7 +19,11 @@ from ui.state import AppState, sync_inputs
 MOVEMENT_GLOBAL_KEYS: list[str] = [f.key_pattern for f in MOVEMENT_FIELDS if not f.indexed]
 
 
-def movement_ui():
+MODULE_ID = "movement"
+
+
+@module.ui
+def _movement_module_ui():
     return ui.div(
         expand_tab("Movement Settings", "movement"),
         ui.layout_columns(
@@ -34,7 +46,19 @@ def movement_ui():
     )
 
 
+def movement_ui():
+    """The Movement page, in the ``movement`` namespace."""
+    return _movement_module_ui(MODULE_ID)
+
+
 def movement_server(input, output, session, state: AppState):
+    """Start the Movement page's module (the app-level ``input``/``output``/``session`` are not
+    used: the module gets its own namespaced ones)."""
+    _movement_module_server(MODULE_ID, state)
+
+
+@module.server
+def _movement_module_server(input, output, session, state: AppState):
     global_fields = [f for f in MOVEMENT_FIELDS if not f.indexed]
 
     @render.ui

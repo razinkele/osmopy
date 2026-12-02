@@ -29,3 +29,14 @@ def test_count_map_entries_excludes_empty():
 
 def test_count_map_entries_empty_config():
     assert count_map_entries({}) == 0
+
+
+def test_movement_page_inputs_are_namespaced():
+    """H4: the Movement page is a Shiny module, so its static inputs carry the ``movement-``
+    prefix and cannot collide with another page's ids."""
+    from ui.pages.movement import movement_ui
+
+    html = str(movement_ui())
+    assert 'id="movement-n_maps"' in html
+    assert 'id="movement-map_panels"' in html
+    assert 'id="n_maps"' not in html

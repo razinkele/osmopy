@@ -124,7 +124,7 @@ def test_second_load_is_not_corrupted_by_a_viewed_tab(
     ("tab", "input_id", "key", "value"),
     [
         ("setup", "spt_species_linf_0", "species.linf.sp0", "77.0"),
-        ("movement", "movement_initialage_map0", "movement.initialage.map0", "7"),
+        ("movement", "movement-movement_initialage_map0", "movement.initialage.map0", "7"),
         # Grid and Forcing edits were never saved at all before 2026-11-15: the sync aborted on an
         # unrendered advanced key (SilentException) before writing anything.
         ("forcing", "ltl_nstep", "ltl.nstep", "13"),
