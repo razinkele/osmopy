@@ -14,6 +14,8 @@ from playwright.sync_api import Page, expect
 from shiny.pytest import create_app_fixture
 from shiny.run import ShinyAppProc
 
+from tests._e2e_support import dismiss_changelog_modal
+
 pytestmark = pytest.mark.e2e
 
 app = create_app_fixture("../app.py")
@@ -48,6 +50,7 @@ def test_results_entry_holds_overview_fisheries_and_spatial(page: Page, app: Shi
     old top-level Fisheries and Spatial Results pills are gone."""
     page.goto(app.url)
     page.wait_for_selector(".nav-pills", timeout=_LOAD_TIMEOUT)
+    dismiss_changelog_modal(page)  # the What's-new modal's backdrop would swallow the click
     for gone in ("fisheries", "spatial_results"):
         assert page.locator(f".nav-pills .nav-link[data-value='{gone}']").count() == 0
     _open_results(page)
