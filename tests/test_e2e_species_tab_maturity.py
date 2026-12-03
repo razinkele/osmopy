@@ -37,7 +37,7 @@ def _sp0_current_value(page: Page, search: str, key_pattern: str) -> str:
 
     The table re-renders when the search box changes and reads the config at that moment."""
     page.locator(".nav-pills .nav-link[data-value='advanced']").click()
-    box = page.locator("#adv_search")
+    box = page.locator("#advanced-adv_search")
     box.wait_for(state="visible", timeout=_T)
     box.fill("")
     page.wait_for_timeout(500)
@@ -94,8 +94,8 @@ def test_copy_species_0_refreshes_an_age_based_destination_cell(
     dismiss_changelog_modal(page)
 
     page.locator(".nav-pills .nav-link[data-value='advanced']").click()
-    page.set_input_files("#import_config", str(flat))
-    page.locator("#confirm_import").click(timeout=_T)
+    page.set_input_files("#advanced-import_config", str(flat))
+    page.locator("#advanced-confirm_import").click(timeout=_T)
     page.wait_for_timeout(2_000)
 
     page.locator(".nav-pills .nav-link[data-value='setup']").click()

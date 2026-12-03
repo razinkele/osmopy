@@ -1,11 +1,18 @@
-"""Advanced raw config editor page."""
+"""Advanced raw config editor page.
+
+A Shiny module (UI analysis H4, the last of the five schema-form pages): its inputs live in the
+``advanced`` namespace (``advanced-adv_search``, ``advanced-import_config``, ...). The theme
+toggle's ``theme_mode`` is an app-level input, which the module's namespaced ``input`` cannot
+see (it would read ``advanced-theme_mode``, fail silently and keep the editor light), so the
+server gets the app's ``input`` for that one read.
+"""
 
 import atexit
 import shutil
 import tempfile
 from pathlib import Path
 
-from shiny import reactive, render, ui
+from shiny import module, reactive, render, ui
 
 from osmose.config.multivalue import is_multi_value
 from osmose.config.reader import OsmoseConfigReader
@@ -67,7 +74,11 @@ def lines_to_array(text: str, sep: str) -> str:
     return sep.join(text.split("\n"))
 
 
-def advanced_ui():
+MODULE_ID = "advanced"
+
+
+@module.ui
+def _advanced_module_ui():
     categories = ["all"] + REGISTRY.categories()
 
     return ui.div(
@@ -109,7 +120,18 @@ def advanced_ui():
     )
 
 
+def advanced_ui():
+    """The Advanced page, in the ``advanced`` namespace."""
+    return _advanced_module_ui(MODULE_ID)
+
+
 def advanced_server(input, output, session, state: AppState):
+    """Start the Advanced page's module; ``input`` (the app's) supplies ``theme_mode``."""
+    _advanced_module_server(MODULE_ID, state, input)
+
+
+@module.server
+def _advanced_module_server(input, output, session, state: AppState, app_input):
     import_pending = reactive.value({})
     pending_case_map = reactive.value({})
 
@@ -219,7 +241,11 @@ def advanced_server(input, output, session, state: AppState):
             if "simulation.nspecies" in pending:
                 # As the loaders do (grid.py, scenarios.py): a stale count input made the next
                 # Species-tab sync write the old count back over the imported one.
-                ui.update_numeric(N_SPECIES_INPUT, value=parse_nspecies(cfg))
+                # N_SPECIES_INPUT is a full id outside this module: send it through the root
+                # session, or Shiny namespaces it again (advanced-setup-n_species, no such input).
+                ui.update_numeric(
+                    N_SPECIES_INPUT, value=parse_nspecies(cfg), session=session.root_scope()
+                )
 
             ui.notification_show(
                 f"Imported {len(pending)} parameter(s).",
@@ -238,14 +264,14 @@ def advanced_server(input, output, session, state: AppState):
 
     def _editor_theme_name() -> str:
         with reactive.isolate():
-            return "github-dark" if get_theme_mode(input) == "dark" else "github-light"
+            return "github-dark" if get_theme_mode(app_input) == "dark" else "github-light"
 
     @reactive.effect
     def _editor_theme():
         # bslib's code editor picks theme_dark only under data-bs-theme="dark"; the app themes
         # via data-theme (setting data-bs-theme would swap superhero's palette), so follow the
         # app theme by re-pointing the editor's light slot.
-        dark = get_theme_mode(input) == "dark"
+        dark = get_theme_mode(app_input) == "dark"
         ui.update_code_editor("adv_mv_value", theme_light="github-dark" if dark else "github-light")
 
     @render.ui
