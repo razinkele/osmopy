@@ -1349,6 +1349,19 @@ body > .row > [class*="col-"]:first-child {
                 opacity var(--osm-transition),
                 padding var(--osm-transition-slow);
 }
+/* Nav column width: navset_pill_list's col-sm-2 is 2/12 of the row, ~150 px at tablet widths,
+   which squeezes the pill labels. Give it a readable band instead (UI analysis L2). */
+body > .row > .col-sm-2:first-child:not(.nav-col-collapsed) {
+    flex: 0 0 clamp(180px, 17vw, 260px);
+    width: auto;
+    max-width: none;
+}
+body > .row > .col-sm-2:first-child ~ .col-sm-10 {
+    flex: 1 1 0;
+    width: auto;
+    min-width: 0;
+    max-width: none;
+}
 /* Collapsed nav column — same pattern as panel collapse */
 body > .row > .nav-col-collapsed {
     width: 0 !important;
