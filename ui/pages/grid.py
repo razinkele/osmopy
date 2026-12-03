@@ -38,6 +38,7 @@ from ui.pages.grid_helpers import (
     make_legend,
     reset_view_widget_for,
 )
+from ui.pages.setup import N_SPECIES_INPUT
 from ui.state import AppState, get_theme_mode, sync_inputs
 
 _log = setup_logging("osmose.grid.ui")
@@ -891,7 +892,7 @@ def grid_server(input, output, session, state: AppState):
             names = [cfg.get(f"species.name.sp{i}", f"Species {i}") for i in range(n_species)]
             state.species_names.set(names)
 
-            ui.update_numeric("n_species", value=n_species)
+            ui.update_numeric(N_SPECIES_INPUT, value=n_species)
 
             with reactive.isolate():
                 state.load_trigger.set(state.load_trigger.get() + 1)

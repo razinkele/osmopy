@@ -12,6 +12,7 @@ from osmose.config.reader import OsmoseConfigReader
 from osmose.config.writer import OsmoseConfigWriter
 from ui.components.collapsible import collapsible_card_header, expand_tab
 from ui.pages._helpers import parse_nspecies
+from ui.pages.setup import N_SPECIES_INPUT
 from ui.state import REGISTRY, AppState, get_theme_mode
 from ui.styles import (
     COLOR_DANGER,
@@ -218,7 +219,7 @@ def advanced_server(input, output, session, state: AppState):
             if "simulation.nspecies" in pending:
                 # As the loaders do (grid.py, scenarios.py): a stale count input made the next
                 # Species-tab sync write the old count back over the imported one.
-                ui.update_numeric("n_species", value=parse_nspecies(cfg))
+                ui.update_numeric(N_SPECIES_INPUT, value=parse_nspecies(cfg))
 
             ui.notification_show(
                 f"Imported {len(pending)} parameter(s).",

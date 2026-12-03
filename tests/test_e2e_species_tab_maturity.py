@@ -64,7 +64,7 @@ def test_species_tab_does_not_impose_a_maturity_age(page: Page, app: ShinyAppPro
     assert _sp0_current_value(page, "maturity.age", key) == "-"  # the Baltic file sets no age
 
     page.locator(".nav-pills .nav-link[data-value='setup']").click()
-    page.wait_for_selector("#spt_species_maturity_age_0", timeout=_T)
+    page.wait_for_selector("#setup-spt_species_maturity_age_0", timeout=_T)
     page.wait_for_timeout(3_000)  # let sync_species_inputs run
 
     after = _sp0_current_value(page, "maturity.age", key)
@@ -99,17 +99,21 @@ def test_copy_species_0_refreshes_an_age_based_destination_cell(
     page.wait_for_timeout(2_000)
 
     page.locator(".nav-pills .nav-link[data-value='setup']").click()
-    page.locator("#n_species").fill("4")
-    page.locator("#n_species").press("Tab")
-    page.wait_for_selector("#spt_species_maturity_size_2", timeout=_T)
+    page.locator("#setup-n_species").fill("4")
+    page.locator("#setup-n_species").press("Tab")
+    page.wait_for_selector("#setup-spt_species_maturity_size_2", timeout=_T)
     page.wait_for_timeout(1_500)
-    assert page.locator("#spt_species_maturity_size_3").count() == 0  # age-based: no size input
+    assert (
+        page.locator("#setup-spt_species_maturity_size_3").count() == 0
+    )  # age-based: no size input
     assert page.get_by_text("age-based").count() >= 1
 
     page.get_by_role("button", name="Copy to all").click()  # header button of species 0
-    page.wait_for_selector("#spt_species_maturity_size_3", timeout=_T)  # re-rendered as an input
-    src = page.locator("#spt_species_maturity_size_0").input_value()
-    assert float(page.locator("#spt_species_maturity_size_3").input_value()) == float(src)
+    page.wait_for_selector(
+        "#setup-spt_species_maturity_size_3", timeout=_T
+    )  # re-rendered as an input
+    src = page.locator("#setup-spt_species_maturity_size_0").input_value()
+    assert float(page.locator("#setup-spt_species_maturity_size_3").input_value()) == float(src)
 
 
 _SCENARIOS_DIR = Path("data/scenarios")  # state.scenarios_dir default (ui/state.py)
@@ -143,15 +147,15 @@ def test_copying_an_age_based_species_0_turns_a_destination_size_input_age_based
         page.wait_for_timeout(2_000)
 
         page.locator(".nav-pills .nav-link[data-value='setup']").click()
-        page.locator("#n_species").fill("2")
-        page.locator("#n_species").press("Tab")
-        page.wait_for_selector("#spt_species_maturity_size_1", timeout=_T)
+        page.locator("#setup-n_species").fill("2")
+        page.locator("#setup-n_species").press("Tab")
+        page.wait_for_selector("#setup-spt_species_maturity_size_1", timeout=_T)
         page.wait_for_timeout(1_500)
-        assert page.locator("#spt_species_maturity_size_0").count() == 0  # age-based source
-        assert float(page.locator("#spt_species_maturity_size_1").input_value()) == 38.0
+        assert page.locator("#setup-spt_species_maturity_size_0").count() == 0  # age-based source
+        assert float(page.locator("#setup-spt_species_maturity_size_1").input_value()) == 38.0
 
         page.get_by_role("button", name="Copy to all").click()
-        page.wait_for_selector("#spt_species_maturity_size_1", state="detached", timeout=_T)
+        page.wait_for_selector("#setup-spt_species_maturity_size_1", state="detached", timeout=_T)
         assert page.get_by_text("age-based").count() >= 2
     finally:
         shutil.rmtree(_SCENARIOS_DIR / name, ignore_errors=True)
@@ -173,8 +177,8 @@ def test_baltic_sprat_size_cell_is_age_based(page: Page, app: ShinyAppProc):
     page.wait_for_timeout(3_000)
 
     page.locator(".nav-pills .nav-link[data-value='setup']").click()
-    page.wait_for_selector("#spt_species_maturity_size_1", timeout=_T)  # herring: size-based
+    page.wait_for_selector("#setup-spt_species_maturity_size_1", timeout=_T)  # herring: size-based
     page.wait_for_timeout(2_000)
-    assert page.locator("#spt_species_maturity_size_2").count() == 0
+    assert page.locator("#setup-spt_species_maturity_size_2").count() == 0
     assert page.get_by_text("age-based").count() >= 1
-    assert float(page.locator("#spt_species_maturity_age_2").input_value()) == 1.0
+    assert float(page.locator("#setup-spt_species_maturity_age_2").input_value()) == 1.0
