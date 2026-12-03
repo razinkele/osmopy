@@ -201,11 +201,16 @@ app_ui = ui.page_fillable(
         // Bootstrap popover init is at end of body (after dependencies load)
 
         // ── Nav collapse (same pattern as panel collapse) ─
-        function toggleNav() {
+        function toggleNav(quiet) {
             var row = document.querySelector('body > .row');
             if (!row) return;
             var navCol = row.children[0];
             var collapsed = navCol.classList.toggle('nav-col-collapsed');
+            // A width-0 column still holds focusable links: take it out of the tab order and
+            // the accessibility tree while collapsed (UI analysis L3).
+            navCol.inert = collapsed;
+            if (collapsed) navCol.setAttribute('aria-hidden', 'true');
+            else navCol.removeAttribute('aria-hidden');
             // Show/hide the expand tab
             var tab = document.getElementById('nav-expand-tab');
             if (tab) tab.classList.toggle('visible', collapsed);
@@ -213,7 +218,12 @@ app_ui = ui.page_fillable(
             var collapseBtn = document.querySelector('.osm-nav-collapse-btn');
             if (collapseBtn) collapseBtn.setAttribute('aria-expanded', collapsed ? 'false' : 'true');
             if (tab) tab.setAttribute('aria-expanded', collapsed ? 'true' : 'false');
-            localStorage.setItem('osmose-nav-collapsed', collapsed ? '1' : '0');
+            if (!quiet) {
+                localStorage.setItem('osmose-nav-collapsed', collapsed ? '1' : '0');
+                // Keep keyboard focus on a visible control after the toggle.
+                var target = collapsed ? tab : navCol.querySelector('.nav-link.active');
+                if (target) target.focus();
+            }
         }
         // Nav expand tab is created at end of body (after DOM renders)
 
@@ -553,8 +563,11 @@ app_ui = ui.page_fillable(
                 tab.setAttribute('aria-expanded', 'false');
                 tab.onclick = function() { toggleNav(); };
                 row.insertBefore(tab, row.children[1]);
-                if (localStorage.getItem('osmose-nav-collapsed') === '1') {
-                    toggleNav();
+                // Saved choice wins; with none, start collapsed on phone widths so the page
+                // content gets the screen (UI analysis L2).
+                var saved = localStorage.getItem('osmose-nav-collapsed');
+                if (saved === '1' || (saved === null && window.innerWidth < 768)) {
+                    toggleNav(true);
                 }
             }
 
@@ -762,6 +775,9 @@ _EDIT_PANELS = (
 
 def server(input, output, session):
     _ensure_cleanup_registered()
+    # A dropped websocket (Wi-Fi blip, laptop sleep) reconnects to the same session instead of
+    # greying the page out, so a long run's progress survives it (UI analysis L6).
+    session.allow_reconnect(True)
     state = AppState()
     state.reset_to_defaults()
 

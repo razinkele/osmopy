@@ -122,6 +122,12 @@ rebuilds the FigureWidget on every filter change. *Fix:* keep the widget, update
 - **L6.** `session.allow_reconnect()` (1.8.0) would let a long run's page survive a dropped
   connection.
 
+*Progress (L2/L3/L6, 2026-12-03):* the session allows reconnect; the nav column keeps a 180–260 px band
+instead of 2/12 of the row, and starts collapsed on phone widths when no choice is saved; a collapsed
+column is `inert` (out of the tab order) and focus moves to the visible toggle. The pill list itself
+stays: moving to `layout_sidebar` would mean splitting nav from content and re-implementing the
+pills, which every page lock and e2e selector depends on.
+
 ## Tests to add with the changes
 
 Keyboard reachability of disabled pills (H3), a narrow-viewport layout check (L2), and light-mode
