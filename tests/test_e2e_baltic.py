@@ -112,11 +112,11 @@ def test_baltic_full_run_and_outputs(page: Page, app: ShinyAppProc):
     expect(page.locator("#network_chart .js-plotly-plot")).to_be_visible(timeout=_LOAD_TIMEOUT)
     assert page.locator("#network_chart .js-plotly-plot .trace").count() > 0
 
-    # 5. Spatial output (enabled via the override). The Spatial Results pill is ALWAYS
+    # 5. Spatial output (enabled via the override). The Spatial sub-tab of Results is ALWAYS
     # present but carries `osm-disabled` until the server detects spatial output; wait for
     # it to ENABLE (proves the run's spatial NetCDF flowed to the UI), then render the Flat
     # View plotly heatmap (controls auto-select: result type = first nc, species = sum).
-    spatial_pill = page.locator(".nav-pills .nav-link[data-value='spatial_results']")
+    spatial_pill = page.locator("#results_nav .nav-link[data-value='spatial_results']")
     expect(spatial_pill).not_to_have_class(re.compile(r"osm-disabled"), timeout=_RUN_TIMEOUT)
     spatial_pill.click()
     # The nc auto-loads (#spatial_result_type = output-type/file select) and the controls

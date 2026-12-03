@@ -46,3 +46,7 @@ def format_timing_pairs(timing: dict[str, float]) -> list[tuple[str, str]]:
     Returns list of (process_name, formatted_time) tuples, sorted alphabetically.
     """
     return [(name, f"{secs:.3f}s") for name, secs in sorted(timing.items())]
+
+
+# The Results entry's sub-tab navset (app.py): Overview, Fisheries, Spatial (UI analysis H5).
+RESULTS_NAV_ID = "results_nav"

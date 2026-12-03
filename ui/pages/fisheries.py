@@ -7,6 +7,7 @@ from typing import cast
 
 import plotly.graph_objects as go
 from shiny import reactive, render, ui
+from shiny.types import SilentException
 from shinywidgets import output_widget, render_plotly
 
 from osmose.logging import setup_logging
@@ -17,6 +18,7 @@ from osmose.validation.fisheries_reference import (
     save_reference_points,
 )
 from osmose.validation.stock_status import StockStatus, compute_stock_status
+from ui.pages._helpers import RESULTS_NAV_ID
 from ui.state import AppState
 from ui.styles import STYLE_EMPTY
 
@@ -110,6 +112,19 @@ def build_fisheries_view(
 # ---------------------------------------------------------------------------
 
 
+def _on_fisheries_tab(input) -> bool:
+    """True when the Fisheries sub-tab of the Results entry is showing (it builds lazily).
+
+    The sub-tab input exists only once the browser has rendered the navset; before that the
+    page is not showing."""
+    if input.main_nav() != "results":
+        return False
+    try:
+        return getattr(input, RESULTS_NAV_ID)() == "fisheries"
+    except (SilentException, AttributeError):
+        return False
+
+
 def fisheries_ui():
     """Return the Fisheries page UI layout."""
     return ui.div(
@@ -163,7 +178,7 @@ def fisheries_server(input, output, session, state: AppState):
 
     @reactive.calc
     def _view() -> dict:
-        if input.main_nav() != "fisheries":
+        if not _on_fisheries_tab(input):
             return build_fisheries_view(None, None, "unknown")
 
         with reactive.isolate():
@@ -193,7 +208,7 @@ def fisheries_server(input, output, session, state: AppState):
 
     @render_plotly
     def fisheries_fm_bars():
-        if input.main_nav() != "fisheries":
+        if not _on_fisheries_tab(input):
             return go.Figure().update_layout(title="Navigate to Fisheries tab to load")
 
         with reactive.isolate():

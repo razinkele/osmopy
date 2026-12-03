@@ -73,6 +73,7 @@ modal.
 *Quick:* a "Start" section at the top with the model picker, its Info button and a 4-step
 checklist (load → review → run → results); rename "Execute" to "Run & Analyse"; move the map
 tools into Configure. *Larger:* one Results panel with `navset_card_underline` subtabs.
+*Progress:* quick version shipped (v1.30.0: Start page, regrouped nav). Larger version: Results, Fisheries and Spatial Results are one Results entry with Overview / Fisheries / Spatial sub-tabs (2026-12-03); Diagnostics stays a separate entry because it is Python-engine-only.
 
 ## Medium
 
