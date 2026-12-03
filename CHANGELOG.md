@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.40.0] - 2026-12-03
+
+### Features
+
+- **ui:** Advanced page as a Shiny module (H4 complete) (b3ce492)
+
+### Other
+
+- Merge pull request #463 from razinkele/feat/advanced-module (8404974)
+
 ## [1.39.0] - 2026-12-03
 
 ### Features
