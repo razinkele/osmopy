@@ -82,7 +82,7 @@ def test_species_tab_keeps_per_stage_arrays(page: Page, app: ShinyAppProc, examp
             assert ";" in before[k] or "," in before[k], f"{example} {k}: baseline {before[k]!r}"
 
         page.locator(".nav-pills .nav-link[data-value='setup']").click()
-        page.wait_for_selector("#spt_species_maturity_size_0", timeout=_T)
+        page.wait_for_selector("#setup-spt_species_maturity_size_0", timeout=_T)
         page.wait_for_timeout(3_000)  # let sync_species_inputs run
 
         after = _save_scenario(page, names[1])

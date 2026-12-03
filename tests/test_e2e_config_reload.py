@@ -123,7 +123,7 @@ def test_second_load_is_not_corrupted_by_a_viewed_tab(
 @pytest.mark.parametrize(
     ("tab", "input_id", "key", "value"),
     [
-        ("setup", "spt_species_linf_0", "species.linf.sp0", "77.0"),
+        ("setup", "setup-spt_species_linf_0", "species.linf.sp0", "77.0"),
         ("movement", "movement-movement_initialage_map0", "movement.initialage.map0", "7"),
         ("fishing", "fishing-fisheries_rate_base_fsh0", "fisheries.rate.base.fsh0", "0.5"),
         # Grid and Forcing edits were never saved at all before 2026-11-15: the sync aborted on an
@@ -245,8 +245,8 @@ def test_raising_the_species_count_seeds_only_the_new_species(
         _start(page, app)
         _load_example(page, "minimal")
         _visit(page, "setup")
-        page.locator("#n_species").fill(str(n + 1), timeout=_T)
-        page.locator("#n_species").press("Tab")
+        page.locator("#setup-n_species").fill(str(n + 1), timeout=_T)
+        page.locator("#setup-n_species").press("Tab")
         page.wait_for_timeout(4_000)
         saved = _save_scenario(page, name)
         assert saved["simulation.nspecies"] == str(n + 1)

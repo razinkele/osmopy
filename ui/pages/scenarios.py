@@ -24,6 +24,7 @@ from osmose.scenario_wizard import (
 from osmose.scenarios import Scenario, ScenarioManager
 from ui.components.collapsible import collapsible_card_header, expand_tab
 from ui.components.config_diff import render_config_diff_table
+from ui.pages.setup import N_SPECIES_INPUT
 from ui.state import AppState
 from ui.styles import STYLE_EMPTY
 
@@ -278,7 +279,7 @@ def scenarios_server(input, output, session, state: AppState):
                 n_species = 3
             names = [cfg.get(f"species.name.sp{i}", f"Species {i}") for i in range(n_species)]
             state.species_names.set(names)
-            ui.update_numeric("n_species", value=n_species)
+            ui.update_numeric(N_SPECIES_INPUT, value=n_species)
             with reactive.isolate():
                 state.load_trigger.set(state.load_trigger.get() + 1)
         finally:
@@ -406,7 +407,7 @@ def scenarios_server(input, output, session, state: AppState):
                 loaded.config.get(f"species.name.sp{i}", f"Species {i}") for i in range(n_species)
             ]
             state.species_names.set(names)
-            ui.update_numeric("n_species", value=n_species)
+            ui.update_numeric(N_SPECIES_INPUT, value=n_species)
 
             with reactive.isolate():
                 state.load_trigger.set(state.load_trigger.get() + 1)

@@ -1,9 +1,17 @@
-"""Species & Simulation setup page."""
+"""Species & Simulation setup page.
+
+A Shiny module (UI analysis H4, after Movement, Fishing and Forcing): its inputs live in the
+``setup`` namespace (``setup-n_species``, ``setup-spt_species_linf_0``, ``setup-fb_name``, ...).
+``render_field``, ``sync_inputs``, ``state.mark_rendered`` and ``ui.update_*`` resolve it by
+themselves; the species table's "Copy to all" button sets its input from JavaScript, so its id is
+resolved explicitly. Pages outside the module that update the species count use
+``N_SPECIES_INPUT``.
+"""
 
 from collections.abc import Callable
 from typing import Any
 
-from shiny import reactive, render, ui
+from shiny import module, reactive, render, ui
 
 from osmose.config.validator import summarize_config_validation
 from osmose.logging import setup_logging
@@ -52,7 +60,13 @@ def collect_setup_species_updates(
     return updates
 
 
-def setup_ui():
+MODULE_ID = "setup"
+# The species-count input's full id, for pages outside the module (Scenarios, Advanced).
+N_SPECIES_INPUT = f"{MODULE_ID}-n_species"
+
+
+@module.ui
+def _setup_module_ui():
     return ui.div(
         # Full-width live validation summary, above the split layout. Kept OUTSIDE the
         # osm-split-layout flex row so it spans full width and does not break the
@@ -87,7 +101,18 @@ def setup_ui():
     )
 
 
+def setup_ui():
+    """The Species page, in the ``setup`` namespace."""
+    return _setup_module_ui(MODULE_ID)
+
+
 def setup_server(input, output, session, state: AppState):
+    """Start the Species page's module (it gets its own namespaced input/output/session)."""
+    _setup_module_server(MODULE_ID, state)
+
+
+@module.server
+def _setup_module_server(input, output, session, state: AppState):
     @reactive.calc
     def _config_validation():
         """(loaded, errors, warnings). Recomputes on every edit AND on load,
@@ -168,6 +193,7 @@ def setup_server(input, output, session, state: AppState):
             species_names=names,
             show_advanced=show_adv,
             config=cfg,
+            copy_event=module.resolve_id("copy_sp0_to_all"),  # set from JS: needs the prefix
         )
         return ui.TagList(gen_input, content)  # see mark_rendered
 

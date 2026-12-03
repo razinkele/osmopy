@@ -56,7 +56,7 @@ def test_load_example_updates_species_count(page: Page, app: ShinyAppProc):
     page.wait_for_selector(".shiny-notification", timeout=15000)
 
     # n_species should be updated (bay_of_biscay has species)
-    n_species_input = page.locator("#n_species")
+    n_species_input = page.locator("#setup-n_species")
     n_species_val = n_species_input.input_value()
     assert int(n_species_val) > 0, f"Expected n_species > 0, got {n_species_val}"
 
@@ -95,13 +95,13 @@ def test_species_panels_render_after_load(page: Page, app: ShinyAppProc):
     page.wait_for_selector(".shiny-notification", timeout=15000)
 
     # Navigate to the Species tab — the species panel is rendered lazily by
-    # `ui.output_ui("species_panels")` on that tab; `#spt_species_name_0`
+    # `ui.output_ui("species_panels")` on that tab; `#setup-spt_species_name_0`
     # doesn't exist in the DOM until the tab is active.
     page.locator(".nav-pills .nav-link:has-text('Species')").click()
     page.wait_for_timeout(3000)
 
     # Species name input for first species should be visible and populated
-    species_name_input = page.locator("#spt_species_name_0")
+    species_name_input = page.locator("#setup-spt_species_name_0")
     expect(species_name_input).to_be_visible(timeout=10000)
 
     # Value should be a non-empty species name (not the default empty)
@@ -124,7 +124,7 @@ def test_navigation_preserves_state(page: Page, app: ShinyAppProc):
     page.wait_for_selector(".shiny-notification", timeout=15000)
 
     # Record n_species value
-    n_species_before = page.locator("#n_species").input_value()
+    n_species_before = page.locator("#setup-n_species").input_value()
     assert int(n_species_before) > 0
 
     # Navigate to Advanced tab
@@ -140,7 +140,7 @@ def test_navigation_preserves_state(page: Page, app: ShinyAppProc):
     expect(header).to_contain_text("Bay Of Biscay", timeout=5000)
 
     # n_species should still be the same
-    n_species_after = page.locator("#n_species").input_value()
+    n_species_after = page.locator("#setup-n_species").input_value()
     assert n_species_after == n_species_before, (
         f"n_species changed after navigation: {n_species_before} -> {n_species_after}"
     )
