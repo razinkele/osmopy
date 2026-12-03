@@ -22,26 +22,39 @@ _LOAD_TIMEOUT = 15_000
 _NAV_TIMEOUT = 10_000
 
 
+_SPATIAL_TAB = "#results_nav .nav-link[data-value='spatial_results']"
+
+
+def _open_results(page: Page) -> None:
+    """Spatial is a sub-tab of the Results entry (UI analysis H5)."""
+    page.locator(".nav-pills .nav-link[data-value='results']").click()
+
+
 def test_spatial_results_pill_disabled_initially(page: Page, app: ShinyAppProc):
-    """Spatial Results pill should be disabled before any run."""
+    """The Spatial sub-tab should be disabled before any run."""
     page.goto(app.url)
     page.wait_for_selector(".nav-pills", timeout=_LOAD_TIMEOUT)
+    _open_results(page)
 
-    pill = page.locator(".nav-pills .nav-link[data-value='spatial_results']")
+    pill = page.locator(_SPATIAL_TAB)
     expect(pill).to_be_visible(timeout=_NAV_TIMEOUT)
 
     # Should have osm-disabled class (use Playwright retry, not sleep)
     expect(pill).to_have_class(re.compile(r"osm-disabled"), timeout=_NAV_TIMEOUT)
 
 
-def test_spatial_results_pill_exists_in_execute_section(page: Page, app: ShinyAppProc):
-    """Spatial Results pill should appear in the Execute section of navigation."""
+def test_results_entry_holds_overview_fisheries_and_spatial(page: Page, app: ShinyAppProc):
+    """H5: one Results entry in the sidebar, with Overview, Fisheries and Spatial sub-tabs; the
+    old top-level Fisheries and Spatial Results pills are gone."""
     page.goto(app.url)
     page.wait_for_selector(".nav-pills", timeout=_LOAD_TIMEOUT)
-
-    pill = page.locator(".nav-pills .nav-link[data-value='spatial_results']")
+    for gone in ("fisheries", "spatial_results"):
+        assert page.locator(f".nav-pills .nav-link[data-value='{gone}']").count() == 0
+    _open_results(page)
+    pill = page.locator(_SPATIAL_TAB)
     expect(pill).to_be_visible(timeout=_NAV_TIMEOUT)
-    assert pill.text_content().strip() == "Spatial Results"
+    labels = [t.strip() for t in page.locator("#results_nav .nav-link").all_text_contents()]
+    assert labels == ["Overview", "Fisheries", "Spatial"]
 
 
 def test_grid_tab_renamed_to_grid(page: Page, app: ShinyAppProc):

@@ -20,6 +20,7 @@ from osmose.plotly_theme import ensure_templates
 from ui.components.feedback_modal import feedback_modal, feedback_server
 from ui.components.help_modal import about_modal, changelog_modal, help_modal
 from ui.components.renderer_badge import renderer_badge_script
+from ui.pages._helpers import RESULTS_NAV_ID
 from ui.pages.advanced import advanced_server, advanced_ui
 from ui.pages.calibration import calibration_server, calibration_ui
 from ui.pages.diagnostics import diagnostics_server, diagnostics_ui
@@ -429,9 +430,19 @@ app_ui = ui.page_fillable(
         # Run & analyse
         _nav_section("Run & Analyse"),
         ui.nav_panel("Run", run_ui(), value="run"),
-        ui.nav_panel("Results", results_ui(), value="results"),
-        ui.nav_panel("Fisheries", fisheries_ui(), value="fisheries"),
-        ui.nav_panel("Spatial Results", spatial_results_ui(), value="spatial_results"),
+        # One Results entry with sub-tabs (docs/ui_improvement_analysis_2026-12-01.md, H5). The
+        # sub-tabs keep the old page values, so the Spatial pill lock and panel restore still match.
+        ui.nav_panel(
+            "Results",
+            ui.navset_underline(
+                ui.nav_panel("Overview", results_ui(), value="results_overview"),
+                ui.nav_panel("Fisheries", fisheries_ui(), value="fisheries"),
+                ui.nav_panel("Spatial", spatial_results_ui(), value="spatial_results"),
+                id=RESULTS_NAV_ID,
+                selected="results_overview",
+            ),
+            value="results",
+        ),
         ui.nav_panel(
             ui.span("Diagnostics", class_="osm-engine-gated osm-disabled"),
             diagnostics_ui(),
