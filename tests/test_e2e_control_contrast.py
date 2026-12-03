@@ -77,7 +77,7 @@ async (sel) => {
 # Real controls as Shiny renders them (2026-11-22: input_checkbox / input_radio_buttons emit
 # plain <input>s WITHOUT .form-check-input, which an injected Bootstrap probe could not see).
 _CONTROLS = {
-    "switch": ("setup", "#simulation_fishing_mortality_enabled"),
+    "switch": ("setup", "#setup-simulation_fishing_mortality_enabled"),
     "checkbox": ("calibration", ".checkbox input[type=checkbox]"),
     "radio": ("results", "#trophic_predator_level input[type=radio]"),
 }
