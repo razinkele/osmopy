@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.39.0] - 2026-12-03
+
+### Features
+
+- **ui:** Species page as a Shiny module (H4, fourth page) (ddbf26c)
+
+### Other
+
+- Merge pull request #461 from razinkele/feat/setup-module (3db89f9)
+
+### Tests
+
+- **e2e:** contrast probe uses the setup-namespaced switch id (625bc0e)
+
 ## [1.38.0] - 2026-12-02
 
 ### Features
