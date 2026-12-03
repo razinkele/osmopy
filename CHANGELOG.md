@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.41.0] - 2026-12-03
+
+### Features
+
+- **ui:** one Results entry with Overview / Fisheries / Spatial sub-tabs (H5) (497b920)
+
+### Other
+
+- Merge pull request #465 from razinkele/feat/results-merged (8a863be)
+
+### Tests
+
+- **visual:** refresh nav_chrome baseline (Results merges Fisheries and Spatial) (3b448d4)
+
 ## [1.40.0] - 2026-12-03
 
 ### Features
