@@ -107,6 +107,11 @@ species forms; later `reactive.debounce` (next Shiny) for revalidation.
 rebuilds the FigureWidget on every filter change. *Fix:* keep the widget, update traces in place
 (`batch_update()`); full-screen chart cards via `navset_card_*(full_screen=True)`.
 
+*Progress (2026-12-03):* the Results time-series chart renders its widget once and swaps each new
+figure into it (`ui/components/live_figure.py`), so a filter change no longer rebuilds the widget;
+the Time Series card and the analysis tabs card have full-screen toggles. The other charts
+(diet, network, comparison, delta) still re-render; move them to the same helper when touched.
+
 ## Low
 
 - **L1.** Results empty state is a small orange inline warning (`results.py:465`); use the
