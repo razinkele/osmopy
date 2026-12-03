@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.42.0] - 2026-12-03
+
+### Features
+
+- **ui:** reconnect after a dropped connection; nav column width and keyboard fixes (L2/L3/L6) (37f3bdc)
+
+### Other
+
+- Merge pull request #467 from razinkele/feat/ui-sidebar (7ff0ec6)
+
+### Tests
+
+- **visual:** refresh baselines for the wider nav column (807841e)
+- **e2e:** close the What's-new modal before the Results structure test clicks (6b464d1)
+
 ## [1.41.0] - 2026-12-03
 
 ### Features
