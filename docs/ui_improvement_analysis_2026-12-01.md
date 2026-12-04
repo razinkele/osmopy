@@ -84,17 +84,17 @@ mode behind the invisible Info button fixed in v1.29.0. *Fix:* semantic tokens o
 overridden once for light; replace the `styles.py` hex values with `var(--…)`.
 
 *Progress (2026-12-04):* 33 light-theme declarations that only repeated their base rule's token
-were removed (85 → 75 light rules mentions); two stay, commented, because a light hover/background
-rule would otherwise beat the base active state. Verified by a computed-style dump of every element
-on 11 pages in both themes: no differences.
+were removed; two stay, commented, because a light hover/background
+rule would otherwise beat the base active state, and the light `body` background shorthand stays
+because it also resets background-attachment. Checked by pixel comparison against master.
 
 **M2. 217 `!important` in `osmose.css`.** ✔ *Fix:* put the overlay in `@layer osmose` (or scope
 it under one app class) and remove the flags gradually; split the file by area.
 
-*Progress (2026-12-04):* 54 flags removed (199 → 145) from the static rules of 14 sections, each
-section tested on its own with the same computed-style dump and kept only at zero differences.
-Hover/focus rules and the modal, toast and notification sections (invisible to the dump) still carry
-theirs.
+*Tried 2026-12-04, reverted:* removing 54 flags section by section passed a computed-style dump
+but failed the visual gate (the light gradient lost its `!important` to the base body rule). The
+dump misses properties such as background-attachment; a future attempt needs pixel comparison
+against a master-vs-master control, and the visual gate covers light mode.
 
 **M3. Very large server functions.** `calibration_handlers.py` 1,882 lines, `grid_helpers.py`
 1,263, `run.py`/`results.py` ~1,120; `grid_server` ~745 lines. The stale-input/sync bugs (#271,
