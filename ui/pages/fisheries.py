@@ -18,6 +18,7 @@ from osmose.validation.fisheries_reference import (
     save_reference_points,
 )
 from osmose.validation.stock_status import StockStatus, compute_stock_status
+from ui.components.live_figure import live_plotly
 from ui.pages._helpers import RESULTS_NAV_ID
 from ui.state import AppState
 from ui.styles import STYLE_EMPTY
@@ -244,10 +245,9 @@ def fisheries_server(input, output, session, state: AppState):
     # F/Fmsy time-series
     # ------------------------------------------------------------------
 
-    @render_plotly
-    def fisheries_f_ratio_ts():
-        view = _view()
-        statuses: list[StockStatus] = view["statuses"]
+    @reactive.calc
+    def _f_ratio_figure():
+        statuses: list[StockStatus] = _view()["statuses"]
         if not statuses:
             return go.Figure().update_layout(
                 title="F/Fmsy — supply Fmsy reference points", template="osmose"
@@ -255,6 +255,11 @@ def fisheries_server(input, output, session, state: AppState):
         from osmose.plotting import make_ratio_timeseries
 
         return make_ratio_timeseries(statuses, "f")
+
+    # Updated in place when reference points change (UI analysis M6).
+    live_plotly(
+        "fisheries_f_ratio_ts", _f_ratio_figure, lambda: go.Figure(layout={"template": "osmose"})
+    )
 
     # ------------------------------------------------------------------
     # Kobe panel (gated)

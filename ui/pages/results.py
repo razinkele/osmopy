@@ -28,7 +28,7 @@ except ImportError:  # pragma: no cover - pyvis is a declared dependency
 
 from osmose.logging import setup_logging
 from ui.components.collapsible import collapsible_card_header, expand_tab
-from ui.components.live_figure import replace_figure
+from ui.components.live_figure import live_plotly
 from ui.pages.scenario_diff import scenario_diff_nav_panel, scenario_diff_server
 from ui.state import AppState, get_theme_mode
 from ui.styles import COLOR_DANGER, COLOR_SUCCESS, COLOR_WARNING, STYLE_EMPTY, STYLE_MONO_KEY
@@ -891,30 +891,15 @@ def results_server(input, output, session, state: AppState):
 
     # Rendered once; later figures go into the same widget (UI analysis M6), so a filter change
     # doesn't tear the chart down and rebuild it.
-    @render_plotly
-    def results_chart():
-        # Isolated: nothing re-renders this. With no results yet the figure calc raises a
-        # SilentException; render an empty widget then, or the chart would never appear.
-        with reactive.isolate():
-            try:
-                return go.FigureWidget(_results_figure())
-            except SilentException:
-                return go.FigureWidget(layout={"template": _tpl(input)})
+    live_plotly(
+        "results_chart", _results_figure, lambda: go.Figure(layout={"template": _tpl(input)})
+    )
 
-    @reactive.effect
-    def _update_results_chart():
-        fig = _results_figure()
-        widget = results_chart.widget
-        if widget is None:  # the effect can run before the first render; try again shortly
-            reactive.invalidate_later(0.25)
-            return
-        replace_figure(widget, fig)
+    @reactive.calc
+    def _diet_figure():
+        return make_diet_heatmap(_get_result_data("diet"), template=_tpl(input))
 
-    @render_plotly
-    def diet_chart():
-        tmpl = _tpl(input)
-        df = _get_result_data("diet")
-        return make_diet_heatmap(df, template=tmpl)
+    live_plotly("diet_chart", _diet_figure, lambda: go.Figure(layout={"template": _tpl(input)}))
 
     @reactive.calc
     def _trophic_cache():
