@@ -116,6 +116,10 @@ the Time Series card and the analysis tabs card have full-screen toggles. The ot
 
 - **L1.** Results empty state is a small orange inline warning (`results.py:465`); use the
   existing `ui/components/placeholder.py` with a "Go to Run" action.
+  *Done (2026-12-04):* with nothing loaded, the Time Series card shows "No results loaded" and a
+  Go to Run button, overlaid on the empty chart (an overlay, not a hidden widget, since Plotly
+  mis-sizes a plot first drawn while hidden). The directory-status hint under the input stays a
+  one-line message.
 - **L2.** One breakpoint (`osmose.css:1197`); `navset_pill_list(widths=(2, 10))` (`app.py:446`)
   squeezes the nav at tablet widths. `page_sidebar`/`layout_sidebar` collapses natively.
 - **L3.** Custom `toggleNav()` JS (`app.py:393-405`) re-implements what

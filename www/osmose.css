@@ -2400,3 +2400,20 @@ a:focus-visible,
 .osm-start-step::after {
   display: none; /* the global .btn::after gradient would draw a box behind a link-style button */
 }
+
+/* Results empty state (UI analysis L1): overlays the empty Time Series chart rather than hiding
+   the widget, because Plotly mis-sizes a plot that was display:none when it first drew. */
+.osm-results-chart-card { position: relative; }
+.osm-results-empty {
+    position: absolute;
+    inset: 48px 0 0 0;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 0.5rem;
+    text-align: center;
+    padding: 1.5rem;
+    background: var(--osm-bg-surface);  /* opaque app token: Bootstrap's card bg stays dark in light mode */
+    z-index: 2;
+}

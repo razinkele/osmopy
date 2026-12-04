@@ -10,6 +10,8 @@ Run explicitly:
 
 from __future__ import annotations
 
+import re
+
 import pytest
 from playwright.sync_api import Page, expect
 from shiny.pytest import create_app_fixture
@@ -49,6 +51,7 @@ def test_results_chart_updates_in_place(page: Page, app: ShinyAppProc):
     expect(title).to_contain_text("Biomass", timeout=_T)
     page.locator(_PLOT).evaluate("el => { el.dataset.osmTag = 'first'; }")
 
+    expect(page.locator(".osm-results-empty")).to_have_count(0)  # results loaded: no overlay
     page.select_option("#result_type", "abundance")
     expect(title).to_contain_text("Abundance", timeout=_T)
     assert page.locator(_PLOT).get_attribute("data-osm-tag") == "first", (
@@ -59,3 +62,18 @@ def test_results_chart_updates_in_place(page: Page, app: ShinyAppProc):
     # The card has bslib's full-screen toggle.
     card = page.locator(".card:has(#results_chart)")
     expect(card.locator(".bslib-full-screen-enter")).to_have_count(1)
+
+
+def test_results_empty_state_sends_to_run(page: Page, app: ShinyAppProc):
+    """L1: with nothing loaded, the Time Series card says so and offers a way to the Run page."""
+    page.goto(app.url)
+    page.wait_for_selector(".nav-pills", timeout=_T)
+    dismiss_changelog_modal(page)
+    page.locator(".nav-pills .nav-link[data-value='results']").click()
+    empty = page.locator(".osm-results-chart-card .osm-results-empty")
+    expect(empty).to_be_visible(timeout=_T)
+    expect(empty).to_contain_text("No results loaded")
+    empty.get_by_role("button", name="Go to Run").click()
+    expect(page.locator(".nav-pills .nav-link[data-value='run']")).to_have_class(
+        re.compile(r"\bactive\b"), timeout=_T
+    )
