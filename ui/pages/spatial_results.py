@@ -19,12 +19,13 @@ from shiny_deckgl import (  # type: ignore[import-untyped]
     timeline_server,
     zoom_widget,
 )
-from shinywidgets import output_widget, render_plotly  # type: ignore[import-untyped]
+from shinywidgets import output_widget  # type: ignore[import-untyped]
 
 from osmose.logging import setup_logging
 from osmose.results import OsmoseResults
 from osmose.spatial_series import cell_timeseries_from_dataset, spatial_slice_2d
 from ui.components.collapsible import collapsible_card_header, expand_tab
+from ui.components.live_figure import live_plotly
 from ui.components.renderer_badge import renderer_badge
 from ui.pages.grid_helpers import (
     _zoom_for_span,
@@ -54,6 +55,10 @@ _NC_LABELS: dict[str, str] = {
     "size": "Size",
     "meantl": "Trophic Level",
 }
+
+
+def _empty_live() -> go.Figure:
+    return go.Figure(layout={"template": "osmose"})
 
 
 def _nc_label(filename: str) -> str:
@@ -460,8 +465,8 @@ def spatial_results_server(input, output, session, state: AppState):
         )
 
     # ── Flat View (Plotly heatmap) ───────────────────────────────
-    @render_plotly
-    def spatial_flat_chart():
+    @reactive.calc
+    def _spatial_flat_chart_figure():
         tmpl = "osmose-light" if get_theme_mode(input) == "light" else "osmose"
         ds = _spatial_ds.get()
         if ds is None:
@@ -477,6 +482,9 @@ def spatial_results_server(input, output, session, state: AppState):
             return go.Figure().update_layout(
                 title=f"Cannot render {var_name}: {exc}", template=tmpl
             )
+
+    # Rendered once, then updated in place (UI analysis M6).
+    live_plotly("spatial_flat_chart", _spatial_flat_chart_figure, _empty_live)
 
     # ── Cell Series (per-cell time series) ───────────────────────
     @render.ui
@@ -522,8 +530,8 @@ def spatial_results_server(input, output, session, state: AppState):
             ui.update_numeric("cell_row", value=int(obj["row"]))
             ui.update_numeric("cell_col", value=int(obj["col"]))
 
-    @render_plotly
-    def spatial_cell_chart():
+    @reactive.calc
+    def _spatial_cell_chart_figure():
         tmpl = "osmose-light" if get_theme_mode(input) == "light" else "osmose"
         ds = _spatial_ds.get()
         if ds is None:
@@ -582,6 +590,9 @@ def spatial_results_server(input, output, session, state: AppState):
             margin={"t": 50, "r": 20, "b": 40, "l": 60},
         )
         return fig
+
+    # Rendered once, then updated in place (UI analysis M6).
+    live_plotly("spatial_cell_chart", _spatial_cell_chart_figure, _empty_live)
 
     # Colour-bin edges over the WHOLE series (per variable / species / scale), so playback
     # shows change over time instead of re-stretching the palette every frame.

@@ -13,7 +13,7 @@ import pandas as pd
 import plotly.graph_objects as go
 from shiny import reactive, render, ui
 from shiny.types import SilentException
-from shinywidgets import output_widget, render_plotly
+from shinywidgets import output_widget
 
 try:  # pyvis-optimized >= 5: native Shiny output with node events (no iframe)
     from pyvis.shiny import (  # type: ignore[import-not-found]
@@ -44,6 +44,10 @@ _OSMOSE_TMP_PREFIXES: tuple[str, ...] = (
     "osmose_val_",
     "osmose_sens_",
 )
+
+
+def _empty_live() -> go.Figure:
+    return go.Figure(layout={"template": "osmose"})
 
 
 def _safe_output_dir(raw: str) -> Path | None:
@@ -1101,8 +1105,8 @@ def results_server(input, output, session, state: AppState):
             return ui.div(f"Indicators unavailable: {e}", style=STYLE_EMPTY)
         return network_summary_table(ind, years)
 
-    @render_plotly
-    def network_chart():
+    @reactive.calc
+    def _network_chart_figure():
         from osmose.network_indicators import INDICATOR_INFO, network_indicators_timeseries
 
         tmpl = _tpl(input)
@@ -1122,8 +1126,11 @@ def results_server(input, output, session, state: AppState):
         )
         return fig
 
-    @render_plotly
-    def comparison_chart():
+    # Rendered once, then updated in place (UI analysis M6).
+    live_plotly("network_chart", _network_chart_figure, _empty_live)
+
+    @reactive.calc
+    def _comparison_chart_figure():
         tmpl = _tpl(input)
         selected = input.compare_runs_select()
         if not selected or len(selected) < 1:
@@ -1141,6 +1148,9 @@ def results_server(input, output, session, state: AppState):
         fig = make_run_comparison(records, metrics=[metric])
         fig.update_layout(template=tmpl)
         return fig
+
+    # Rendered once, then updated in place (UI analysis M6).
+    live_plotly("comparison_chart", _comparison_chart_figure, _empty_live)
 
     @render.ui
     def config_diff_table():
@@ -1178,8 +1188,8 @@ def results_server(input, output, session, state: AppState):
             style="font-size: 13px;",
         )
 
-    @render_plotly
-    def run_delta_chart():
+    @reactive.calc
+    def _run_delta_chart_figure():
         tmpl = _tpl(input)
         selected = input.compare_runs_select()
         if not selected or len(selected) != 2:
@@ -1198,6 +1208,9 @@ def results_server(input, output, session, state: AppState):
         fig = make_run_delta_chart(deltas, metric=metric)
         fig.update_layout(template=tmpl)
         return fig
+
+    # Rendered once, then updated in place (UI analysis M6).
+    live_plotly("run_delta_chart", _run_delta_chart_figure, _empty_live)
 
     @render.ui
     def run_delta_table():
