@@ -138,11 +138,25 @@ def render_field(
                 f"{base_label} (multi-value — edit in Advanced)",
                 class_="osm-multivalue-readonly-label",
             )
-            return ui.input_text(
-                input_id,
-                label,
-                value=cfg_val,
-                placeholder="multi-value array (read-only here)",
+            # M5: a way out of the dead end. The button tells the Advanced page (an app-level
+            # input, so it works from any module) which key to open in its array editor.
+            return ui.div(
+                ui.input_text(
+                    input_id,
+                    label,
+                    value=cfg_val,
+                    placeholder="multi-value array (read-only here)",
+                ),
+                ui.tags.button(
+                    "Edit in Advanced",
+                    type="button",
+                    class_="btn btn-sm btn-outline-secondary osm-edit-in-advanced mb-2",
+                    **{"data-key": config_key},
+                    onclick=(
+                        "Shiny.setInputValue('osm_edit_multivalue', "
+                        "this.getAttribute('data-key'), {priority: 'event'});"
+                    ),
+                ),
             )
         if _unrepresentable(field, cfg_val):
             # Never show something else in place of a value the widget cannot represent: the sync

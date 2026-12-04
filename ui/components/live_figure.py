@@ -6,7 +6,12 @@ loses zoom state. The pattern: render the widget once, then push each new figure
 
 from __future__ import annotations
 
+from typing import TYPE_CHECKING
+
 import plotly.graph_objects as go
+
+if TYPE_CHECKING:
+    from collections.abc import Callable
 
 
 def replace_figure(widget: go.FigureWidget, fig: go.Figure) -> None:
@@ -18,3 +23,40 @@ def replace_figure(widget: go.FigureWidget, fig: go.Figure) -> None:
     widget.data = ()
     widget.add_traces(list(fig.data))
     widget.layout = fig.layout
+
+
+def live_plotly(
+    output_id: str,
+    figure: Callable[[], go.Figure],
+    empty: Callable[[], go.Figure],
+):
+    """Register a Plotly output that is rendered once and then updated in place.
+
+    ``figure`` is the reactive source (usually a ``@reactive.calc``). Before it can produce a
+    figure (it raises a SilentException while nothing is loaded) the output shows ``empty()``;
+    without that fallback an isolated render would never appear at all.
+    """
+    from shiny import reactive
+    from shiny.types import SilentException
+    from shinywidgets import render_plotly
+
+    def _render():
+        with reactive.isolate():
+            try:
+                return go.FigureWidget(figure())
+            except SilentException:
+                return go.FigureWidget(empty())
+
+    _render.__name__ = output_id
+    renderer = render_plotly(_render)
+
+    @reactive.effect
+    def _push() -> None:
+        fig = figure()
+        widget = renderer.widget
+        if widget is None:  # the effect can run before the first render; try again shortly
+            reactive.invalidate_later(0.25)
+            return
+        replace_figure(widget, fig)
+
+    return renderer

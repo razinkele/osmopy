@@ -39,3 +39,13 @@ def test_no_rule_without_numeric_bounds():
 
 def test_register_outside_a_session_is_a_noop():
     register_bounds(_f(lo=1.0, hi=2.0), "x")  # must not raise
+
+
+def test_multi_value_field_offers_edit_in_advanced():
+    from ui.components.param_form import render_field
+
+    f = OsmoseField(key_pattern="a.b.sp{idx}", param_type=ParamType.FLOAT, indexed=True)
+    html = str(render_field(f, species_idx=2, config={"a.b.sp2": "2.3;1.8"}))
+    assert "Edit in Advanced" in html
+    assert 'data-key="a.b.sp2"' in html
+    assert "osm_edit_multivalue" in html
