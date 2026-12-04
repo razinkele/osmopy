@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.43.0] - 2026-12-04
+
+### Features
+
+- **ui:** Results chart updates in place; full-screen chart cards (M6) (6f27340)
+
+### Other
+
+- Merge pull request #469 from razinkele/feat/results-live-chart (1ddc11c)
+
 ## [1.42.0] - 2026-12-03
 
 ### Features
