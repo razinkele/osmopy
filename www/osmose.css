@@ -956,6 +956,9 @@ hr {
 
 /* ── Light: Page background ──────────────────────────────────────── */
 [data-theme="light"] body {
+  /* Keep the shorthand: besides the colour it resets background-attachment (fixed on the base
+     body rule), which shapes the gradient below; removing it moved the visual baselines. */
+  background: var(--osm-bg-deep) !important;
   background-image:
     radial-gradient(ellipse at 20% 50%, rgba(43, 168, 158, 0.04) 0%, transparent 60%),
     radial-gradient(ellipse at 80% 20%, rgba(212, 148, 46, 0.03) 0%, transparent 50%) !important;
