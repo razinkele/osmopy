@@ -71,6 +71,9 @@ class AppState:
         # here so handle_cancel() can flip it. None when no run is in flight.
         import threading as _threading
 
+        # True exactly while a simulation run is in flight (set by the Run page); the busy pill
+        # offers Cancel only then.
+        self.run_active: reactive.Value[bool] = reactive.Value(False)
         self.run_cancel_token: reactive.Value[_threading.Event | None] = reactive.Value(None)
         self.dirty: reactive.Value[bool] = reactive.Value(False)
         self.load_trigger: reactive.Value[int] = reactive.Value(0)

@@ -629,6 +629,7 @@ def run_server(input, output, session, state: AppState):
         """Cancel is enabled exactly while a run is in flight."""
         running = _run_task.status() == "running"
         ui.update_action_button("btn_cancel", disabled=not running, session=session)
+        state.run_active.set(running)
 
     @reactive.effect
     def _finish_run():
@@ -1155,8 +1156,19 @@ def run_server(input, output, session, state: AppState):
             # handle_run returns now; _drain_run_log streams the console + _finish_run finishes.
 
     @reactive.effect
+    def _busy_pill_cancel():
+        # The busy pill's Cancel (app.py) exists only during a run, so read it only once present.
+        if "busy_cancel" not in input or not input.busy_cancel():
+            return
+        with reactive.isolate():
+            handle_cancel_now()
+
+    @reactive.effect
     @reactive.event(input.btn_cancel)
     def handle_cancel():
+        handle_cancel_now()
+
+    def handle_cancel_now():
         # C4 Phase B: cancel both engine paths.
         # 1. Java engine: signal the OsmoseRunner subprocess.
         runner = runner_ref.get()

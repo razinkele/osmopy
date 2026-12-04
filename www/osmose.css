@@ -2417,3 +2417,10 @@ a:focus-visible,
     background: var(--osm-bg-surface);  /* opaque app token: Bootstrap's card bg stays dark in light mode */
     z-index: 2;
 }
+
+/* M4: Cancel inside the busy pill during a run */
+.osm-busy-pill .osm-busy-cancel {
+  padding: 0.1rem 0.6rem;
+  font-size: 0.8rem;
+  border-radius: 999px;
+}

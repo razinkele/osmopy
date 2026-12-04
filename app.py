@@ -818,9 +818,19 @@ def server(input, output, session):
         msg = state.busy.get()
         if msg is None:
             return ui.div()
+        # During a run the pill carries Cancel, so a run can be stopped from any page (M4). The
+        # Run page handles it with the same code as its own Cancel button.
+        cancel = (
+            ui.input_action_button(
+                "busy_cancel", "Cancel", class_="btn-sm btn-outline-danger osm-busy-cancel"
+            )
+            if state.run_active.get()
+            else None
+        )
         return ui.div(
             ui.div(class_="osm-spinner osm-spinner-sm"),
             ui.span(msg),
+            cancel,
             class_="osm-busy-pill",
         )
 
