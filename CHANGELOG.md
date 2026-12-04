@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.47.0] - 2026-12-05
+
+### Features
+
+- **ui:** nine more charts update in place; live_plotly skips hidden outputs (M6) (7599572)
+
+### Bug Fixes
+
+- **ui:** keep a failing live chart inside the chart; deflake the M6 e2e (af6a22d)
+
+### Other
+
+- Merge pull request #477 from razinkele/feat/ui-batch-m6-charts (57b4d1f)
+
 ## [1.46.0] - 2026-12-04
 
 ### Features
