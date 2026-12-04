@@ -10,6 +10,10 @@ from typing import TYPE_CHECKING
 
 import plotly.graph_objects as go
 
+from osmose.logging import setup_logging
+
+_log = setup_logging("osmose.live_figure")
+
 if TYPE_CHECKING:
     from collections.abc import Callable
 
@@ -23,6 +27,11 @@ def replace_figure(widget: go.FigureWidget, fig: go.Figure) -> None:
     widget.data = ()
     widget.add_traces(list(fig.data))
     widget.layout = fig.layout
+
+
+def error_figure(exc: BaseException) -> go.Figure:
+    """An empty chart whose title says why the real one could not be drawn."""
+    return go.Figure(layout={"template": "osmose", "title": f"Chart unavailable: {exc}"})
 
 
 def live_plotly(
@@ -56,6 +65,9 @@ def live_plotly(
                 return go.FigureWidget(figure())
             except SilentException:
                 return go.FigureWidget(empty())
+            except Exception as exc:
+                _log.warning("Chart %s failed: %s", output_id, exc)
+                return go.FigureWidget(error_figure(exc))
 
     _render.__name__ = output_id
     renderer = render_plotly(_render)
@@ -67,7 +79,13 @@ def live_plotly(
             # Both reads are reactive: this reruns when the browser reports or shows the output.
             if hidden_key not in inputs or inputs[hidden_key]():
                 return
-        fig = figure()
+        try:
+            fig = figure()
+        except SilentException:
+            raise
+        except Exception as exc:  # an effect error would close the session; keep it in the chart
+            _log.warning("Chart %s failed: %s", output_id, exc)
+            fig = error_figure(exc)
         widget = renderer.widget
         if widget is None:  # the effect can run before the first render; try again shortly
             reactive.invalidate_later(0.25)

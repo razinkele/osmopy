@@ -23,12 +23,20 @@ app = create_app_fixture("../app.py")
 _T = 30_000
 
 _PAPER = "id => document.querySelector('#' + id + ' .js-plotly-plot')?._fullLayout?.paper_bgcolor"
+# paper_bgcolor of the "osmose" (dark) and "osmose-light" templates (osmose/plotly_theme.py)
+_MATCHES = (
+    "id => { const p = (" + _PAPER + ")(id) || '';"
+    " const dark = document.documentElement.getAttribute('data-theme') === 'dark';"
+    " return p.replace(/\\s/g, '').includes(dark ? '15,25,35' : '255,255,255'); }"
+)
 
 
 def _check_in_place(page: Page, output_id: str) -> None:
     plot = f"#{output_id} .js-plotly-plot"
     page.wait_for_selector(plot, timeout=_T)
-    page.wait_for_function(f"({_PAPER})('{output_id}')", timeout=_T)
+    # The page reports its saved theme only after it connects, so a chart can first show the
+    # default template. Take the baseline only once the chart matches the page's theme.
+    page.wait_for_function(f"({_MATCHES})('{output_id}')", timeout=_T)
     before = page.evaluate(_PAPER, output_id)
     page.locator(plot).evaluate("el => { el.dataset.osmTag = 'first'; }")
     page.click("#themeToggle")
@@ -39,6 +47,9 @@ def _check_in_place(page: Page, output_id: str) -> None:
         f"{output_id} was rebuilt instead of updated in place"
     )
     page.click("#themeToggle")  # back, so the next chart starts from the same theme
+    # The click only starts the server update: wait until it lands, or the next chart's
+    # baseline could be read in the wrong theme.
+    page.wait_for_function(f"({_PAPER})('{output_id}') === {before!r}", timeout=_T)
 
 
 def test_results_analysis_charts_update_in_place(page: Page, app: ShinyAppProc):
