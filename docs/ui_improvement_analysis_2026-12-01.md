@@ -83,18 +83,36 @@ overrides (from `osmose.css:914`). Each new widget needs a hand-written light ru
 mode behind the invisible Info button fixed in v1.29.0. *Fix:* semantic tokens on `:root`,
 overridden once for light; replace the `styles.py` hex values with `var(--…)`.
 
+*Progress (2026-12-04):* 33 light-theme declarations that only repeated their base rule's token
+were removed (85 → 75 light rules mentions); two stay, commented, because a light hover/background
+rule would otherwise beat the base active state. Verified by a computed-style dump of every element
+on 11 pages in both themes: no differences.
+
 **M2. 217 `!important` in `osmose.css`.** ✔ *Fix:* put the overlay in `@layer osmose` (or scope
 it under one app class) and remove the flags gradually; split the file by area.
+
+*Progress (2026-12-04):* 54 flags removed (199 → 145) from the static rules of 14 sections, each
+section tested on its own with the same computed-style dump and kept only at zero differences.
+Hover/focus rules and the modal, toast and notification sections (invisible to the dump) still carry
+theirs.
 
 **M3. Very large server functions.** `calibration_handlers.py` 1,882 lines, `grid_helpers.py`
 1,263, `run.py`/`results.py` ~1,120; `grid_server` ~745 lines. The stale-input/sync bugs (#271,
 #274) came from this coupling. *Fix:* follows from H4 — modules, pure helpers out of closures,
 `@reactive.calc` as the interface between pages.
 
+*Progress (2026-12-04):* the stateless calibration helpers (row builders, parameter selection,
+stats, preflight modals) live in `ui/pages/calibration_helpers.py`; `calibration_handlers.py`
+1,882 → 1,532 lines.
+
 **M4. One global busy state locks everything.** `state.busy` drives the busy pill and makes every
 config tab `inert` (`app.py:772-790`), even for a quick load. *Fix:* `ui.busy_indicators.use()`
 for per-output spinners; keep `inert` for real runs; add Cancel to the pill. Use
 `ui.show_toast` for completions and errors instead of notifications that stack.
+
+*Progress (2026-12-04):* during a run the busy pill carries Cancel, handled by the Run page's own
+cancel code, so a run can be stopped from any page. The lock itself stays for loads: every sync
+drops writes while busy, so unlocking would lose edits silently.
 
 **M5. Forms: no inline validation; multi-value fields are a dead end.** Labels, units and help
 popovers are good (`param_form.py:63-98,188-209`), but out-of-range values are not flagged as
@@ -107,7 +125,8 @@ species forms; later `reactive.debounce` (next Shiny) for revalidation.
 "Must be between …" inline as soon as its value leaves the schema range
 (`ui/components/bounds_validation.py`, shiny-validate). A rule is attached only once its input
 exists on the client, because shiny-validate reports an input it cannot read yet as an unexpected
-error. Still open: the per-stage array editor or jump to Advanced, and accordion groups.
+error. A multi-value field now has an "Edit in Advanced" button that opens the Advanced page with
+that key selected in its array editor. Still open: accordion groups.
 
 **M6. Charts re-render whole widgets.** `@render_plotly` at `results.py:640,808,981,1037`
 rebuilds the FigureWidget on every filter change. *Fix:* keep the widget, update traces in place
@@ -117,6 +136,8 @@ rebuilds the FigureWidget on every filter change. *Fix:* keep the widget, update
 figure into it (`ui/components/live_figure.py`), so a filter change no longer rebuilds the widget;
 the Time Series card and the analysis tabs card have full-screen toggles. The other charts
 (diet, network, comparison, delta) still re-render; move them to the same helper when touched.
+*2026-12-04:* `live_plotly()` packages the pattern; the diet heatmap and the Fisheries F/Fmsy chart
+use it too.
 
 ## Low
 
