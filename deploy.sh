@@ -190,8 +190,8 @@ fi
 # (its Bootstrap 5.3.1 against shiny's 5.3.8); shinywidgets floor raised. packaging is needed by
 # the guards below. shiny itself is never installed here: the env's owner manages it, and the
 # floor check below only confirms it is the 1.9 line CI tests.
-info "Ensuring version-floored packages (cma, shinyswatch, shinywidgets, shiny_deckgl, pyvis)..."
-as_shiny "${PIP_INSTALL[@]}" --quiet "packaging" "cma>=4.0" "shinyswatch>=0.11" "shinywidgets>=0.7" "pyarrow>=14"
+info "Ensuring version-floored packages (cma, shinyswatch, shinywidgets, shiny-validate, shiny_deckgl, pyvis)..."
+as_shiny "${PIP_INSTALL[@]}" --quiet "packaging" "cma>=4.0" "shinyswatch>=0.11" "shinywidgets>=0.7" "pyarrow>=14" "shiny-validate>=0.1.3"
 # shiny_deckgl comes from a git tag: v1.16.1 is the release CI tests (pyproject.toml) and the one
 # production runs. Install it only when missing or below 1.16.1, since pip reinstalls a git-URL
 # requirement under --upgrade every time. This test used to be "not exactly 1.9.2", which would

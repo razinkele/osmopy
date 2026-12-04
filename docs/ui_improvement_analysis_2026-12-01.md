@@ -103,6 +103,12 @@ generated from schema bounds (needs the package); a small per-stage editor (row 
 `input_numeric`) or a button that jumps to the key in Advanced; `ui.accordion` groups for long
 species forms; later `reactive.debounce` (next Shiny) for revalidation.
 
+*Progress (2026-12-04):* every bounded numeric input that `render_field` draws now shows
+"Must be between …" inline as soon as its value leaves the schema range
+(`ui/components/bounds_validation.py`, shiny-validate). A rule is attached only once its input
+exists on the client, because shiny-validate reports an input it cannot read yet as an unexpected
+error. Still open: the per-stage array editor or jump to Advanced, and accordion groups.
+
 **M6. Charts re-render whole widgets.** `@render_plotly` at `results.py:640,808,981,1037`
 rebuilds the FigureWidget on every filter change. *Fix:* keep the widget, update traces in place
 (`batch_update()`); full-screen chart cards via `navset_card_*(full_screen=True)`.
