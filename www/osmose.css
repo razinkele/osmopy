@@ -956,7 +956,6 @@ hr {
 
 /* ── Light: Page background ──────────────────────────────────────── */
 [data-theme="light"] body {
-  background: var(--osm-bg-deep) !important;
   background-image:
     radial-gradient(ellipse at 20% 50%, rgba(43, 168, 158, 0.04) 0%, transparent 60%),
     radial-gradient(ellipse at 80% 20%, rgba(212, 148, 46, 0.03) 0%, transparent 50%) !important;
@@ -979,7 +978,6 @@ hr {
 
 /* ── Light: Cards ────────────────────────────────────────────────── */
 [data-theme="light"] .card {
-  background: var(--osm-bg-card) !important;
   border: 1px solid rgba(0, 0, 0, 0.06) !important;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.04), 0 0 0 1px rgba(0, 0, 0, 0.02) !important;
   backdrop-filter: none !important;
@@ -992,7 +990,6 @@ hr {
 [data-theme="light"] .card-header {
   background: rgba(0, 0, 0, 0.02) !important;
   border-bottom: 1px solid rgba(0, 0, 0, 0.06) !important;
-  color: var(--osm-text-primary) !important;
 }
 
 /* ── Light: Form inputs ──────────────────────────────────────────── */
@@ -1000,36 +997,21 @@ hr {
 [data-theme="light"] .form-select {
   background: #ffffff !important;
   border: 1px solid rgba(0, 0, 0, 0.12) !important;
-  color: var(--osm-text-primary) !important;
-}
-
-[data-theme="light"] .form-control:focus,
-[data-theme="light"] .form-select:focus {
-  border-color: var(--osm-accent) !important;
-  box-shadow: 0 0 0 2px var(--osm-accent-dim) !important;
-}
-
-[data-theme="light"] .form-control::placeholder {
-  color: var(--osm-text-muted) !important;
 }
 
 [data-theme="light"] .form-select option {
   background: #ffffff;
-  color: var(--osm-text-primary);
 }
 
 /* ── Light: Navigation sidebar ───────────────────────────────────── */
-[data-theme="light"] .nav-pills .nav-link {
-  color: var(--osm-text-secondary) !important;
-}
 
 [data-theme="light"] .nav-pills .nav-link:hover {
-  color: var(--osm-text-primary) !important;
   background: rgba(0, 0, 0, 0.03) !important;
 }
 
+/* Needed although it repeats the base tokens: without it the light hover rule above (more
+   specific than the base .active rule) repaints the active pill under the cursor. */
 [data-theme="light"] .nav-pills .nav-link.active {
-  color: var(--osm-accent-text) !important;
   background: var(--osm-accent-dim) !important;
 }
 
@@ -1040,7 +1022,6 @@ hr {
 
 /* ── Light: Tables ───────────────────────────────────────────────── */
 [data-theme="light"] .table {
-  color: var(--osm-text-primary) !important;
   /* Bootstrap 5.3 paints EVERY cell with `background-color: var(--bs-table-bg)`
      (= --bs-body-bg, the superhero DARK #0f2537 -- the light theme overrides no
      --bs-* variable) and draws striping as an inset box-shadow, not a background.
@@ -1052,7 +1033,6 @@ hr {
 
 [data-theme="light"] .table thead th {
   background: rgba(0, 0, 0, 0.03) !important;
-  color: var(--osm-text-secondary) !important;
   border-bottom-color: rgba(0, 0, 0, 0.1) !important;
 }
 
@@ -1064,10 +1044,6 @@ hr {
   background: rgba(0, 0, 0, 0.015) !important;
 }
 
-[data-theme="light"] .table-hover > tbody > tr:hover > td {
-  background: var(--osm-accent-dim) !important;
-}
-
 /* ── Light: Accordion ────────────────────────────────────────────── */
 [data-theme="light"] .accordion-item {
   border-color: rgba(0, 0, 0, 0.08) !important;
@@ -1075,12 +1051,11 @@ hr {
 
 [data-theme="light"] .accordion-button {
   background: rgba(0, 0, 0, 0.02) !important;
-  color: var(--osm-text-primary) !important;
 }
 
+/* Needed: the light .accordion-button background above would otherwise cover the open state. */
 [data-theme="light"] .accordion-button:not(.collapsed) {
   background: var(--osm-accent-dim) !important;
-  color: var(--osm-accent-text) !important;
 }
 
 [data-theme="light"] .accordion-button::after {
@@ -1096,18 +1071,12 @@ hr {
   border-bottom-color: rgba(0, 0, 0, 0.08) !important;
 }
 
-[data-theme="light"] .nav-tabs .nav-link {
-  color: var(--osm-text-secondary) !important;
-}
-
 [data-theme="light"] .nav-tabs .nav-link:hover {
-  color: var(--osm-text-primary) !important;
   background: rgba(0, 0, 0, 0.02);
 }
 
 [data-theme="light"] .nav-tabs .nav-link.active {
   background: #ffffff !important;
-  color: var(--osm-accent-text) !important;
 }
 
 /* ── Light: Console ──────────────────────────────────────────────── */
@@ -1137,7 +1106,6 @@ hr {
 
 [data-theme="light"] .modal-body th {
   background: rgba(0, 0, 0, 0.03);
-  color: var(--osm-text-secondary);
 }
 
 [data-theme="light"] .modal-footer {
@@ -1148,7 +1116,6 @@ hr {
 [data-theme="light"] .shiny-notification {
   background: #ffffff !important;
   border: 1px solid rgba(0, 0, 0, 0.08) !important;
-  color: var(--osm-text-primary) !important;
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.1) !important;
 }
 
@@ -1166,9 +1133,6 @@ hr {
 }
 
 /* ── Light: Misc ─────────────────────────────────────────────────── */
-[data-theme="light"] .form-check-input[type="radio"] {
-  border-color: var(--osm-text-muted) !important;
-}
 
 [data-theme="light"] .form-check:hover {
   background: rgba(0, 0, 0, 0.02);
@@ -1501,21 +1465,10 @@ body > .row > .nav-col-collapsed ~ [class*="col-"] {
 
 /* ── Light theme overrides for collapsible components ─────────── */
 [data-theme="light"] .osm-expand-tab {
-    background: var(--osm-bg-card);
     border-color: var(--osm-border);
     border-left-color: var(--osm-accent);
-    color: var(--osm-text-secondary);
-}
-[data-theme="light"] .osm-expand-tab:hover {
-    color: var(--osm-accent-text);
-    background: var(--osm-bg-card-hover);
 }
 [data-theme="light"] .osm-collapse-btn {
-    color: var(--osm-text-muted);
-}
-[data-theme="light"] .osm-collapse-btn:hover {
-    color: var(--osm-accent-text);
-    background: var(--osm-accent-dim);
 }
 [data-theme="light"] .osm-hamburger {
     color: var(--osm-text-secondary);
@@ -1936,10 +1889,6 @@ body > .row,
 
 [data-theme="light"] .osm-loading-overlay {
   background: rgba(240, 244, 248, 0.75) !important;
-}
-
-[data-theme="light"] .osm-loading-content p {
-  color: var(--osm-text-secondary);
 }
 
 /* ═══════════════════════════════════════════════════════════════════
