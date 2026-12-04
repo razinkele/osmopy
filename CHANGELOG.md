@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.45.0] - 2026-12-04
+
+### Features
+
+- **ui:** inline schema-range validation on generated inputs (M5) (2de4f65)
+
+### Other
+
+- Merge pull request #473 from razinkele/feat/form-bounds-validation (034d065)
+
 ## [1.44.0] - 2026-12-04
 
 ### Features
