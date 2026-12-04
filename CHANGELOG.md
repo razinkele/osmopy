@@ -4,6 +4,34 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.46.0] - 2026-12-04
+
+### Features
+
+- **ui:** live_plotly helper; diet and F/Fmsy charts update in place (M6) (e1b4068)
+- **ui:** multi-value fields get an Edit in Advanced button (M5) (a5aa486)
+- **ui:** Cancel in the busy pill during a run (M4) (dc1e62a)
+
+### Bug Fixes
+
+- **css:** keep the light body background shorthand (M1) (6e91d13)
+
+### Documentation
+
+- record the M2 revert and the M1 check (70167d3)
+- UI analysis progress for the M1-M6 batch (9d0f86c)
+
+### Other
+
+- Merge pull request #475 from razinkele/feat/ui-batch-m1-m6 (801f37f)
+- Revert "refactor(css): remove 54 unneeded !important flags (M2)" (11f8da4)
+
+### Refactoring
+
+- **ui:** move stateless calibration helpers to calibration_helpers.py (M3) (c343974)
+- **css:** remove 54 unneeded !important flags (M2) (f3ea840)
+- **css:** drop 33 light-theme declarations the tokens already give (M1) (0bdbc13)
+
 ## [1.45.0] - 2026-12-04
 
 ### Features
