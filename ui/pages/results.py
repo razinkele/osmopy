@@ -382,7 +382,10 @@ def results_ui():
                 ui.card(
                     ui.card_header("Time Series"),
                     output_widget("results_chart"),
+                    # Covers the empty chart until results are loaded (UI analysis L1).
+                    ui.output_ui("results_empty_state"),
                     full_screen=True,
+                    class_="osm-results-chart-card",
                 ),
                 col_widths=[3, 9],
             ),
@@ -688,6 +691,26 @@ def results_server(input, output, session, state: AppState):
             return  # same dir — either no change or triggered by _do_load_results
         _prev_output_dir.set(new_dir)
         state.results_loaded.set(False)
+
+    @render.ui
+    def results_empty_state():
+        if results_obj.get() is not None:
+            return ui.div()
+        return ui.div(
+            ui.h5("No results loaded"),
+            ui.p(
+                "Run a simulation, or point Output Controls at an output directory and press "
+                "Load Results.",
+                style=STYLE_EMPTY,
+            ),
+            ui.input_action_button("results_go_run", "Go to Run", class_="btn-primary"),
+            class_="osm-results-empty",
+        )
+
+    @reactive.effect
+    @reactive.event(input.results_go_run)
+    def _go_to_run():
+        ui.update_navs("main_nav", selected="run")
 
     @render.ui
     def ensemble_toggle():
