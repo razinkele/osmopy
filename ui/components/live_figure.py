@@ -35,10 +35,20 @@ def live_plotly(
     ``figure`` is the reactive source (usually a ``@reactive.calc``). Before it can produce a
     figure (it raises a SilentException while nothing is loaded) the output shows ``empty()``;
     without that fallback an isolated render would never appear at all.
+
+    While the output is hidden (another tab, or not yet shown) nothing is computed: Shiny
+    suspends a hidden ``@render_plotly``, but an effect is never suspended, so without this gate
+    every chart on every tab would be built at session start and on each change.
     """
     from shiny import reactive
+    from shiny.session import get_current_session
     from shiny.types import SilentException
     from shinywidgets import render_plotly
+
+    session = get_current_session()
+    hidden_key = None
+    if session is not None:
+        hidden_key = f".clientdata_output_{session.ns(output_id)}_hidden"
 
     def _render():
         with reactive.isolate():
@@ -52,6 +62,11 @@ def live_plotly(
 
     @reactive.effect
     def _push() -> None:
+        if session is not None and hidden_key is not None:
+            inputs = session.root_scope().input
+            # Both reads are reactive: this reruns when the browser reports or shows the output.
+            if hidden_key not in inputs or inputs[hidden_key]():
+                return
         fig = figure()
         widget = renderer.widget
         if widget is None:  # the effect can run before the first render; try again shortly

@@ -126,7 +126,7 @@ species forms; later `reactive.debounce` (next Shiny) for revalidation.
 (`ui/components/bounds_validation.py`, shiny-validate). A rule is attached only once its input
 exists on the client, because shiny-validate reports an input it cannot read yet as an unexpected
 error. A multi-value field now has an "Edit in Advanced" button that opens the Advanced page with
-that key selected in its array editor. Still open: accordion groups.
+that key selected in its array editor. Long species forms were already grouped in accordions.
 
 **M6. Charts re-render whole widgets.** `@render_plotly` at `results.py:640,808,981,1037`
 rebuilds the FigureWidget on every filter change. *Fix:* keep the widget, update traces in place
@@ -138,6 +138,14 @@ the Time Series card and the analysis tabs card have full-screen toggles. The ot
 (diet, network, comparison, delta) still re-render; move them to the same helper when touched.
 *2026-12-04:* `live_plotly()` packages the pattern; the diet heatmap and the Fisheries F/Fmsy chart
 use it too.
+*2026-12-04 (second batch):* the food-web network, run comparison and run delta charts (Results),
+the Scenario Diff biomass and map charts, and the spatial flat map and cell series use it as well;
+a theme switch restyles them without rebuilding the widget (`tests/test_e2e_live_charts_m6.py`).
+`live_plotly` now computes nothing while its output is hidden: an effect is never suspended the
+way a hidden `@render_plotly` is, so without the gate every converted chart was built at session
+start. Still on `@render_plotly`: the calibration, sensitivity and remaining Fisheries charts
+(the Kobe pair lives inside a re-rendered panel). M5's accordion groups were already in place
+(`render_species_params`), so M5 is complete.
 
 ## Low
 

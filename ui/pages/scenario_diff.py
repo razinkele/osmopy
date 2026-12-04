@@ -15,7 +15,7 @@ import plotly.graph_objects as go
 import xarray as xr
 from shiny import reactive, render, ui
 from shiny.types import SilentException
-from shinywidgets import output_widget, render_plotly
+from shinywidgets import output_widget
 
 from osmose.analysis import biomass_long, run_delta
 from osmose.history import default_run_history
@@ -24,12 +24,17 @@ from osmose.plotting import make_biomass_overlay
 from osmose.results import OsmoseResults
 from osmose.spatial_series import grid_latlon, spatial_diff_2d
 from ui.components.config_diff import render_config_diff_table
+from ui.components.live_figure import live_plotly
 from ui.pages.grid_helpers import make_diff_map, make_spatial_map
 from ui.state import AppState
 
 _log = setup_logging("osmose.scenario_diff")
 
 _SPATIAL_VAR_HINT = "spatial_biomass"  # preferred diff variable when present
+
+
+def _empty_live() -> go.Figure:
+    return go.Figure(layout={"template": "osmose"})
 
 
 def _run_choices(runs) -> dict[str, str]:
@@ -220,8 +225,8 @@ def scenario_diff_server(input, output, session, state: AppState):
         ui.update_selectize("diff_species", choices=choices, selected=keep or common[:3])
 
     # ── Biomass overlay chart ──
-    @render_plotly
-    def diff_biomass_chart():
+    @reactive.calc
+    def _diff_biomass_chart_figure():
         la, lb = _long_a(), _long_b()
         if la is None or lb is None:
             return go.Figure().update_layout(
@@ -231,6 +236,9 @@ def scenario_diff_server(input, output, session, state: AppState):
         fig = make_biomass_overlay(la, lb, species)
         fig.update_layout(template=_tpl(input))
         return fig
+
+    # Rendered once, then updated in place (UI analysis M6).
+    live_plotly("diff_biomass_chart", _diff_biomass_chart_figure, _empty_live)
 
     # ── Biomass caption (mean B−A over the trailing window) ──
     @render.ui
@@ -388,13 +396,19 @@ def scenario_diff_server(input, output, session, state: AppState):
     def _state_fig(msg):
         return go.Figure().update_layout(title=msg, template=_tpl(input))
 
-    @render_plotly
-    def diff_map_a():
+    @reactive.calc
+    def _diff_map_a_figure():
         return _one_side_map(_ds_a.get(), _ds_b.get(), which="a")
 
-    @render_plotly
-    def diff_map_b():
+    # Rendered once, then updated in place (UI analysis M6).
+    live_plotly("diff_map_a", _diff_map_a_figure, _empty_live)
+
+    @reactive.calc
+    def _diff_map_b_figure():
         return _one_side_map(_ds_a.get(), _ds_b.get(), which="b")
+
+    # Rendered once, then updated in place (UI analysis M6).
+    live_plotly("diff_map_b", _diff_map_b_figure, _empty_live)
 
     def _one_side_map(a, b, *, which):
         reason = _spatial_empty_reason(a, b)
@@ -423,8 +437,8 @@ def scenario_diff_server(input, output, session, state: AppState):
         fig.update_layout(template=_tpl(input))
         return fig
 
-    @render_plotly
-    def diff_map_delta():
+    @reactive.calc
+    def _diff_map_delta_figure():
         a, b = _ds_a.get(), _ds_b.get()
         reason = _spatial_empty_reason(a, b)
         if reason:
@@ -453,3 +467,6 @@ def scenario_diff_server(input, output, session, state: AppState):
             title=f"Δ {var} (B−A, t={t_b_val:.3g})",
             template=_tpl(input),
         )
+
+    # Rendered once, then updated in place (UI analysis M6).
+    live_plotly("diff_map_delta", _diff_map_delta_figure, _empty_live)

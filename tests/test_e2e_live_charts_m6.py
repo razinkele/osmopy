@@ -1,0 +1,58 @@
+"""More Plotly charts update in place instead of being rebuilt (UI analysis M6, second batch).
+
+Each chart's DOM plot is tagged, then the theme is switched: the figure's template changes, so
+the chart must restyle while keeping the same element. A rebuilt widget would lose the tag.
+Empty states are enough: the template reaches the chart whether or not a run is loaded.
+
+Run explicitly:
+    .venv/bin/python -m pytest tests/test_e2e_live_charts_m6.py -m e2e -o addopts=""
+"""
+
+from __future__ import annotations
+
+import pytest
+from playwright.sync_api import Page
+from shiny.pytest import create_app_fixture
+from shiny.run import ShinyAppProc
+
+from tests._e2e_support import dismiss_changelog_modal
+
+pytestmark = pytest.mark.e2e
+
+app = create_app_fixture("../app.py")
+_T = 30_000
+
+_PAPER = "id => document.querySelector('#' + id + ' .js-plotly-plot')?._fullLayout?.paper_bgcolor"
+
+
+def _check_in_place(page: Page, output_id: str) -> None:
+    plot = f"#{output_id} .js-plotly-plot"
+    page.wait_for_selector(plot, timeout=_T)
+    page.wait_for_function(f"({_PAPER})('{output_id}')", timeout=_T)
+    before = page.evaluate(_PAPER, output_id)
+    page.locator(plot).evaluate("el => { el.dataset.osmTag = 'first'; }")
+    page.click("#themeToggle")
+    page.wait_for_function(
+        f"({_PAPER})('{output_id}') && ({_PAPER})('{output_id}') !== {before!r}", timeout=_T
+    )
+    assert page.locator(plot).get_attribute("data-osm-tag") == "first", (
+        f"{output_id} was rebuilt instead of updated in place"
+    )
+    page.click("#themeToggle")  # back, so the next chart starts from the same theme
+
+
+def test_results_analysis_charts_update_in_place(page: Page, app: ShinyAppProc):
+    page.goto(app.url)
+    page.wait_for_selector(".nav-pills", timeout=_T)
+    dismiss_changelog_modal(page)
+    page.locator(".nav-pills .nav-link[data-value='results']").click()
+
+    page.locator(".nav-link[data-value='Food-Web Network']").click()
+    _check_in_place(page, "network_chart")
+
+    page.locator(".nav-link[data-value='Compare Runs']").click()
+    _check_in_place(page, "comparison_chart")
+    _check_in_place(page, "run_delta_chart")
+
+    page.locator(".nav-link[data-value='Scenario Diff']").click()
+    _check_in_place(page, "diff_biomass_chart")
