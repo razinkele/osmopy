@@ -10,6 +10,7 @@ from shiny import ui
 from osmose.config.multivalue import is_multi_value
 from osmose.logging import setup_logging
 from osmose.schema.base import OsmoseField, ParamType
+from ui.components.bounds_validation import register_bounds
 
 if TYPE_CHECKING:
     from collections.abc import Callable
@@ -190,6 +191,7 @@ def render_field(
         label_text = f"{label_text} ({field.unit})"
     label = _wrap_with_tooltip(label_text, field)
 
+    register_bounds(field, input_id)
     match field.param_type:
         case ParamType.FLOAT:
             return ui.input_numeric(
