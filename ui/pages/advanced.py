@@ -274,6 +274,17 @@ def _advanced_module_server(input, output, session, state: AppState, app_input):
         dark = get_theme_mode(app_input) == "dark"
         ui.update_code_editor("adv_mv_value", theme_light="github-dark" if dark else "github-light")
 
+    @reactive.effect
+    @reactive.event(app_input.osm_edit_multivalue)
+    def _open_multi_value_key():
+        """A form tab's "Edit in Advanced" button: show this page with that key selected (M5)."""
+        key = app_input.osm_edit_multivalue()
+        if not key:
+            return
+        _mv_selected.set(key)
+        ui.update_select("adv_mv_key", selected=key)
+        ui.update_navs("main_nav", selected="advanced", session=session.root_scope())
+
     @render.ui
     def multi_value_editor():
         # Same re-render contract as param_table: explicit loads/imports only.
