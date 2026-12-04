@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.44.0] - 2026-12-04
+
+### Features
+
+- **ui:** Results empty state with a Go to Run action (L1) (97d755c)
+
+### Other
+
+- Merge pull request #471 from razinkele/feat/results-empty-state (f835730)
+
 ## [1.43.0] - 2026-12-04
 
 ### Features
