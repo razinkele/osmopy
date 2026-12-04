@@ -28,6 +28,7 @@ except ImportError:  # pragma: no cover - pyvis is a declared dependency
 
 from osmose.logging import setup_logging
 from ui.components.collapsible import collapsible_card_header, expand_tab
+from ui.components.live_figure import replace_figure
 from ui.pages.scenario_diff import scenario_diff_nav_panel, scenario_diff_server
 from ui.state import AppState, get_theme_mode
 from ui.styles import COLOR_DANGER, COLOR_SUCCESS, COLOR_WARNING, STYLE_EMPTY, STYLE_MONO_KEY
@@ -381,6 +382,7 @@ def results_ui():
                 ui.card(
                     ui.card_header("Time Series"),
                     output_widget("results_chart"),
+                    full_screen=True,
                 ),
                 col_widths=[3, 9],
             ),
@@ -478,6 +480,7 @@ def results_ui():
                 ui.output_ui("run_delta_table"),
             ),
             scenario_diff_nav_panel(),
+            full_screen=True,
         ),
     )
 
@@ -695,8 +698,8 @@ def results_server(input, output, session, state: AppState):
             )
         return ui.div()
 
-    @render_plotly
-    def results_chart():
+    @reactive.calc
+    def _results_figure() -> go.Figure:
         rtype = input.result_type()
         species_filter = input.result_species()
         tmpl = _tpl(input)
@@ -862,6 +865,27 @@ def results_server(input, output, session, state: AppState):
         # removed.
 
         return make_timeseries_chart(df, value_col, title, species=sp, template=tmpl)  # type: ignore[arg-type]
+
+    # Rendered once; later figures go into the same widget (UI analysis M6), so a filter change
+    # doesn't tear the chart down and rebuild it.
+    @render_plotly
+    def results_chart():
+        # Isolated: nothing re-renders this. With no results yet the figure calc raises a
+        # SilentException; render an empty widget then, or the chart would never appear.
+        with reactive.isolate():
+            try:
+                return go.FigureWidget(_results_figure())
+            except SilentException:
+                return go.FigureWidget(layout={"template": _tpl(input)})
+
+    @reactive.effect
+    def _update_results_chart():
+        fig = _results_figure()
+        widget = results_chart.widget
+        if widget is None:  # the effect can run before the first render; try again shortly
+            reactive.invalidate_later(0.25)
+            return
+        replace_figure(widget, fig)
 
     @render_plotly
     def diet_chart():
