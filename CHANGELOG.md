@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.50.0] - 2026-12-05
+
+### Other
+
+- Merge pull request #483 from razinkele/refactor/ui-m3-cal-grid (90a264c)
+
+### Refactoring
+
+- **ui:** split calibration_handlers and grid_helpers by area (M3) (fe580f1)
+
 ## [1.49.0] - 2026-12-05
 
 ### Other
