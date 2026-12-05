@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.48.0] - 2026-12-05
+
+### Features
+
+- **ui:** the last nine page charts update in place (M6 complete) (c0acd49)
+
+### Other
+
+- Merge pull request #479 from razinkele/feat/ui-batch-m6-third (b212821)
+
 ## [1.47.0] - 2026-12-05
 
 ### Features
