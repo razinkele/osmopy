@@ -108,6 +108,12 @@ stats, preflight modals) live in `ui/pages/calibration_helpers.py`; `calibration
 in `ui/pages/results_helpers.py` (`results.py` 1,277 → 997 lines), and the Run page's override
 parsing, run-config checks and data-file copying in `ui/pages/run_helpers.py` (`run.py`
 1,184 → 1,054). Both pages re-export the moved names, so existing importers are unchanged.
+*2026-12-05 (second step):* the calibration message queue, worker/weight clamps, progress callback
+and NSGA-II run record live in `ui/pages/calibration_runtime.py` (`calibration_handlers.py`
+1,532 → 1,271; the checkpoint-scan helpers stay, because tests patch the module globals they
+read). `grid_helpers.py` (1,263 → 695) is split by area: `grid_overlays.py` (CSV/NetCDF
+overlays), `grid_movement.py` (movement maps) and `grid_common.py` (the primitives both use, so
+neither imports back into `grid_helpers`).
 
 **M4. One global busy state locks everything.** `state.busy` drives the busy pill and makes every
 config tab `inert` (`app.py:772-790`), even for a quick load. *Fix:* `ui.busy_indicators.use()`
