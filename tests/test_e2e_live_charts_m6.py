@@ -67,3 +67,35 @@ def test_results_analysis_charts_update_in_place(page: Page, app: ShinyAppProc):
 
     page.locator(".nav-link[data-value='Scenario Diff']").click()
     _check_in_place(page, "diff_biomass_chart")
+
+
+def test_calibration_and_sensitivity_charts_update_in_place(page: Page, app: ShinyAppProc):
+    page.goto(app.url)
+    page.wait_for_selector(".nav-pills", timeout=_T)
+    dismiss_changelog_modal(page)
+
+    page.locator(".nav-pills .nav-link[data-value='calibration']").click()
+    page.locator(".nav-link[data-value='Run']").last.click()
+    _check_in_place(page, "convergence_chart")
+    page.locator(".nav-link[data-value='Results']").last.click()
+    page.locator(".nav-link[data-value='Pareto Front']").click()
+    _check_in_place(page, "pareto_chart")
+    page.locator(".nav-link[data-value='Correlations']").click()
+    _check_in_place(page, "correlation_chart")
+    page.locator(".nav-link[data-value='Sensitivity']").click()
+    _check_in_place(page, "sensitivity_chart")
+
+    page.locator(".nav-pills .nav-link[data-value='sensitivity']").click()
+    _check_in_place(page, "sens_tornado")
+
+
+def test_kobe_panel_shows_its_prompt_until_reference_points_exist(page: Page, app: ShinyAppProc):
+    # The Kobe charts now stay in the page and are toggled, not re-rendered: with no run loaded
+    # the prompt shows and the charts are hidden.
+    page.goto(app.url)
+    page.wait_for_selector(".nav-pills", timeout=_T)
+    dismiss_changelog_modal(page)
+    page.locator(".nav-pills .nav-link[data-value='results']").click()
+    page.locator(".nav-link[data-value='fisheries']").click()
+    page.wait_for_selector("#fisheries_kobe_cta p", timeout=_T)
+    assert not page.locator("#fisheries_kobe").is_visible()

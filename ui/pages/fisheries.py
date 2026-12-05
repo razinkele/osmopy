@@ -8,7 +8,7 @@ from typing import cast
 import plotly.graph_objects as go
 from shiny import reactive, render, ui
 from shiny.types import SilentException
-from shinywidgets import output_widget, render_plotly
+from shinywidgets import output_widget
 
 from osmose.logging import setup_logging
 from osmose.validation.fisheries_reference import (
@@ -152,8 +152,18 @@ def fisheries_ui():
             ),
             col_widths=[6, 6],
         ),
-        # Kobe panel (gated) or CTA
-        ui.output_ui("fisheries_kobe_panel"),
+        # Kobe panel: the CTA until reference points allow it, then the two charts. The charts
+        # stay in the page (toggled, not re-rendered) so they update in place (UI analysis M6).
+        ui.card(
+            ui.card_header("Kobe Quadrant"),
+            ui.output_ui("fisheries_kobe_cta"),
+            ui.panel_conditional(
+                "output.fisheries_kobe_ready === 'ready'",
+                output_widget("fisheries_kobe"),
+                output_widget("fisheries_b_ratio_ts"),
+            ),
+            ui.div(ui.output_text("fisheries_kobe_ready"), style="display:none"),
+        ),
         # Reference-point editor
         ui.card(
             ui.card_header("Reference Points (per species)"),
@@ -207,8 +217,8 @@ def fisheries_server(input, output, session, state: AppState):
     # F/M bar chart (zero-config: only needs mortalityRate CSV output)
     # ------------------------------------------------------------------
 
-    @render_plotly
-    def fisheries_fm_bars():
+    @reactive.calc
+    def _fisheries_fm_bars_figure():
         if not _on_fisheries_tab(input):
             return go.Figure().update_layout(title="Navigate to Fisheries tab to load")
 
@@ -241,6 +251,13 @@ def fisheries_server(input, output, session, state: AppState):
             _log.warning("F/M chart error: %s", exc)
             return go.Figure().update_layout(title=f"F/M unavailable: {exc}", template="osmose")
 
+    # Rendered once, then updated in place (UI analysis M6).
+    live_plotly(
+        "fisheries_fm_bars",
+        _fisheries_fm_bars_figure,
+        lambda: go.Figure(layout={"template": "osmose"}),
+    )
+
     # ------------------------------------------------------------------
     # F/Fmsy time-series
     # ------------------------------------------------------------------
@@ -266,21 +283,20 @@ def fisheries_server(input, output, session, state: AppState):
     # ------------------------------------------------------------------
 
     @render.ui
-    def fisheries_kobe_panel():
+    def fisheries_kobe_cta():
         view = _view()
-        if not view["kobe_ready"]:
-            return ui.card(
-                ui.card_header("Kobe Quadrant"),
-                ui.p(view["kobe_cta"], style=STYLE_EMPTY),
-            )
-        return ui.card(
-            ui.card_header("Kobe Quadrant"),
-            output_widget("fisheries_kobe"),
-            output_widget("fisheries_b_ratio_ts"),
-        )
+        if view["kobe_ready"]:
+            return ui.div()
+        return ui.p(view["kobe_cta"], style=STYLE_EMPTY)
 
-    @render_plotly
-    def fisheries_kobe():
+    # Read by the panel_conditional above; it sits in a hidden div, so it must not be suspended.
+    @output(suspend_when_hidden=False)
+    @render.text
+    def fisheries_kobe_ready():
+        return "ready" if _view()["kobe_ready"] else ""
+
+    @reactive.calc
+    def _fisheries_kobe_figure():
         view = _view()
         statuses = view["statuses"]
         if not statuses:
@@ -289,8 +305,13 @@ def fisheries_server(input, output, session, state: AppState):
 
         return make_kobe_plot(statuses)
 
-    @render_plotly
-    def fisheries_b_ratio_ts():
+    # Rendered once, then updated in place (UI analysis M6).
+    live_plotly(
+        "fisheries_kobe", _fisheries_kobe_figure, lambda: go.Figure(layout={"template": "osmose"})
+    )
+
+    @reactive.calc
+    def _fisheries_b_ratio_ts_figure():
         view = _view()
         statuses = view["statuses"]
         if not statuses:
@@ -298,6 +319,13 @@ def fisheries_server(input, output, session, state: AppState):
         from osmose.plotting import make_ratio_timeseries
 
         return make_ratio_timeseries(statuses, "b")
+
+    # Rendered once, then updated in place (UI analysis M6).
+    live_plotly(
+        "fisheries_b_ratio_ts",
+        _fisheries_b_ratio_ts_figure,
+        lambda: go.Figure(layout={"template": "osmose"}),
+    )
 
     # ------------------------------------------------------------------
     # Reference-point editor table
