@@ -104,6 +104,10 @@ against a master-vs-master control, and the visual gate covers light mode.
 *Progress (2026-12-04):* the stateless calibration helpers (row builders, parameter selection,
 stats, preflight modals) live in `ui/pages/calibration_helpers.py`; `calibration_handlers.py`
 1,882 → 1,532 lines.
+*2026-12-05:* the Results page's chart and table builders, run choices and output-path check live
+in `ui/pages/results_helpers.py` (`results.py` 1,277 → 997 lines), and the Run page's override
+parsing, run-config checks and data-file copying in `ui/pages/run_helpers.py` (`run.py`
+1,184 → 1,054). Both pages re-export the moved names, so existing importers are unchanged.
 
 **M4. One global busy state locks everything.** `state.busy` drives the busy pill and makes every
 config tab `inert` (`app.py:772-790`), even for a quick load. *Fix:* `ui.busy_indicators.use()`

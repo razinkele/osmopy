@@ -3,7 +3,6 @@
 import asyncio
 import logging
 import queue
-import shutil
 import tempfile
 import threading
 import time
@@ -85,145 +84,16 @@ async def _await_in_daemon_thread(target) -> tuple:
     return await fut
 
 
-def _species_choices(config: dict[str, str]) -> dict[str, str]:
-    """Live-movement species dropdown choices from a flat config dict (focal species)."""
-    choices = {"__all__": "All species"}
-    try:
-        n = int(float(config.get("simulation.nspecies", 0) or 0))
-    except (ValueError, TypeError):
-        n = 0
-    for i in range(n):
-        name = config.get(f"species.name.sp{i}")
-        if name:
-            choices[name] = name
-    return choices
-
-
-def parse_overrides(text: str) -> dict[str, str]:
-    """Parse a text area of key=value lines into a dict."""
-    result = {}
-    for line in text.strip().splitlines():
-        line = line.strip()
-        if not line or "=" not in line:
-            continue
-        key, _, value = line.partition("=")
-        result[key.strip()] = value.strip()
-    return result
-
-
-def effective_run_config(config: dict[str, str], overrides_text: str) -> dict[str, str]:
-    """The config an in-process run uses: the loaded one with the run panel's overrides applied.
-
-    One function for the gate and for the run, so the gate cannot check a different config from
-    the one that runs.
-
-    Override keys are lowercased, as the config reader lowercases every key it reads: the
-    Python and C# engines look keys up in that form, so an override typed the way config files
-    spell them (``species.lInf.sp0``) would otherwise sit beside the loaded key under another
-    spelling and change nothing. The Java engine is case-sensitive and takes its overrides as
-    typed; it does not come through here."""
-    effective = dict(config or {})
-    effective.update(
-        {key.lower(): value for key, value in parse_overrides(overrides_text or "").items()}
-    )
-    return effective
-
-
-RESTART_MODES = {
-    "off": "Don't use it",
-    "resume": "Resume: continue after the file's step",
-    "init": "Initial population: start at step 0",
-}
-
-
-def restart_run_keys(mode: str, upload: list[dict] | None, work_dir: Path) -> dict[str, str]:
-    """The config keys that make an in-process run start from an uploaded restart file.
-
-    ``resume`` is Java's ``simulation.restart.file`` (the run continues after the file's
-    ``step``), ``init`` its ``population.initialization.file`` (the same file read as the
-    population at step 0). The other key is blanked: Java and both engines give the restart
-    file precedence, so a ``simulation.restart.file`` left in the loaded config would silently
-    win over an upload meant as the initial population. The upload is copied into the run's
-    own directory, so the path the engine reads is absolute and outside the config tree."""
-    if mode not in ("resume", "init") or not upload:
-        return {}
-    dst = Path(work_dir) / "restart_input.nc"
-    shutil.copyfile(upload[0]["datapath"], dst)
-    resume, init = "simulation.restart.file", "population.initialization.file"
-    chosen, other = (resume, init) if mode == "resume" else (init, resume)
-    return {chosen: str(dst), other: ""}
-
-
-def csharp_block_reason(config: dict[str, str], overrides_text: str) -> str | None:
-    """Why the C# engine cannot run ``config`` WITH the run panel's overrides applied, or None.
-
-    The overrides are part of what runs: one of them can turn on a feature the engine does not
-    implement, and checking the loaded config alone would let that run start and then fail."""
-    cap = describe_engine("csharp", effective_run_config(config, overrides_text))
-    if cap.can_run:
-        return None
-    return cap.block_reason or "The C# engine cannot run this configuration."
-
-
-def start_year_block_reason(config: dict[str, str], overrides_text: str) -> str | None:
-    """Why a run would write no output at all because of ``output.start.year``, or None.
-
-    Every engine (Java too) collects and writes outputs only from that year on, so a run that
-    ends at or before it finishes without a single record. The UI refuses to start it and says
-    so (owner decision, 2026-11-25); the engines themselves only warn."""
-    eff = effective_run_config(config, overrides_text)
-    try:
-        start = int(float(eff.get("output.start.year", "0") or 0))
-        years = int(float(eff.get("simulation.time.nyear", "0") or 0))
-    except ValueError:
-        return None
-    if start > 0 and years <= start:
-        return (
-            f"This run would write no output: output.start.year is {start}, and outputs are "
-            f"recorded only from that year on, but the run lasts {years} years. Run more than "
-            f"{start} years, or lower output.start.year (e.g. add the override "
-            f"'output.start.year=0')."
-        )
-    return None
-
-
-def copy_data_files(config: dict[str, str], source_dir: Path, dest_dir: Path) -> list[str]:
-    """Copy ancillary data files referenced in config from source_dir to dest_dir.
-
-    Returns list of file paths that were missing or failed to copy.
-    """
-    skipped: list[str] = []
-    source_resolved = source_dir.resolve()
-    dest_resolved = dest_dir.resolve()
-    for key, value in config.items():
-        if key.startswith("osmose.configuration."):
-            continue
-        if "/" not in value and not value.endswith(
-            (".csv", ".nc", ".txt", ".dat", ".json", ".properties")
-        ):
-            continue
-        src = (source_dir / value).resolve()
-        if not src.is_relative_to(source_resolved):
-            _log.warning("Skipping path traversal in config key %s: %s", key, value)
-            skipped.append(value)
-            continue
-        if not src.exists():
-            _log.warning("Referenced data file not found: %s (key: %s)", src, key)
-            skipped.append(value)
-            continue
-        dst = (dest_dir / value).resolve()
-        if not dst.is_relative_to(dest_resolved):
-            _log.warning("Skipping path traversal in dest for key %s: %s", key, value)
-            skipped.append(value)
-            continue
-        dst.parent.mkdir(parents=True, exist_ok=True)
-        try:
-            if src.is_file():
-                shutil.copy2(src, dst)
-        except OSError as exc:
-            _log.error("Failed to copy %s -> %s: %s", src, dst, exc)
-            skipped.append(value)
-    return skipped
+from ui.pages.run_helpers import (  # noqa: F401  (moved for UI analysis M3; importers use this module)
+    RESTART_MODES,
+    _species_choices,
+    copy_data_files,
+    csharp_block_reason,
+    effective_run_config,
+    parse_overrides,
+    restart_run_keys,
+    start_year_block_reason,
+)
 
 
 def run_ui():
