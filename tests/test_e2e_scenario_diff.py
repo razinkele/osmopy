@@ -11,6 +11,7 @@ biomass overlay and the three spatial maps render.
 from __future__ import annotations
 
 import json
+import os
 from pathlib import Path
 
 import numpy as np
@@ -29,7 +30,19 @@ app = create_app_fixture("../app.py")
 
 _REPO = Path(__file__).resolve().parent.parent
 _HISTORY = _REPO / "data" / "history"
-_SUBSTRATE = _REPO / "data" / "_scenario_diff_e2e"
+# Each xdist worker gets its own output folder and record date: under a parallel run two workers
+# could otherwise write the same NetCDF at once (PermissionError) and overwrite each other's
+# history records. ("gw3" -> day 17; a serial run is day 13, as before.)
+_WORKER = os.environ.get("PYTEST_XDIST_WORKER", "")
+_DAY = 13 + (int(_WORKER[2:]) + 1 if _WORKER.startswith("gw") else 0)
+_SUBSTRATE = _REPO / "data" / f"_scenario_diff_e2e{_WORKER and '_' + _WORKER}"
+
+
+def _ts(idx: int) -> str:
+    """Timestamp (and selector value) of the synthetic run ``idx`` for this worker."""
+    return f"2026-06-{_DAY:02d}T0{idx}:00:00"
+
+
 _LOAD_TIMEOUT = 15_000
 
 
@@ -59,7 +72,7 @@ def _write_run(
         },
     ).to_netcdf(out / "osm_spatial_biomass_Simu0.nc")
     # History record (timestamp drives the selector label)
-    ts = f"2026-06-13T0{idx}:00:00"
+    ts = _ts(idx)
     rec = {
         "timestamp": ts,
         "config_snapshot": config_snapshot or {},
@@ -114,14 +127,14 @@ def test_scenario_diff_renders_overlay_and_maps(page: Page, app: ShinyAppProc, t
     # Wait for the history-backed selectors to populate (the effect runs after the
     # Results tab activates) before selecting — avoids a race on an empty <select>.
     # Assert OUR option exists (robust to other pre-existing runs in data/history).
-    expect(page.locator("#diff_run_a option[value='2026-06-13T02:00:00']")).to_have_count(
+    expect(page.locator("#diff_run_a option[value='" + _ts(2) + "']")).to_have_count(
         1, timeout=_LOAD_TIMEOUT
     )
 
     # Select baseline=runA (T01) and variant=runB (T02) by explicit timestamp value
     # (list_runs sorts DESC, so index order is not A-then-B).
-    page.locator("#diff_run_a").select_option("2026-06-13T01:00:00")
-    page.locator("#diff_run_b").select_option("2026-06-13T02:00:00")
+    page.locator("#diff_run_a").select_option(_ts(1))
+    page.locator("#diff_run_b").select_option(_ts(2))
 
     # Biomass overlay widget renders.
     expect(page.locator("#diff_biomass_chart")).to_be_visible(timeout=_LOAD_TIMEOUT)
@@ -144,13 +157,13 @@ def test_scenario_diff_same_run_for_a_and_b(page: Page, app: ShinyAppProc, two_r
     dismiss_changelog_modal(page)
     page.locator(".nav-pills .nav-link[data-value='results']").click()
     page.get_by_role("tab", name="Scenario Diff").click()
-    expect(page.locator("#diff_run_a option[value='2026-06-13T01:00:00']")).to_have_count(
+    expect(page.locator("#diff_run_a option[value='" + _ts(1) + "']")).to_have_count(
         1, timeout=_LOAD_TIMEOUT
     )
 
     # Same run for both sides → all-zero diff, single shared handle, no crash.
-    page.locator("#diff_run_a").select_option("2026-06-13T01:00:00")
-    page.locator("#diff_run_b").select_option("2026-06-13T01:00:00")
+    page.locator("#diff_run_a").select_option(_ts(1))
+    page.locator("#diff_run_b").select_option(_ts(1))
 
     expect(page.locator("#diff_biomass_chart")).to_be_visible(timeout=_LOAD_TIMEOUT)
     expect(page.locator("#diff_map_delta")).to_be_visible(timeout=_LOAD_TIMEOUT)
@@ -170,11 +183,11 @@ def test_scenario_diff_config_panel_shows_differences(
     page.locator(".nav-pills .nav-link[data-value='results']").click()
     page.get_by_role("tab", name="Scenario Diff").click()
 
-    expect(page.locator("#diff_run_a option[value='2026-06-13T03:00:00']")).to_have_count(
+    expect(page.locator("#diff_run_a option[value='" + _ts(3) + "']")).to_have_count(
         1, timeout=_LOAD_TIMEOUT
     )
-    page.locator("#diff_run_a").select_option("2026-06-13T03:00:00")
-    page.locator("#diff_run_b").select_option("2026-06-13T04:00:00")
+    page.locator("#diff_run_a").select_option(_ts(3))
+    page.locator("#diff_run_b").select_option(_ts(4))
 
     # Assert on CONTENT (the bare @render.ui div is zero-height until it recomputes, so
     # to_be_visible would flake). to_contain_text waits for the render to populate.
