@@ -11,9 +11,7 @@ from shiny_deckgl import (  # type: ignore[import-untyped]
     CARTO_POSITRON,
     MapWidget,
     compass_widget,
-    data_filter_extension,
     fullscreen_widget,
-    polygon_layer,
     scale_widget,
     timeline_control,
     timeline_server,
@@ -28,10 +26,16 @@ from ui.components.collapsible import collapsible_card_header, expand_tab
 from ui.components.live_figure import live_plotly
 from ui.components.renderer_badge import renderer_badge
 from ui.pages.grid_helpers import (
-    _zoom_for_span,
     make_legend,
     make_spatial_map,
     reset_view_widget_for,
+)
+from ui.pages.spatial_map_layers import (
+    DEFAULT_VIEW_STATE,
+    binned_cells,
+    data_layer,
+    grid_axes,
+    spatial_view_state,
 )
 from ui.pages.spatial_colors import (
     PALETTE_LABELS,
@@ -638,8 +642,6 @@ def spatial_results_server(input, output, session, state: AppState):
         return cache[key]
 
     # ── Map View (deck.gl polygon layer) ─────────────────────────
-    _DEFAULT_VIEW = {"latitude": 46.0, "longitude": -4.5, "zoom": 5}
-
     def _base_widgets(view_state: dict) -> list[dict]:
         return [
             fullscreen_widget(placement="top-left"),
@@ -659,12 +661,13 @@ def spatial_results_server(input, output, session, state: AppState):
             await _map.set_style(session, style)
 
         if ds is None:
+            default_view = dict(DEFAULT_VIEW_STATE)
             await _map.update(
                 session,
                 layers=[],
-                view_state=_DEFAULT_VIEW,
+                view_state=default_view,
                 transition_duration=800,
-                widgets=_base_widgets(_DEFAULT_VIEW),
+                widgets=_base_widgets(default_view),
             )
             return
 
@@ -681,17 +684,7 @@ def spatial_results_server(input, output, session, state: AppState):
         except (KeyError, ValueError) as exc:
             _log.warning("Cannot build spatial slice for %s: %s", var_name, exc)
             return
-        lat_raw = ds["lat"].values
-        lon_raw = ds["lon"].values
-
-        # Collapse 2D coordinate arrays to 1D (NcGrid outputs may have lat[y,x])
-        lat = lat_raw[:, 0] if lat_raw.ndim == 2 else lat_raw
-        lon = lon_raw[0, :] if lon_raw.ndim == 2 else lon_raw
-
-        # Cell spacing — hoisted above loop (regular grid assumption)
-        ny, nx = data_slice.shape
-        dlat = abs(float(lat[1] - lat[0])) if ny > 1 else 1.0
-        dlon = abs(float(lon[1] - lon[0])) if nx > 1 else 1.0
+        lat, lon = grid_axes(ds["lat"].values, ds["lon"].values)
 
         # Colour by bins over the drawn (non-zero, finite) cells; legend shows each bin's range.
         arr = np.asarray(data_slice, dtype=float)
@@ -703,59 +696,9 @@ def spatial_results_server(input, output, session, state: AppState):
         cell_bin = np.full(arr.shape, -1)
         cell_bin[drawn] = bin_idx
 
-        cells = []
-        for r in range(ny):
-            la = float(lat[r])
-            for c in range(nx):
-                b = int(cell_bin[r, c])
-                if b < 0:
-                    continue
-                lo = float(lon[c])
-                cells.append(
-                    {
-                        "polygon": [
-                            [lo - dlon / 2, la - dlat / 2],
-                            [lo + dlon / 2, la - dlat / 2],
-                            [lo + dlon / 2, la + dlat / 2],
-                            [lo - dlon / 2, la + dlat / 2],
-                        ],
-                        "fill": colors[b],
-                        "value": float(arr[r, c]),  # full precision: the filter reads it
-                        "label": f"{float(arr[r, c]):.4g}",
-                        "row": r,
-                        "col": c,
-                    }
-                )
-
-        layers = []
-        if cells:
-            layers.append(
-                polygon_layer(
-                    "spatial-data",
-                    data=cells,
-                    getPolygon="@@=d.polygon",
-                    getFillColor="@@=d.fill",
-                    getLineColor=[0, 0, 0, 0],
-                    filled=True,
-                    stroked=False,
-                    pickable=True,
-                    # GPU-side value filter (shiny_deckgl data_filter_extension): the
-                    # percentile slider maps to a value range over the series' drawn cells
-                    extensions=[data_filter_extension(filter_size=1)],
-                    getFilterValue="@@=d.value",
-                    filterRange=_filter_range(var_name),
-                )
-            )
-
-        # Compute view state from lat/lon bounds
-        center_lat = float(np.mean(lat))
-        center_lon = float(np.mean(lon))
-        lat_span = float(lat.max() - lat.min()) if len(lat) > 1 else 10.0
-        lon_span = float(lon.max() - lon.min()) if len(lon) > 1 else 10.0
-        span = max(lat_span, lon_span)
-        zoom = _zoom_for_span(span)
-
-        view_state = {"latitude": center_lat, "longitude": center_lon, "zoom": zoom}
+        cells = binned_cells(arr, cell_bin, colors, lat, lon)
+        layers = [data_layer(cells, _filter_range(var_name))] if cells else []
+        view_state = spatial_view_state(lat, lon)
 
         widgets = _base_widgets(view_state)
         if cells:
