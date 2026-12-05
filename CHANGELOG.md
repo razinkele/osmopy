@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.52.0] - 2026-12-05
+
+### Features
+
+- **ui:** quiet Calibration timers while idle; Grid map layers as pure helpers (H1, M3) (d5f7b46)
+
+### Other
+
+- Merge pull request #487 from razinkele/feat/ui-cal-poll-gate-grid-map (116be6b)
+
 ## [1.51.0] - 2026-12-05
 
 ### Other
