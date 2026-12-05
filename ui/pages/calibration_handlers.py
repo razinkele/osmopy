@@ -51,7 +51,10 @@ from ui.pages.calibration_runtime import (
     _make_progress_callback,
     _resolve_optimum_weights,
     _save_run_for_nsga2,
+    calibration_run_record,
     message_poll_tick,
+    pareto_arrays,
+    running_best,
 )
 
 _log = setup_logging("osmose.calibration.ui")
@@ -557,6 +560,11 @@ def register_calibration_handlers(
         algorithm_choice = _shared_algorithm_choice
         pop_size = _shared_pop_size
         generations = _shared_generations
+        objectives_on = {
+            "biomass_rmse": bool(obs_bio),
+            "diet_distance": bool(obs_diet),
+            "banded_loss": {"enabled": banded_enabled},
+        }
 
         problem = OsmoseCalibrationProblem(
             free_params=free_params,
@@ -635,7 +643,7 @@ def register_calibration_handlers(
                     msg_queue.post_surrogate_optimum(optimum)
 
                     msg_queue.post_results(X=samples, F=Y)
-                    history = [float(np.min(Y[: i + 1].sum(axis=1))) for i in range(n_samples)]
+                    history = running_best(Y)
                     for val in history:
                         msg_queue.post_history_append(val)
                     msg_queue.post_status(
@@ -645,38 +653,20 @@ def register_calibration_handlers(
                     from osmose.calibration.history import save_run
 
                     save_run(
-                        {
-                            "version": 1,
-                            "timestamp": _time.strftime("%Y-%m-%dT%H:%M:%S"),
-                            "algorithm": "surrogate",
-                            "settings": {
-                                "population_size": pop_size,
-                                "generations": 0,
-                                "n_parallel": n_parallel,
-                            },
-                            "parameters": [
-                                {
-                                    "key": fp.key,
-                                    "lower": fp.lower_bound,
-                                    "upper": fp.upper_bound,
-                                }
-                                for fp in free_params
-                            ],
-                            "objectives": {
-                                "biomass_rmse": bool(obs_bio),
-                                "diet_distance": bool(obs_diet),
-                                "banded_loss": {"enabled": banded_enabled},
-                            },
-                            "results": {
-                                "best_objective": float(np.min(Y.sum(axis=1))),
-                                "n_evaluations": n_samples,
-                                "duration_seconds": int(_time.time() - _t0),
-                                "objective_names": obj_names,
-                                "convergence": [[i, v] for i, v in enumerate(history)],
-                                "pareto_X": samples.tolist(),
-                                "pareto_F": Y.tolist(),
-                            },
-                        }
+                        calibration_run_record(
+                            algorithm="surrogate",
+                            free_params=free_params,
+                            pop_size=pop_size,
+                            generations=0,
+                            n_parallel=n_parallel,
+                            objectives=objectives_on,
+                            X=samples,
+                            F=Y,
+                            n_evaluations=n_samples,
+                            duration_seconds=int(_time.time() - _t0),
+                            objective_names=obj_names,
+                            convergence=history,
+                        )
                     )
                     msg_queue.post_history_saved()
                 except Exception as exc:
@@ -733,47 +723,26 @@ def register_calibration_handlers(
                     if cancel_event.is_set():
                         msg_queue.post_status("Cancelled.")
                     elif res.F is not None and res.X is not None:
-                        msg_queue.post_results(X=res.X, F=res.F)
-
-                        import time as _time
+                        X, F = pareto_arrays(res.X, res.F)
+                        msg_queue.post_results(X=X, F=F)
 
                         from osmose.calibration.history import save_run
 
                         save_run(
-                            {
-                                "version": 1,
-                                "timestamp": _time.strftime("%Y-%m-%dT%H:%M:%S"),
-                                "algorithm": "nsga2",
-                                "settings": {
-                                    "population_size": pop_size,
-                                    "generations": generations,
-                                    "n_parallel": n_parallel,
-                                },
-                                "parameters": [
-                                    {
-                                        "key": fp.key,
-                                        "lower": fp.lower_bound,
-                                        "upper": fp.upper_bound,
-                                    }
-                                    for fp in free_params
-                                ],
-                                "objectives": {
-                                    "biomass_rmse": bool(obs_bio),
-                                    "diet_distance": bool(obs_diet),
-                                    "banded_loss": {"enabled": banded_enabled},
-                                },
-                                "results": {
-                                    "best_objective": float(np.min(res.F.sum(axis=1))),
-                                    "n_evaluations": pop_size * generations,
-                                    "duration_seconds": int(_time.time() - _t0),
-                                    "objective_names": obj_names,
-                                    "convergence": [
-                                        [i, v] for i, v in enumerate(_local_convergence)
-                                    ],
-                                    "pareto_X": res.X.tolist(),
-                                    "pareto_F": res.F.tolist(),
-                                },
-                            }
+                            calibration_run_record(
+                                algorithm="nsga2",
+                                free_params=free_params,
+                                pop_size=pop_size,
+                                generations=generations,
+                                n_parallel=n_parallel,
+                                objectives=objectives_on,
+                                X=X,
+                                F=F,
+                                n_evaluations=pop_size * generations,
+                                duration_seconds=int(_time.time() - _t0),
+                                objective_names=obj_names,
+                                convergence=_local_convergence,
+                            )
                         )
                         msg_queue.post_history_saved()
                 except Exception as exc:

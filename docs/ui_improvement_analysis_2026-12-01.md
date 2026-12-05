@@ -126,6 +126,17 @@ neither imports back into `grid_helpers`).
 notifications, animation skip and map calls; the view state, base legend, movement layers and
 overlay layer are built by pure functions in `ui/pages/grid_map_layers.py`
 (`tests/test_grid_map_layers.py`).
+*2026-12-05 (fourth step):* the Spatial Results map effect keeps its input reads, the colour
+binning over the series and the map calls; the cell polygons, the filtered data layer and the
+view state are built in `ui/pages/spatial_map_layers.py` (`tests/test_spatial_map_layers.py`;
+identical cells and view state to the old loop on 200 random grids). The Calibration page's
+surrogate and NSGA-II workers each built their history record by hand; both now call
+`calibration_run_record` in `calibration_runtime.py`, and the surrogate's convergence curve is
+`running_best` (`tests/test_calibration_run_record.py`). Found on the way: with a single
+objective (banded loss alone) pymoo returns 1-D `res.X`/`res.F`, so a finished NSGA-II run failed
+while saving its record ("Calibration failed"), and the Pareto chart, best-parameter table and
+validation, which all index `[solution, column]`, could not read it. The worker now reshapes the
+result to one row per solution (`pareto_arrays`) before posting and saving it.
 
 **M4. One global busy state locks everything.** `state.busy` drives the busy pill and makes every
 config tab `inert` (`app.py:772-790`), even for a quick load. *Fix:* `ui.busy_indicators.use()`
@@ -187,8 +198,11 @@ static, and a `panel_conditional` shows the charts once reference points allow i
   `sidebar(open="desktop")` gives with correct ARIA.
 - **L4.** `:focus-visible` only on form controls (`osmose.css:2159,2254-2256`); add a global
   focus ring for pills, header buttons, cards.
+  *Done (quick wins):* one `:focus-visible` ring for pills, header buttons, buttons, links and
+  focusable elements (`osmose.css`, "global focus ring").
 - **L5.** Header actions are `href="#"` anchors opening modals (`app.py:380-382`); make them
   `<button type="button">`.
+  *Done (quick wins):* About, Help and Feedback are `<button type="button">`.
 - **L6.** `session.allow_reconnect()` (1.8.0) would let a long run's page survive a dropped
   connection.
 
