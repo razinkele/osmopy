@@ -1,7 +1,7 @@
 # ui/pages/calibration_runtime.py
 """Calibration run plumbing without Shiny state.
 
-The message queue, worker and weight clamps, the progress callback and the NSGA-II run record
+The message queue, worker and weight clamps, the progress callback and the run records
 (moved out of ``calibration_handlers`` for UI analysis M3).
 """
 
@@ -301,3 +301,66 @@ def _save_run_for_nsga2(payload, X, F, phase: str, param_keys: list[str]) -> Non
         },
     }
     _save_run_safe(record, logger=logger, with_fallback=True)
+
+
+def pareto_arrays(X, F) -> tuple[np.ndarray, np.ndarray]:
+    """``(X, F)`` as 2-D arrays, one row per solution.
+
+    pymoo returns 1-D ``res.X`` and ``res.F`` for a single-objective problem (one best
+    solution), e.g. banded loss alone; every reader of ``cal_X``/``cal_F`` and the run record
+    index them as ``[solution, column]``.
+    """
+    return np.atleast_2d(np.asarray(X, dtype=float)), np.atleast_2d(np.asarray(F, dtype=float))
+
+
+def running_best(F: np.ndarray) -> list[float]:
+    """Best summed objective seen after each evaluation (the surrogate's convergence curve)."""
+    totals = np.asarray(F, dtype=float).sum(axis=1)
+    return np.minimum.accumulate(totals).astype(float).tolist() if totals.size else []
+
+
+def calibration_run_record(
+    *,
+    algorithm: str,
+    free_params: list,
+    pop_size: int,
+    generations: int,
+    n_parallel: int,
+    objectives: dict[str, Any],
+    X: np.ndarray,
+    F: np.ndarray,
+    n_evaluations: int,
+    duration_seconds: int,
+    objective_names: list[str],
+    convergence: list[float],
+    timestamp: str | None = None,
+) -> dict[str, Any]:
+    """The history record the Calibration page saves after a surrogate or NSGA-II run.
+
+    ``objectives`` says which objectives were on (``biomass_rmse``, ``diet_distance``,
+    ``banded_loss``); ``free_params`` are the calibrated parameters with their bounds.
+    """
+    F = np.asarray(F, dtype=float)
+    return {
+        "version": 1,
+        "timestamp": timestamp or time.strftime("%Y-%m-%dT%H:%M:%S"),
+        "algorithm": algorithm,
+        "settings": {
+            "population_size": pop_size,
+            "generations": generations,
+            "n_parallel": n_parallel,
+        },
+        "parameters": [
+            {"key": fp.key, "lower": fp.lower_bound, "upper": fp.upper_bound} for fp in free_params
+        ],
+        "objectives": objectives,
+        "results": {
+            "best_objective": float(np.min(F.sum(axis=1))),
+            "n_evaluations": n_evaluations,
+            "duration_seconds": duration_seconds,
+            "objective_names": objective_names,
+            "convergence": [[i, v] for i, v in enumerate(convergence)],
+            "pareto_X": np.asarray(X, dtype=float).tolist(),
+            "pareto_F": F.tolist(),
+        },
+    }
