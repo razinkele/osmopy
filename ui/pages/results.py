@@ -28,13 +28,6 @@ except ImportError:  # pragma: no cover - pyvis is a declared dependency
 from osmose.logging import setup_logging
 from ui.components.collapsible import collapsible_card_header, expand_tab
 from ui.components.live_figure import live_plotly
-from ui.pages.scenario_diff import scenario_diff_nav_panel, scenario_diff_server
-from ui.state import AppState, get_theme_mode
-from ui.styles import COLOR_DANGER, COLOR_SUCCESS, COLOR_WARNING, STYLE_EMPTY, STYLE_MONO_KEY
-
-_log = setup_logging("osmose.results.ui")
-
-
 from ui.pages.results_helpers import (  # noqa: F401  (moved for UI analysis M3; importers use this module)
     _DIET_META_COLS,
     _OSMOSE_TMP_PREFIXES,
@@ -49,6 +42,11 @@ from ui.pages.results_helpers import (  # noqa: F401  (moved for UI analysis M3;
     make_timeseries_chart,
     network_summary_table,
 )
+from ui.pages.scenario_diff import scenario_diff_nav_panel, scenario_diff_server
+from ui.state import AppState, get_theme_mode
+from ui.styles import COLOR_DANGER, COLOR_SUCCESS, COLOR_WARNING, STYLE_EMPTY, STYLE_MONO_KEY
+
+_log = setup_logging("osmose.results.ui")
 
 
 def results_ui():

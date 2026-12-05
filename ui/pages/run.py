@@ -52,6 +52,16 @@ from ui.components.collapsible import body_collapse_header
 from ui.components.toasts import show_completion_toast
 from ui.pages.grid_helpers import reset_view_widget_for
 from ui.pages.live_movement_render import choose_live_layer, live_legend_widget
+from ui.pages.run_helpers import (  # noqa: F401  (moved for UI analysis M3; importers use this module)
+    RESTART_MODES,
+    _species_choices,
+    copy_data_files,
+    csharp_block_reason,
+    effective_run_config,
+    parse_overrides,
+    restart_run_keys,
+    start_year_block_reason,
+)
 from ui.state import AppState, get_theme_mode
 from ui.styles import STYLE_CONSOLE
 
@@ -82,18 +92,6 @@ async def _await_in_daemon_thread(target) -> tuple:
 
     threading.Thread(target=_body, daemon=True).start()
     return await fut
-
-
-from ui.pages.run_helpers import (  # noqa: F401  (moved for UI analysis M3; importers use this module)
-    RESTART_MODES,
-    _species_choices,
-    copy_data_files,
-    csharp_block_reason,
-    effective_run_config,
-    parse_overrides,
-    restart_run_keys,
-    start_year_block_reason,
-)
 
 
 def run_ui():
