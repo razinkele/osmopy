@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.51.0] - 2026-12-05
+
+### Other
+
+- Merge pull request #485 from razinkele/test/e2e-parallel-isolation (eb1bf27)
+
+### Tests
+
+- **e2e:** isolate Scenario Diff per xdist worker; exact theme checks in the M6 test (aa91ffa)
+
 ## [1.50.0] - 2026-12-05
 
 ### Other
