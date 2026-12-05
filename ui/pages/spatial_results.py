@@ -30,13 +30,6 @@ from ui.pages.grid_helpers import (
     make_spatial_map,
     reset_view_widget_for,
 )
-from ui.pages.spatial_map_layers import (
-    DEFAULT_VIEW_STATE,
-    binned_cells,
-    data_layer,
-    grid_axes,
-    spatial_view_state,
-)
 from ui.pages.spatial_colors import (
     PALETTE_LABELS,
     SCALE_LABELS,
@@ -45,6 +38,13 @@ from ui.pages.spatial_colors import (
     percentile_range,
     series_edges,
     series_values,
+)
+from ui.pages.spatial_map_layers import (
+    DEFAULT_VIEW_STATE,
+    binned_cells,
+    data_layer,
+    grid_axes,
+    spatial_view_state,
 )
 from ui.state import AppState, get_theme_mode
 
