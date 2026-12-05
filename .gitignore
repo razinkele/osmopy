@@ -154,3 +154,4 @@ osmose/engine_cs/bin/
 csharp/**/bin/
 csharp/**/obj/
 BenchmarkDotNet.Artifacts/
+data/_scenario_diff_e2e*/

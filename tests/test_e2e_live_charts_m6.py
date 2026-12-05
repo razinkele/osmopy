@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import pytest
 from playwright.sync_api import Page
+from playwright.sync_api import TimeoutError as PlaywrightTimeoutError
 from shiny.pytest import create_app_fixture
 from shiny.run import ShinyAppProc
 
@@ -23,12 +24,32 @@ app = create_app_fixture("../app.py")
 _T = 30_000
 
 _PAPER = "id => document.querySelector('#' + id + ' .js-plotly-plot')?._fullLayout?.paper_bgcolor"
-# paper_bgcolor of the "osmose" (dark) and "osmose-light" templates (osmose/plotly_theme.py)
+# Exact paper_bgcolor of the "osmose" (dark) and "osmose-light" templates (osmose/plotly_theme.py).
+_THEME = "() => document.documentElement.getAttribute('data-theme')"
 _MATCHES = (
-    "id => { const p = (" + _PAPER + ")(id) || '';"
-    " const dark = document.documentElement.getAttribute('data-theme') === 'dark';"
-    " return p.replace(/\\s/g, '').includes(dark ? '15,25,35' : '255,255,255'); }"
+    "id => { const p = ((" + _PAPER + ")(id) || '').replace(/\\s/g, '');"
+    " return p === ((" + _THEME + ")() === 'dark' ? 'rgba(15,25,35,0)' : 'rgba(255,255,255,0)'); }"
 )
+
+
+def _wait(page: Page, expr: str, output_id: str, step: str) -> None:
+    """``wait_for_function`` whose timeout says what the chart, page and session showed.
+
+    It re-raises Playwright's ``TimeoutError`` (not an AssertionError): CI retries a browser test
+    once with ``--only-rerun TimeoutError``, and that must keep matching.
+    """
+    try:
+        page.wait_for_function(expr, timeout=_T)
+    except PlaywrightTimeoutError as exc:
+        seen = page.evaluate(
+            "id => ({paper: (" + _PAPER + ")(id), theme: (" + _THEME + ")(),"
+            " plots: document.querySelectorAll('#' + id + ' .js-plotly-plot').length,"
+            " connected: !!(window.Shiny && Shiny.shinyapp && Shiny.shinyapp.isConnected()),"
+            " input_theme: window.Shiny && Shiny.shinyapp"
+            " ? Shiny.shinyapp.$inputValues.theme_mode : null})",
+            output_id,
+        )
+        raise PlaywrightTimeoutError(f"{output_id}: {step} timed out; saw {seen}") from exc
 
 
 def _check_in_place(page: Page, output_id: str) -> None:
@@ -36,20 +57,22 @@ def _check_in_place(page: Page, output_id: str) -> None:
     page.wait_for_selector(plot, timeout=_T)
     # The page reports its saved theme only after it connects, so a chart can first show the
     # default template. Take the baseline only once the chart matches the page's theme.
-    page.wait_for_function(f"({_MATCHES})('{output_id}')", timeout=_T)
-    before = page.evaluate(_PAPER, output_id)
+    _wait(page, f"({_MATCHES})('{output_id}')", output_id, "baseline")
+    theme = page.evaluate(_THEME)
     page.locator(plot).evaluate("el => { el.dataset.osmTag = 'first'; }")
     page.click("#themeToggle")
-    page.wait_for_function(
-        f"({_PAPER})('{output_id}') && ({_PAPER})('{output_id}') !== {before!r}", timeout=_T
-    )
+    # Wait for the page to flip AND the chart to follow it: comparing against the baseline colour
+    # alone could also be satisfied (or never satisfied) by a late saved-theme report.
+    flipped = f"({_THEME})() !== {theme!r} && ({_MATCHES})('{output_id}')"
+    _wait(page, flipped, output_id, "theme change")
     assert page.locator(plot).get_attribute("data-osm-tag") == "first", (
         f"{output_id} was rebuilt instead of updated in place"
     )
     page.click("#themeToggle")  # back, so the next chart starts from the same theme
     # The click only starts the server update: wait until it lands, or the next chart's
     # baseline could be read in the wrong theme.
-    page.wait_for_function(f"({_PAPER})('{output_id}') === {before!r}", timeout=_T)
+    back = f"({_THEME})() === {theme!r} && ({_MATCHES})('{output_id}')"
+    _wait(page, back, output_id, "restore")
 
 
 def test_results_analysis_charts_update_in_place(page: Page, app: ShinyAppProc):
