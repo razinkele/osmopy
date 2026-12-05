@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.49.0] - 2026-12-05
+
+### Other
+
+- Merge pull request #481 from razinkele/refactor/ui-m3-results-run (f901b71)
+
+### Refactoring
+
+- **ui:** move Results and Run page helpers into their own modules (M3) (6326704)
+
+### Styling
+
+- **ui:** put the helper re-exports above _log (E402 under the pinned Ruff 0.9.0) (cd2a4bc)
+
 ## [1.48.0] - 2026-12-05
 
 ### Features
