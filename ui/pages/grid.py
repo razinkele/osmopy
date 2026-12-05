@@ -12,7 +12,6 @@ from shiny_deckgl import (  # type: ignore[import-untyped]
     MapWidget,
     compass_widget,
     fullscreen_widget,
-    polygon_layer,
     scale_widget,
     zoom_widget,
 )
@@ -25,7 +24,6 @@ from ui.components.param_form import render_field
 from ui.components.renderer_badge import renderer_badge
 from ui.pages.grid_helpers import (
     _overlay_label,
-    _zoom_for_span,
     build_grid_layers,
     build_movement_cache,
     build_netcdf_grid_layers,
@@ -37,6 +35,12 @@ from ui.pages.grid_helpers import (
     load_netcdf_overlay,
     make_legend,
     reset_view_widget_for,
+)
+from ui.pages.grid_map_layers import (
+    base_legend_entries,
+    grid_view_state,
+    movement_layers,
+    overlay_layer,
 )
 from ui.pages.setup import N_SPECIES_INPUT
 from ui.state import AppState, get_theme_mode, sync_inputs
@@ -598,21 +602,7 @@ def grid_server(input, output, session, state: AppState):
             # OriginalGrid CSV mask convention: value >= 0 ocean, < 0 land.
             overlay_ocean_mask = (mask >= 0) if mask is not None else None
 
-            # Compute view state to fit grid bounds
-            if ul_lat != 0 or ul_lon != 0 or lr_lat != 0 or lr_lon != 0:
-                center_lat = (ul_lat + lr_lat) / 2
-                center_lon = (ul_lon + lr_lon) / 2
-                lat_span = abs(ul_lat - lr_lat)
-                lon_span = abs(lr_lon - ul_lon)
-                span = max(lat_span, lon_span)
-                zoom = _zoom_for_span(span)
-                view_state = {
-                    "latitude": center_lat,
-                    "longitude": center_lon,
-                    "zoom": zoom,
-                }
-            else:
-                view_state = {"latitude": 46.0, "longitude": -4.5, "zoom": 5}
+            view_state = grid_view_state(ul_lat, ul_lon, lr_lat, lr_lon)
 
         # Always use light basemap for grid panel (better land/sea contrast)
         style = CARTO_POSITRON
@@ -620,37 +610,7 @@ def grid_server(input, output, session, state: AppState):
             _map.style = style
             await _map.set_style(session, style)
 
-        # Build legend entries based on which layers are present
-        legend_entries = []
-        for lyr in layers:
-            lid = lyr.get("id", "")
-            if lid == "grid-extent":
-                legend_entries.append(
-                    {
-                        "layer_id": "grid-extent",
-                        "label": "Grid Extent",
-                        "color": [232, 168, 56],
-                        "shape": "line",
-                    }
-                )
-            elif lid == "grid-ocean":
-                legend_entries.append(
-                    {
-                        "layer_id": "grid-ocean",
-                        "label": "Ocean Cells",
-                        "color": [30, 120, 180] if is_dark else [20, 100, 180],
-                        "shape": "rect",
-                    }
-                )
-            elif lid == "grid-land":
-                legend_entries.append(
-                    {
-                        "layer_id": "grid-land",
-                        "label": "Land Cells",
-                        "color": [80, 65, 45] if is_dark else [190, 170, 140],
-                        "shape": "rect",
-                    }
-                )
+        legend_entries = base_legend_entries(layers, is_dark)
 
         # Load overlay data if selected
         try:
@@ -674,30 +634,9 @@ def grid_server(input, output, session, state: AppState):
                     return  # skip update — same maps AND same theme
                 _prev_active_maps.set((active_ids, is_dark))
 
-                for mid in sorted(active_ids):
-                    m = cache[mid]
-                    layer_id = f"movement-{mid}"
-                    layers.append(
-                        polygon_layer(
-                            layer_id,
-                            data=m["cells"],
-                            getPolygon="@@=d.polygon",
-                            getFillColor=m["color"],
-                            getLineColor=[0, 0, 0, 0],
-                            filled=True,
-                            stroked=False,
-                            pickable=True,
-                        )
-                    )
-                    age_suffix = f" ({m['age_range']})" if m["age_range"] else ""
-                    legend_entries.append(
-                        {
-                            "layer_id": layer_id,
-                            "label": f"{m['label']}{age_suffix}",
-                            "color": m["color"][:3],
-                            "shape": "rect",
-                        }
-                    )
+                anim_layers, anim_legend = movement_layers(cache, active_ids)
+                layers.extend(anim_layers)
+                legend_entries.extend(anim_legend)
 
         elif overlay != _OVERLAY_GRID_EXTENT:
             # Validate overlay value is within the config directory (server-side check
@@ -745,27 +684,11 @@ def grid_server(input, output, session, state: AppState):
                     ocean_mask=overlay_ocean_mask,
                 )
                 if cells:
-                    layers.append(
-                        polygon_layer(
-                            "grid-overlay",
-                            data=cells,
-                            getPolygon="@@=d.polygon",
-                            getFillColor="@@=d.fill",
-                            getLineColor=[0, 0, 0, 0],
-                            filled=True,
-                            stroked=False,
-                            pickable=True,
-                        )
-                    )
                     overlay_label = nc_var.replace("_", " ").title() if nc_var else "Overlay Data"
-                    legend_entries.append(
-                        {
-                            "layer_id": "grid-overlay",
-                            "label": overlay_label,
-                            "color": [0, 170, 180],  # mid-range cyan
-                            "shape": "rect",
-                        }
-                    )
+                    # mid-range cyan
+                    layer, entry = overlay_layer(cells, overlay_label, [0, 170, 180])
+                    layers.append(layer)
+                    legend_entries.append(entry)
             elif overlay_file.suffix == ".csv":
                 csv_cells = load_csv_overlay(
                     overlay_file,
@@ -778,26 +701,11 @@ def grid_server(input, output, session, state: AppState):
                     nc_data=nc_data,
                 )
                 if csv_cells:
-                    layers.append(
-                        polygon_layer(
-                            "grid-overlay",
-                            data=csv_cells,
-                            getPolygon="@@=d.polygon",
-                            getFillColor="@@=d.fill",
-                            getLineColor=[0, 0, 0, 0],
-                            filled=True,
-                            stroked=False,
-                            pickable=True,
-                        )
+                    layer, entry = overlay_layer(
+                        csv_cells, _overlay_label(overlay_file.name), [30, 180, 120]
                     )
-                    legend_entries.append(
-                        {
-                            "layer_id": "grid-overlay",
-                            "label": _overlay_label(overlay_file.name),
-                            "color": [30, 180, 120],
-                            "shape": "rect",
-                        }
-                    )
+                    layers.append(layer)
+                    legend_entries.append(entry)
 
         widgets = [
             fullscreen_widget(placement="top-left"),
