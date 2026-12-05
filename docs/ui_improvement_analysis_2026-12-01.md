@@ -43,6 +43,14 @@ invalidations/s, idle or not, on the shared production host.
 *Fix:* one drain loop, active only while a run is in flight (gate on the run token / busy flag,
 `reactive.invalidate_later` inside it); completion via `ExtendedTask` (see H2). Quick win.
 
+*Follow-up (2026-12-05, Calibration page):* the Calibration page had the same pattern: its
+message poll returned the time every 0.5 s and the task-button reset effect re-armed a 1 s timer
+whatever it tracked, so each browser cost three invalidations a second while idle. The poll now
+ticks only while a message waits (`message_poll_tick`), and the reset effect re-arms only while a
+run thread is tracked; tracking a new thread wakes it through a reactive tick. Checked by
+`tests/test_calibration_idle_timers.py` and by a browser test that runs and stops calibration
+twice in one session (`tests/test_e2e_calibration_task_button.py`; it fails without the wake-up).
+
 **H2. Two different long-running-work patterns.** ✔
 Runs use a hand-rolled thread + queue + poll and disable buttons manually (`run.py:63-66,
 1026-1043`); calibration already uses `input_task_button` + `extended_task`
@@ -114,6 +122,10 @@ and NSGA-II run record live in `ui/pages/calibration_runtime.py` (`calibration_h
 read). `grid_helpers.py` (1,263 → 695) is split by area: `grid_overlays.py` (CSV/NetCDF
 overlays), `grid_movement.py` (movement maps) and `grid_common.py` (the primitives both use, so
 neither imports back into `grid_helpers`).
+*2026-12-05 (third step):* the Grid map effect (`update_grid_map`) keeps its input reads,
+notifications, animation skip and map calls; the view state, base legend, movement layers and
+overlay layer are built by pure functions in `ui/pages/grid_map_layers.py`
+(`tests/test_grid_map_layers.py`).
 
 **M4. One global busy state locks everything.** `state.busy` drives the busy pill and makes every
 config tab `inert` (`app.py:772-790`), even for a quick load. *Fix:* `ui.busy_indicators.use()`

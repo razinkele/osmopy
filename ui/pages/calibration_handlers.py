@@ -51,6 +51,7 @@ from ui.pages.calibration_runtime import (
     _make_progress_callback,
     _resolve_optimum_weights,
     _save_run_for_nsga2,
+    message_poll_tick,
 )
 
 _log = setup_logging("osmose.calibration.ui")
@@ -413,10 +414,18 @@ def register_calibration_handlers(
     # an ExtendedTask); each button stays busy until ITS thread exits, however the run ends
     # (results, error, Stop, a preflight modal dismissed), so it can never stick disabled.
     _task_threads: dict[str, threading.Thread] = {}
+    # Wakes _reset_finished_task_buttons when a thread is tracked: that effect re-arms its timer
+    # only while threads remain, so after the last one exits nothing else would start it again.
+    # Set from a plain counter, never .get(): _track_task_button can run inside the message
+    # poll (a preflight result starts the optimisation), which must not depend on this value.
+    _task_tick = reactive.value(0)
+    _task_count = [0]
 
     def _track_task_button(button_id: str, thread: threading.Thread) -> None:
         _task_threads[button_id] = thread
         ui.update_task_button(button_id, state="busy")
+        _task_count[0] += 1
+        _task_tick.set(_task_count[0])
 
     def _release_if_no_thread(button_id: str):
         # The client marks a task button busy on click; a handler that returns early
@@ -434,13 +443,15 @@ def register_calibration_handlers(
 
     @reactive.effect
     def _reset_finished_task_buttons():
-        reactive.invalidate_later(1.0)
+        _task_tick()
         for button_id, thread in list(_task_threads.items()):
             if not thread.is_alive():
                 del _task_threads[button_id]
                 ui.update_task_button(button_id, state="ready")
+        if _task_threads:  # idle: no timer (it used to tick every second regardless; H1)
+            reactive.invalidate_later(1.0)
 
-    @reactive.poll(lambda: time.time(), interval_secs=0.5)
+    @reactive.poll(lambda: message_poll_tick(msg_queue, time.time()), interval_secs=0.5)
     def _poll_cal_messages():
         msgs = msg_queue.drain()
         for kind, payload in msgs:

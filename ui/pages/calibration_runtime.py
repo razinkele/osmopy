@@ -59,6 +59,10 @@ class CalibrationMessageQueue:
     def post_surrogate_optimum(self, optimum) -> None:
         self._q.put(("surrogate_optimum", optimum))
 
+    def pending(self) -> bool:
+        """True while a message waits to be drained (the poll's idle gate reads this)."""
+        return not self._q.empty()
+
     def drain(self) -> list[tuple]:
         msgs = []
         while True:
@@ -67,6 +71,17 @@ class CalibrationMessageQueue:
             except _queue_mod.Empty:
                 break
         return msgs
+
+
+def message_poll_tick(msg_queue: CalibrationMessageQueue, now: float) -> float:
+    """The calibration message poll's check value: ``now`` while a message waits, else 0.0.
+
+    The poll re-runs its drain only when this value changes, so an idle page (nothing queued)
+    returns the same constant every 0.5 s and never invalidates. It used to return the time
+    unconditionally: two invalidations a second per connected browser, idle or not
+    (docs/ui_improvement_analysis_2026-12-01.md, H1 on the Calibration page).
+    """
+    return now if msg_queue.pending() else 0.0
 
 
 def _clamp_int(value: int, lo: int, hi: int, name: str) -> int:
