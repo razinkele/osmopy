@@ -9,7 +9,7 @@ from __future__ import annotations
 import plotly.graph_objects as go
 from shiny import reactive, render, ui
 from shiny.types import SilentException
-from shinywidgets import output_widget, render_plotly
+from shinywidgets import output_widget
 
 from osmose.calibration.sobol_io import (
     influential_keys,
@@ -19,6 +19,7 @@ from osmose.calibration.sobol_io import (
     rows_to_csv,
 )
 from osmose.logging import setup_logging
+from ui.components.live_figure import live_plotly
 from ui.pages.calibration_charts import make_sobol_tornado
 from ui.state import AppState
 from ui.styles import STYLE_MONO_KEY
@@ -133,8 +134,8 @@ def sensitivity_explorer_server(input, output, session, state: AppState):
         choices = {str(i): (names[i] if names and i < len(names) else f"obj_{i}") for i in range(n)}
         return ui.input_select("sens_objective", "Objective", choices=choices, selected="0")
 
-    @render_plotly
-    def sens_tornado():
+    @reactive.calc
+    def _sens_tornado_figure():
         if _result() is None:
             return go.Figure().update_layout(title=_EMPTY_MSG, template=_tpl(input))
         return make_sobol_tornado(
@@ -143,6 +144,11 @@ def sensitivity_explorer_server(input, output, session, state: AppState):
             threshold=float(_safe(input.sens_threshold, 0.05) or 0.05),
             template=_tpl(input),
         )
+
+    # Rendered once, then updated in place (UI analysis M6).
+    live_plotly(
+        "sens_tornado", _sens_tornado_figure, lambda: go.Figure(layout={"template": _tpl(input)})
+    )
 
     @render.ui
     def sens_table():

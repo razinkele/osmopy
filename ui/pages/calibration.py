@@ -11,7 +11,7 @@ import plotly.graph_objects as go
 from shiny import reactive, render, ui
 from shiny.render import DataGrid
 from shiny.types import SilentException
-from shinywidgets import output_widget, render_plotly
+from shinywidgets import output_widget
 
 from osmose.calibration.pareto import (
     apply_solution_overrides,
@@ -21,6 +21,7 @@ from osmose.calibration.pareto import (
 )
 from ui.components.collapsible import collapsible_card_header, expand_tab
 from ui.components.config_diff import classify_config_diffs
+from ui.components.live_figure import live_plotly
 from ui.pages.calibration_charts import (
     make_convergence_chart,
     make_correlation_chart,
@@ -464,9 +465,16 @@ def calibration_server(input, output, session, state: AppState):
     def weights_inputs():
         return _render_weights_inputs(input.cal_optimum_mode(), surrogate_optimum.get())
 
-    @render_plotly
-    def surrogate_pareto_scatter():
+    @reactive.calc
+    def _surrogate_pareto_scatter_figure():
         return _render_pareto_scatter(surrogate_optimum.get(), tmpl=_tmpl())
+
+    # Rendered once, then updated in place (UI analysis M6).
+    live_plotly(
+        "surrogate_pareto_scatter",
+        _surrogate_pareto_scatter_figure,
+        lambda: go.Figure(layout={"template": _tmpl()}),
+    )
 
     @render.data_frame
     def surrogate_pareto_table():
@@ -510,8 +518,8 @@ def calibration_server(input, output, session, state: AppState):
         ]
         return ui.div(*checkboxes)
 
-    @render_plotly
-    def convergence_chart():
+    @reactive.calc
+    def _convergence_chart_figure():
         # Read the active checkpoint to derive (optimizer, phase) for the
         # best-ever reference line. _scan_results_dir is module-level and
         # importable; _live_snapshot is a @reactive.poll local to
@@ -538,8 +546,15 @@ def calibration_server(input, output, session, state: AppState):
             phase=ph,
         )
 
-    @render_plotly
-    def pareto_chart():
+    # Rendered once, then updated in place (UI analysis M6).
+    live_plotly(
+        "convergence_chart",
+        _convergence_chart_figure,
+        lambda: go.Figure(layout={"template": _tmpl()}),
+    )
+
+    @reactive.calc
+    def _pareto_chart_figure():
         F = cal_F.get()
         if F is None:
             return go.Figure().update_layout(
@@ -548,8 +563,13 @@ def calibration_server(input, output, session, state: AppState):
         obj_labels = [f"Obj {i + 1}" for i in range(F.shape[1])]
         return make_pareto_chart(F, obj_labels, tmpl=_tmpl())
 
-    @render_plotly
-    def correlation_chart():
+    # Rendered once, then updated in place (UI analysis M6).
+    live_plotly(
+        "pareto_chart", _pareto_chart_figure, lambda: go.Figure(layout={"template": _tmpl()})
+    )
+
+    @reactive.calc
+    def _correlation_chart_figure():
         X = cal_X.get()
         F = cal_F.get()
         names = cal_param_names.get()
@@ -558,6 +578,13 @@ def calibration_server(input, output, session, state: AppState):
                 title="Parameter Correlations (run calibration first)", template=_tmpl()
             )
         return make_correlation_chart(X, F, names, tmpl=_tmpl())
+
+    # Rendered once, then updated in place (UI analysis M6).
+    live_plotly(
+        "correlation_chart",
+        _correlation_chart_figure,
+        lambda: go.Figure(layout={"template": _tmpl()}),
+    )
 
     @render.ui
     def best_params_table():
@@ -717,8 +744,8 @@ def calibration_server(input, output, session, state: AppState):
         choices = {str(i): name for i, name in enumerate(result["objective_names"])}
         return ui.input_select("cal_sens_objective", "Objective", choices=choices)
 
-    @render_plotly
-    def sensitivity_chart():
+    @reactive.calc
+    def _sensitivity_chart_figure():
         result = sensitivity_result.get()
         if result is None:
             return go.Figure().update_layout(title="Sensitivity (click Run)", template=_tmpl())
@@ -729,6 +756,13 @@ def calibration_server(input, output, session, state: AppState):
             except (AttributeError, ValueError, TypeError):
                 selected = 0
         return make_sensitivity_chart(result, tmpl=_tmpl(), selected_objective=selected)
+
+    # Rendered once, then updated in place (UI analysis M6).
+    live_plotly(
+        "sensitivity_chart",
+        _sensitivity_chart_figure,
+        lambda: go.Figure(layout={"template": _tmpl()}),
+    )
 
     @render.ui
     def history_banner():

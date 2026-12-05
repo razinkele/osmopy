@@ -146,6 +146,10 @@ way a hidden `@render_plotly` is, so without the gate every converted chart was 
 start. Still on `@render_plotly`: the calibration, sensitivity and remaining Fisheries charts
 (the Kobe pair lives inside a re-rendered panel). M5's accordion groups were already in place
 (`render_species_params`), so M5 is complete.
+*2026-12-05 (third batch):* the five calibration charts, the Sensitivity tornado and the Fisheries
+F/M, Kobe and B/Bmsy charts use it too, so no page chart is on `@render_plotly` any more. The Kobe
+pair used to sit inside a `@render.ui` card that was rebuilt on every view change; the card is now
+static, and a `panel_conditional` shows the charts once reference points allow it. M6 is complete.
 
 ## Low
 
