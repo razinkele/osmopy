@@ -9,7 +9,10 @@ from __future__ import annotations
 
 import logging
 import queue as _queue_mod
+import subprocess
+import tempfile
 import time
+from collections.abc import Callable
 from datetime import UTC
 from pathlib import Path
 from typing import Any
@@ -364,3 +367,102 @@ def calibration_run_record(
             "pareto_F": F.tolist(),
         },
     }
+
+
+# ── Worker inputs (UI analysis M3, fifth step) ──────────────────────────────────────────────
+# The calibration, validation and sensitivity handlers each staged the config, resolved the
+# optional JAR and (two of them) evaluated samples by hand.
+
+# What a failed model run raises inside a worker; one sample failing does not stop the batch.
+SAMPLE_FAILURES: tuple[type[BaseException], ...] = (
+    subprocess.TimeoutExpired,
+    subprocess.CalledProcessError,
+    FileNotFoundError,
+    OSError,
+)
+
+
+def optional_jar(jar_path: str | Path) -> Path | None:
+    """The Java JAR when it exists, else None: only the opt-in Java engine needs it, so the
+    default Python engine runs without one."""
+    path = Path(jar_path)
+    return path if path.exists() else None
+
+
+def stage_calibration_config(
+    config: dict[str, str],
+    source_dir: Path | None,
+    case_map: dict[str, str] | None,
+    *,
+    prefix: str,
+    copy_data_files: Callable[[dict[str, str], Path, Path], Any],
+) -> tuple[Path, Path]:
+    """Write ``config`` into a fresh work directory and copy its data files beside it.
+
+    Returns ``(work_dir, base_config)``: the directory the problem runs in and the master
+    file every evaluation starts from (``<work_dir>/config/osm_all-parameters.csv``).
+    """
+    from osmose.config.writer import OsmoseConfigWriter
+
+    work_dir = Path(tempfile.mkdtemp(prefix=prefix))
+    config_dir = work_dir / "config"
+    OsmoseConfigWriter().write(config, config_dir, key_case_map=case_map)
+    if source_dir and source_dir.is_dir():
+        copy_data_files(config, source_dir, config_dir)
+    return work_dir, config_dir / "osm_all-parameters.csv"
+
+
+def top_candidates(X: np.ndarray, F: np.ndarray, top_n: int) -> np.ndarray:
+    """The ``top_n`` solutions with the lowest summed objective, best first."""
+    order = np.argsort(np.asarray(F, dtype=float).sum(axis=1))[:top_n]
+    return np.asarray(X)[order]
+
+
+def history_view(data: dict[str, Any]) -> dict[str, Any]:
+    """What the Calibration page shows for a saved run (``osmose.calibration.history``).
+
+    ``parameters`` is a list of full keys (live writers) or of ``{"key", ...}`` dicts (older
+    records). Only NSGA-II runs carry a front: without ``pareto_X``/``pareto_F``, X and F are
+    None.
+    """
+    res = data.get("results", {})
+    keys = [p if isinstance(p, str) else p["key"] for p in data.get("parameters", [])]
+    has_front = "pareto_X" in res and "pareto_F" in res
+    return {
+        "keys": keys,
+        "names": [k.split(".")[-1] for k in keys],
+        "X": np.array(res["pareto_X"]) if has_front else None,
+        "F": np.array(res["pareto_F"]) if has_front else None,
+        "convergence": [v for _, v in res.get("convergence", [])],
+        "banner": f"Viewing historical run from {data['timestamp']}",
+    }
+
+
+def evaluate_sensitivity_samples(
+    problem, keys: list[str], samples: np.ndarray, n_obj: int
+) -> np.ndarray:
+    """Run every sample through ``problem``; returns ``(n_samples, n_obj)`` objective values.
+
+    A sample whose run fails (``SAMPLE_FAILURES``) scores ``inf`` in every objective; each
+    run's files are removed after it, failed or not.
+    """
+    Y = np.zeros((samples.shape[0], n_obj))
+    for idx, row in enumerate(samples):
+        overrides = {keys[j]: str(row[j]) for j in range(len(keys))}
+        try:
+            result = problem._run_single(overrides, run_id=idx)
+            Y[idx, :] = result[:n_obj]
+        except SAMPLE_FAILURES as exc:
+            _log.warning("Sensitivity sample %d failed: %s", idx, exc)
+            Y[idx, :] = float("inf")
+        finally:
+            problem.cleanup_run(idx)
+    return Y
+
+
+def failed_samples(Y: np.ndarray, max_fraction: float = 0.1) -> tuple[int, bool]:
+    """``(n_failed, too_many)``: rows with any ``inf``, and whether they exceed the fraction
+    beyond which a sensitivity analysis is not worth reporting."""
+    Y = np.asarray(Y, dtype=float)
+    n_failed = int(np.isinf(Y.reshape(len(Y), -1)).any(axis=1).sum()) if len(Y) else 0
+    return n_failed, n_failed > len(Y) * max_fraction

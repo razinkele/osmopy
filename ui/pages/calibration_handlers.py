@@ -8,8 +8,6 @@ import html
 import logging
 import os
 import stat
-import subprocess
-import tempfile
 import threading
 import time
 from pathlib import Path
@@ -28,7 +26,11 @@ from osmose.calibration.checkpoint import (
 )
 from osmose.calibration.objectives import BiomassRMSEObjective, DietDistanceObjective
 from osmose.logging import setup_logging
-from ui.components.toasts import pareto_front_size, show_completion_toast
+from ui.components.toasts import (
+    pareto_front_size,
+    show_calibration_outcome,
+    show_completion_toast,
+)
 from ui.pages.calibration_helpers import (  # noqa: F401 - re-exported for existing imports
     _aria_for_state,
     _build_param_rows,
@@ -44,6 +46,7 @@ from ui.pages.calibration_helpers import (  # noqa: F401 - re-exported for exist
     get_calibratable_params,
 )
 from ui.pages.calibration_runtime import (
+    SAMPLE_FAILURES,
     CalibrationMessageQueue,
     _all_picklable,
     _clamp_int,
@@ -52,9 +55,15 @@ from ui.pages.calibration_runtime import (
     _resolve_optimum_weights,
     _save_run_for_nsga2,
     calibration_run_record,
+    evaluate_sensitivity_samples,
+    failed_samples,
+    history_view,
     message_poll_tick,
+    optional_jar,
     pareto_arrays,
     running_best,
+    stage_calibration_config,
+    top_candidates,
 )
 
 _log = setup_logging("osmose.calibration.ui")
@@ -489,13 +498,15 @@ def register_calibration_handlers(
                     surrogate_status.set(f"history persist failed: {e}")
             elif kind == "error":
                 surrogate_status.set(f"Failed: {payload}")
-                ui.notification_show(f"Calibration error: {payload}", type="error", duration=15)
+                show_calibration_outcome(kind, payload)
             elif kind == "sensitivity":
                 sensitivity_result.set(payload)
+                show_calibration_outcome(kind, payload)
             elif kind == "history_saved":
                 history_trigger.set(history_trigger.get() + 1)
             elif kind == "validation":
                 validation_result.set(payload)
+                show_calibration_outcome(kind, payload)
             elif kind == "preflight":
                 preflight_result.set(payload)
                 modal = build_preflight_modal(payload)
@@ -613,12 +624,7 @@ def register_calibration_handlers(
                             result = problem._run_single(overrides, run_id=idx)
                             for k in range(n_obj):
                                 Y[idx, k] = result[k]
-                        except (
-                            subprocess.TimeoutExpired,
-                            subprocess.CalledProcessError,
-                            FileNotFoundError,
-                            OSError,
-                        ) as exc:
+                        except SAMPLE_FAILURES as exc:
                             _log.error("Surrogate sample %d/%d failed: %s", idx + 1, n_samples, exc)
                             Y[idx, :] = float("inf")
                             msg_queue.post_status(f"Sample {idx + 1}/{n_samples} failed: {exc}")
@@ -774,12 +780,7 @@ def register_calibration_handlers(
             )
             return
 
-        # JAR is only needed for the opt-in Java engine backend; the Python
-        # engine (default) runs entirely in-process. Resolve the state value
-        # to an existing Path or None so downstream callers don't assume a
-        # JAR exists.
-        _raw_jar = Path(state.jar_path.get())
-        jar_path = _raw_jar if _raw_jar.exists() else None
+        jar_path = optional_jar(state.jar_path.get())  # only the Java engine needs one
 
         obs_bio = input.observed_biomass()
         obs_diet = input.observed_diet()
@@ -798,26 +799,23 @@ def register_calibration_handlers(
 
         import pandas as pd
 
-        from osmose.config.writer import OsmoseConfigWriter
-
         # Reset banded-loss shared state — stale values from a prior run would
         # cause the NSGA-II checkpoint to write stale residuals/targets.
         _shared_banded_residuals_accessor = None
         _shared_banded_targets_dict = None
 
         free_params = build_free_params(selected)
-        work_dir = Path(tempfile.mkdtemp(prefix="osmose_cal_"))
-
-        writer = OsmoseConfigWriter()
-        config_dir = work_dir / "config"
         with reactive.isolate():
             current_config = state.config.get()
             source_dir = state.config_dir.get()
             case_map = state.key_case_map.get()
-        writer.write(current_config, config_dir, key_case_map=case_map)
-        if source_dir and source_dir.is_dir():
-            copy_data_files(current_config, source_dir, config_dir)
-        base_config = config_dir / "osm_all-parameters.csv"
+        work_dir, base_config = stage_calibration_config(
+            current_config,
+            source_dir,
+            case_map,
+            prefix="osmose_cal_",
+            copy_data_files=copy_data_files,
+        )
 
         objective_fns = []
         if obs_bio:
@@ -999,32 +997,26 @@ def register_calibration_handlers(
         n_seeds = int(input.cal_val_seeds())
         seeds = list(range(n_seeds))
 
-        order = np.argsort(F.sum(axis=1))[:top_n]
-        candidates = X[order]
+        candidates = top_candidates(X, F, top_n)
 
         selected = collect_selected_params(input, state)
         param_keys = [p["key"] for p in selected]
 
-        # JAR is only required by the opt-in Java engine; fall back to None
-        # when the configured path is missing so validation works on the
-        # default Python engine.
-        _raw_jar = Path(state.jar_path.get())
-        jar_path = _raw_jar if _raw_jar.exists() else None
+        jar_path = optional_jar(state.jar_path.get())
         with reactive.isolate():
             current_config = state.config.get()
             source_dir = state.config_dir.get()
             case_map = state.key_case_map.get()
 
         from osmose.calibration.problem import OsmoseCalibrationProblem
-        from osmose.config.writer import OsmoseConfigWriter
 
-        work_dir = Path(tempfile.mkdtemp(prefix="osmose_val_"))
-        writer = OsmoseConfigWriter()
-        config_dir = work_dir / "config"
-        writer.write(current_config, config_dir, key_case_map=case_map)
-        if source_dir and source_dir.is_dir():
-            copy_data_files(current_config, source_dir, config_dir)
-        base_config = config_dir / "osm_all-parameters.csv"
+        work_dir, base_config = stage_calibration_config(
+            current_config,
+            source_dir,
+            case_map,
+            prefix="osmose_val_",
+            copy_data_files=copy_data_files,
+        )
 
         free_params = build_free_params(selected)
         problem = OsmoseCalibrationProblem(
@@ -1094,26 +1086,13 @@ def register_calibration_handlers(
             delete_id = f"btn_delete_run_{i}"
             try:
                 if getattr(input, load_id)():
-                    data = load_run(Path(run["path"]))
-                    res = data.get("results", {})
-                    # `parameters` may be a list of full-key strings (live writers)
-                    # or a list of {"key", ...} dicts (fixture / older schema).
-                    keys = [
-                        p if isinstance(p, str) else p["key"] for p in data.get("parameters", [])
-                    ]
-                    cal_param_keys.set(keys)
-                    cal_param_names.set([k.split(".")[-1] for k in keys])
-                    # A multi-objective front is only present for NSGA-II runs;
-                    # single-objective (DE/CMA-ES) runs have no pareto_X/pareto_F.
-                    if "pareto_X" in res and "pareto_F" in res:
-                        cal_X.set(np.array(res["pareto_X"]))
-                        cal_F.set(np.array(res["pareto_F"]))
-                    else:
-                        cal_X.set(None)
-                        cal_F.set(None)
-                    conv = res.get("convergence", [])
-                    cal_history.set([v for _, v in conv])
-                    history_banner_text.set(f"Viewing historical run from {data['timestamp']}")
+                    view = history_view(load_run(Path(run["path"])))
+                    cal_param_keys.set(view["keys"])
+                    cal_param_names.set(view["names"])
+                    cal_X.set(view["X"])
+                    cal_F.set(view["F"])
+                    cal_history.set(view["convergence"])
+                    history_banner_text.set(view["banner"])
                     validation_result.set(None)
             except (SilentException, AttributeError):
                 pass
@@ -1134,7 +1113,6 @@ def register_calibration_handlers(
         from osmose.calibration.problem import OsmoseCalibrationProblem
         from osmose.calibration.sensitivity import SensitivityAnalyzer
         from osmose.calibration.sobol_io import save_sobol_result
-        from osmose.config.writer import OsmoseConfigWriter
 
         selected = collect_selected_params(input, state)
         if not selected:
@@ -1143,10 +1121,7 @@ def register_calibration_handlers(
             )
             return
 
-        # Same rationale as handle_start_cal: Python engine is the default,
-        # JAR is optional.
-        _raw_jar = Path(state.jar_path.get())
-        jar_path = _raw_jar if _raw_jar.exists() else None
+        jar_path = optional_jar(state.jar_path.get())
 
         param_names = [p["key"] for p in selected]
         param_bounds = [(p["lower"], p["upper"]) for p in selected]
@@ -1166,13 +1141,13 @@ def register_calibration_handlers(
         def run_sensitivity():
             try:
                 samples = analyzer.generate_samples(n_base=64)
-                sens_work_dir = Path(tempfile.mkdtemp(prefix="osmose_sens_"))
-                sens_writer = OsmoseConfigWriter()
-                config_dir = sens_work_dir / "config"
-                sens_writer.write(sens_config, config_dir, key_case_map=sens_case_map)
-                if sens_source_dir and sens_source_dir.is_dir():
-                    copy_data_files(sens_config, sens_source_dir, config_dir)
-                base_config = config_dir / "osm_all-parameters.csv"
+                sens_work_dir, base_config = stage_calibration_config(
+                    sens_config,
+                    sens_source_dir,
+                    sens_case_map,
+                    prefix="osmose_sens_",
+                    copy_data_files=copy_data_files,
+                )
 
                 objective_fns_sens = []
                 obj_names_sens = []
@@ -1183,12 +1158,6 @@ def register_calibration_handlers(
                     obj_names_sens.append("Biomass RMSE")
 
                 n_obj_sens = max(1, len(objective_fns_sens))
-                Y = (
-                    np.zeros((samples.shape[0], n_obj_sens))
-                    if n_obj_sens > 1
-                    else np.zeros(samples.shape[0])
-                )
-
                 prob = OsmoseCalibrationProblem(
                     free_params=build_free_params(selected),
                     objective_fns=objective_fns_sens or [lambda r: 0.0],
@@ -1196,38 +1165,17 @@ def register_calibration_handlers(
                     jar_path=jar_path,
                     work_dir=sens_work_dir,
                 )
-                for idx, row in enumerate(samples):
-                    overrides = {selected[j]["key"]: str(row[j]) for j in range(len(selected))}
-                    try:
-                        result = prob._run_single(overrides, run_id=idx)
-                        if n_obj_sens > 1:
-                            for k in range(n_obj_sens):
-                                Y[idx, k] = result[k]
-                        else:
-                            Y[idx] = result[0]
-                    except (
-                        subprocess.TimeoutExpired,
-                        subprocess.CalledProcessError,
-                        FileNotFoundError,
-                        OSError,
-                    ) as exc:
-                        _log.warning("Sensitivity sample %d failed: %s", idx, exc)
-                        if n_obj_sens > 1:
-                            Y[idx, :] = float("inf")
-                        else:
-                            Y[idx] = float("inf")
-                    finally:
-                        prob.cleanup_run(idx)
-
-                inf_mask = np.isinf(Y).any(axis=1) if Y.ndim > 1 else np.isinf(Y)
-                n_inf = int(inf_mask.sum())
-                if n_inf > len(Y) * 0.1:
+                Y = evaluate_sensitivity_samples(
+                    prob, [p["key"] for p in selected], samples, n_obj_sens
+                )
+                n_inf, too_many = failed_samples(Y)
+                if too_many:
                     msg_queue.post_error(
                         f"Sensitivity aborted: {n_inf}/{len(Y)} samples failed (>10% threshold)"
                     )
                     return
 
-                Y_1d = Y.sum(axis=1) if Y.ndim > 1 else Y
+                Y_1d = Y.sum(axis=1)
                 sens_result = analyzer.analyze(Y_1d)
                 try:
                     save_sobol_result(
