@@ -83,6 +83,94 @@ def _compare_run_choices(runs) -> dict[str, str]:
 # ---------------------------------------------------------------------------
 
 
+# The value column each result type is plotted from (a type not listed is its own column).
+RESULT_VALUE_COLUMNS: dict[str, str] = {
+    "biomass": "biomass",
+    "abundance": "abundance",
+    "yield": "yield",
+    "mortality": "mortality",
+    "trophic": "meanTL",
+    "biomass_by_age": "value",
+    "biomass_by_size": "value",
+    "biomass_by_tl": "value",
+    "abundance_by_age": "value",
+    "abundance_by_size": "value",
+    "yield_by_age": "value",
+    "yield_by_size": "value",
+    "yield_n": "yieldN",
+    "carbon_faecal": "carbonFaecal",
+    "carbon_carcass": "carbonCarcass",
+    "mortality_rate": "value",
+    "size_spectrum": "abundance",
+}
+
+RESULT_TITLES: dict[str, str] = {
+    "biomass": "Biomass",
+    "abundance": "Abundance",
+    "yield": "Yield (Catch)",
+    "mortality": "Mortality",
+    "trophic": "Mean Trophic Level",
+    "biomass_by_age": "Biomass by Age",
+    "biomass_by_size": "Biomass by Size",
+    "biomass_by_tl": "Biomass by Trophic Level",
+    "abundance_by_age": "Abundance by Age",
+    "abundance_by_size": "Abundance by Size",
+    "yield_by_age": "Yield by Age",
+    "yield_by_size": "Yield by Size",
+    "yield_n": "Catch Numbers",
+    "carbon_faecal": "Carbon Flux, Faecal Pellets (t C)",
+    "carbon_carcass": "Carbon Flux, Carcasses (t C)",
+    "mortality_rate": "Mortality by Source",
+    "size_spectrum": "Size Spectrum",
+    "sheldon_spectrum": "Sheldon (Mass) Spectrum",
+    "abc_curve": "ABC (W-statistic)",
+}
+
+# Distribution outputs, drawn as stacked areas.
+STRUCTURED_RESULT_TYPES: frozenset[str] = frozenset(
+    {
+        "biomass_by_age",
+        "biomass_by_size",
+        "biomass_by_tl",
+        "abundance_by_age",
+        "abundance_by_size",
+        "yield_by_age",
+        "yield_by_size",
+    }
+)
+
+
+def result_value_column(rtype: str) -> str:
+    return RESULT_VALUE_COLUMNS.get(rtype, rtype)
+
+
+def result_title(rtype: str) -> str:
+    return RESULT_TITLES.get(rtype, rtype.title())
+
+
+def results_figure_kind(rtype: str, ensemble: bool, ensemble_types) -> str:
+    """Which figure the Results chart draws for ``rtype``.
+
+    One of ``ensemble`` (replicate mean with CI bands), ``diet`` (a placeholder: the diet is the
+    heatmap below), ``structured`` (stacked area), ``mortality_rate``, ``size_spectrum``,
+    ``community`` (Sheldon spectrum or ABC, computed from the run directory rather than the
+    loaded results) or ``timeseries``. ``ensemble`` is chosen only when ensemble mode is on and
+    the type has replicate aggregation; with no replicate data the caller asks again with
+    ``ensemble=False``.
+    """
+    if ensemble and rtype in ensemble_types:
+        return "ensemble"
+    if rtype == "diet":
+        return "diet"
+    if rtype in STRUCTURED_RESULT_TYPES:
+        return "structured"
+    if rtype in ("mortality_rate", "size_spectrum"):
+        return rtype
+    if rtype in ("sheldon_spectrum", "abc_curve"):
+        return "community"
+    return "timeseries"
+
+
 def _tpl(input=None) -> str:
     """Return the Plotly template name for the current theme."""
     if input is None:

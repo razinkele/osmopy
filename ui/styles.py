@@ -8,7 +8,8 @@ COLOR_WARNING = "color: var(--osm-status-warn);"
 
 # Console terminal
 STYLE_CONSOLE = (
-    "background: #0a1018; color: #38c9b1; height: 500px; overflow-y: auto; "
+    "background: var(--osm-console-bg); color: var(--osm-console-text);"
+    " height: 500px; overflow-y: auto; "
     "padding: 16px; border-radius: 10px; "
     "font-family: 'JetBrains Mono', 'Cascadia Code', monospace; "
     "font-size: 13px; white-space: pre-wrap; "

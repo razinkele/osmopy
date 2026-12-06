@@ -41,6 +41,9 @@ from ui.pages.results_helpers import (  # noqa: F401  (moved for UI analysis M3;
     make_diet_heatmap,
     make_timeseries_chart,
     network_summary_table,
+    result_title,
+    result_value_column,
+    results_figure_kind,
 )
 from ui.pages.scenario_diff import scenario_diff_nav_panel, scenario_diff_server
 from ui.state import AppState, get_theme_mode
@@ -449,52 +452,8 @@ def results_server(input, output, session, state: AppState):
         rtype = input.result_type()
         species_filter = input.result_species()
         tmpl = _tpl(input)
-
-        # Map result types to their value column names
-        col_map = {
-            "biomass": "biomass",
-            "abundance": "abundance",
-            "yield": "yield",
-            "mortality": "mortality",
-            "trophic": "meanTL",
-            "biomass_by_age": "value",
-            "biomass_by_size": "value",
-            "biomass_by_tl": "value",
-            "abundance_by_age": "value",
-            "abundance_by_size": "value",
-            "yield_by_age": "value",
-            "yield_by_size": "value",
-            "yield_n": "yieldN",
-            "carbon_faecal": "carbonFaecal",
-            "carbon_carcass": "carbonCarcass",
-            "mortality_rate": "value",
-            "size_spectrum": "abundance",
-        }
-        title_map = {
-            "biomass": "Biomass",
-            "abundance": "Abundance",
-            "yield": "Yield (Catch)",
-            "mortality": "Mortality",
-            "trophic": "Mean Trophic Level",
-            "biomass_by_age": "Biomass by Age",
-            "biomass_by_size": "Biomass by Size",
-            "biomass_by_tl": "Biomass by Trophic Level",
-            "abundance_by_age": "Abundance by Age",
-            "abundance_by_size": "Abundance by Size",
-            "yield_by_age": "Yield by Age",
-            "yield_by_size": "Yield by Size",
-            "yield_n": "Catch Numbers",
-            "carbon_faecal": "Carbon Flux, Faecal Pellets (t C)",
-            "carbon_carcass": "Carbon Flux, Carcasses (t C)",
-            "mortality_rate": "Mortality by Source",
-            "size_spectrum": "Size Spectrum",
-            "sheldon_spectrum": "Sheldon (Mass) Spectrum",
-            "abc_curve": "ABC (W-statistic)",
-        }
-
         sp = species_filter if species_filter != "all" else None
 
-        # Ensemble mode: show CI bands for 1D types
         from osmose.ensemble import ENSEMBLE_OUTPUT_TYPES
 
         ensemble_on = False
@@ -503,50 +462,40 @@ def results_server(input, output, session, state: AppState):
         except (SilentException, AttributeError):
             pass
 
-        if ensemble_on and rtype in ENSEMBLE_OUTPUT_TYPES:
+        kind = results_figure_kind(rtype, ensemble_on, ENSEMBLE_OUTPUT_TYPES)
+        if kind == "ensemble":
             from osmose.ensemble import aggregate_replicates
             from osmose.plotting import make_ci_timeseries
 
             agg = aggregate_replicates(rep_dirs.get(), rtype, species=sp)
             if agg["time"]:
-                title = title_map.get(rtype, rtype.title())
                 fig = make_ci_timeseries(
                     agg["time"],
                     agg["mean"],
                     agg["lower"],
                     agg["upper"],
-                    title=f"{title} (ensemble)",
-                    y_label=col_map.get(rtype, rtype) or "",
+                    title=f"{result_title(rtype)} (ensemble)",
+                    y_label=result_value_column(rtype) or "",
                 )
                 fig.update_layout(template=tmpl)
                 return fig
+            kind = results_figure_kind(rtype, False, ENSEMBLE_OUTPUT_TYPES)
 
-        # If diet is selected, show a placeholder message in time series
-        if rtype == "diet":
+        if kind == "diet":
             return go.Figure().update_layout(
                 title="Diet data shown in heatmap below",
                 template=tmpl,
             )
 
-        # Structured output types use stacked area charts
-        structured_types = {
-            "biomass_by_age",
-            "biomass_by_size",
-            "biomass_by_tl",
-            "abundance_by_age",
-            "abundance_by_size",
-            "yield_by_age",
-            "yield_by_size",
-        }
-        if rtype in structured_types:
+        if kind == "structured":
             from osmose.plotting import make_stacked_area
 
             df = _get_result_data(rtype)
-            fig = make_stacked_area(df, title=title_map.get(rtype, rtype), species=sp)  # type: ignore[arg-type]
+            fig = make_stacked_area(df, title=result_title(rtype), species=sp)  # type: ignore[arg-type]
             fig.update_layout(template=tmpl)
             return fig
 
-        if rtype == "mortality_rate":
+        if kind == "mortality_rate":
             from osmose.plotting import make_mortality_breakdown
 
             df = _get_result_data(rtype)
@@ -554,7 +503,7 @@ def results_server(input, output, session, state: AppState):
             fig.update_layout(template=tmpl)
             return fig
 
-        if rtype == "size_spectrum":
+        if kind == "size_spectrum":
             from osmose.plotting import make_size_spectrum_plot
 
             df = _get_result_data(rtype)
@@ -562,11 +511,9 @@ def results_server(input, output, session, state: AppState):
             fig.update_layout(template=tmpl)
             return fig
 
-        # NOTE: this branch intentionally BYPASSES _get_result_data — it computes directly from
-        # state.output_dir / state.config. It MUST stay ABOVE the catch-all that calls
-        # _get_result_data(rtype) below; if moved below, these rtypes would fall through to
-        # res.export_dataframe(rtype) and raise a confusing error instead of rendering.
-        if rtype in ("sheldon_spectrum", "abc_curve"):
+        # Community diagnostics BYPASS _get_result_data: they compute from state.output_dir /
+        # state.config, and res.export_dataframe(rtype) would raise for these types.
+        if kind == "community":
             from osmose.community_metrics import compute_abc, compute_sheldon_spectrum
             from osmose.plotting import make_abc_plot, make_sheldon_spectrum_plot
 
@@ -599,18 +546,16 @@ def results_server(input, output, session, state: AppState):
             fig.update_layout(template=tmpl)
             return fig
 
+        # A value column missing from df is make_timeseries_chart's cue to melt wide-form data,
+        # so it is passed through unchanged (a former first-numeric-column fallback broke that).
         df = _get_result_data(rtype)
-        value_col = col_map.get(rtype, rtype)
-        title = title_map.get(rtype, rtype.title())
-
-        # NOTE: a former fallback here silently reassigned `value_col` to the
-        # first numeric column when it wasn't a column of `df`. That broke the
-        # wide-form code path in `make_timeseries_chart` (which needs to detect
-        # `value_col not in df.columns` to trigger the melt). The chart helper
-        # now handles the missing-value-col case via melt, so the fallback was
-        # removed.
-
-        return make_timeseries_chart(df, value_col, title, species=sp, template=tmpl)  # type: ignore[arg-type]
+        return make_timeseries_chart(
+            df,
+            result_value_column(rtype),
+            result_title(rtype),
+            species=sp,
+            template=tmpl,
+        )
 
     # Rendered once; later figures go into the same widget (UI analysis M6), so a filter change
     # doesn't tear the chart down and rebuild it.

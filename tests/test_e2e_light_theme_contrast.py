@@ -61,3 +61,31 @@ def test_light_theme_text_is_readable(page: Page, app: ShinyAppProc, css: str, t
     assert colours is not None, f"no {css} containing {text!r} on the Species page"
     fg, bg = colours
     assert _ratio(fg, bg) >= 4.5, f"{css} {text!r}: {fg} on {bg} is {_ratio(fg, bg):.2f}:1"
+
+
+@pytest.mark.parametrize(
+    ("css", "text"),
+    [("tr[data-spt-cat] td", "Identity"), ("tr[data-spt-cat] td span span", "params)")],
+)
+def test_light_theme_species_band_is_readable(page: Page, app: ShinyAppProc, css: str, text: str):
+    """The species table's category band stays dark in light mode; its two texts must read on it.
+
+    Its background token was never defined until 2026-12-06 (the fallback hex painted it), and
+    the count used a raw hex; both are band tokens now (UI analysis M1).
+    """
+    page.goto(app.url)
+    page.wait_for_selector(".nav-pills", timeout=30_000)
+    dismiss_changelog_modal(page)
+    page.evaluate("document.documentElement.setAttribute('data-theme', 'light')")
+    page.locator(".nav-pills .nav-link[data-value='start']").click()
+    page.wait_for_selector("#load_example", timeout=30_000)
+    page.select_option("#load_example", "minimal")
+    page.click("#btn_load_example")
+    page.locator(".nav-pills .nav-link[data-value='setup']").click()
+    page.wait_for_selector("tr[data-spt-cat]", timeout=60_000)
+
+    colours = page.evaluate(_COLOURS, {"css": css, "text": text})
+    assert colours is not None, f"no {css} containing {text!r} on the Species page"
+    fg, bg = colours
+    assert bg != "rgba(0, 0, 0, 0)", f"{css}: no painted background found"
+    assert _ratio(fg, bg) >= 4.5, f"{css} {text!r}: {fg} on {bg} is {_ratio(fg, bg):.2f}:1"
