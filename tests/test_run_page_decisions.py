@@ -93,7 +93,13 @@ def test_the_csharp_check_carries_the_engines_reason(monkeypatch):
 
 def test_errors_block_the_run_and_list_the_warnings_after_them():
     lines, status = validation_log(["e1", "e2"], ["w1"])
-    assert lines == ["--- VALIDATION ERRORS (run blocked) ---", "e1", "e2", "--- WARNINGS ---", "w1"]
+    assert lines == [
+        "--- VALIDATION ERRORS (run blocked) ---",
+        "e1",
+        "e2",
+        "--- WARNINGS ---",
+        "w1",
+    ]
     assert status == "Validation failed: 2 error(s)"
 
 
