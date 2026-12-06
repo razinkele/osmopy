@@ -27,9 +27,11 @@ import numpy as np
 import xarray as xr
 
 # <start>_<end> date pair (YYYY-MM or YYYY-MM-DD), optionally followed by the
-# copernicus MCP non-default depth suffix ``_d<min>-<max>``.
+# copernicus MCP non-default depth suffix ``_d<min>-<max>``. Bounds are written
+# with ``:g``, so they can be negative or in exponent form (``1e-05``, ``-0``).
+_DEPTH_BOUND = r"-?\d+(?:\.\d+)?(?:e[-+]\d+)?"
 _CMEMS_DATES_RE = re.compile(
-    r"_(\d{4})-\d{2}(?:-\d{2})?_\d{4}-\d{2}(?:-\d{2})?(?:_d[\d.]+-[\d.]+)?$"
+    r"_(\d{4})-\d{2}(?:-\d{2})?_\d{4}-\d{2}(?:-\d{2})?(?:_d{b}-{b})?$".replace("{b}", _DEPTH_BOUND)
 )
 
 
@@ -39,6 +41,22 @@ def year_from_cmems_stem(stem: str) -> int:
     if not match:
         raise ValueError(f"Cannot parse CMEMS date range from {stem!r}")
     return int(match.group(1))
+
+
+def quarter_year(ds: xr.Dataset, months: tuple[int, ...]) -> int:
+    """Calendar year of the timestamps in ``months`` that a quarterly mean uses.
+
+    A cache file need not cover one calendar year (e.g. Oct 2000 - Sep 2001), so
+    the year a quarterly mean belongs to comes from its own timestamps, not the
+    file name. Raises ValueError if those timestamps span two calendar years.
+    """
+    import pandas as pd
+
+    stamps = pd.DatetimeIndex(ds["time"].values)
+    years = sorted({int(t.year) for t in stamps if t.month in months})
+    if len(years) != 1:
+        raise ValueError(f"months {months} span calendar years {years}; cannot label the mean")
+    return years[0]
 
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -359,11 +377,13 @@ def _load_thetao_series(files: list[Path]) -> dict[int, float]:
             continue
 
         # Parsing errors and code bugs propagate — they are NOT caught
-        # Extract year from filename (e.g., "baltic_phy_monthly_reanalysis_thetao_1993-01_1993-12.nc")
-        year = year_from_cmems_stem(f.stem)
+        # Validate the name (e.g. "baltic_phy_monthly_reanalysis_thetao_1993-01_1993-12.nc");
+        # the mean is labelled with the calendar year of its own Q3 timestamps.
+        year_from_cmems_stem(f.stem)
 
         # Get month mapping — parsing error, must propagate
         months_idx = _months_from_time(ds)
+        year = quarter_year(ds, (7, 8, 9))
 
         # Load thetao data — I/O error only
         try:
@@ -444,11 +464,12 @@ def _load_bottomt_series(files: list[Path]) -> dict[int, float]:
             continue
 
         # Parsing errors and code bugs propagate — they are NOT caught
-        # Extract year from filename
-        year = year_from_cmems_stem(f.stem)
+        # Validate the name; label the mean with the year of its own Q4 timestamps.
+        year_from_cmems_stem(f.stem)
 
         # Get month mapping — parsing error, must propagate
         months_idx = _months_from_time(ds)
+        year = quarter_year(ds, (10, 11, 12))
 
         # Load bottomT data — I/O error only
         try:
