@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.53.0] - 2026-12-06
+
+### Bug Fixes
+
+- **ui:** single-objective NSGA-II runs save again; Spatial map and calibration records as pure helpers (M3) (2311a57)
+
+### Other
+
+- Merge pull request #489 from razinkele/feat/ui-cal-run-record-spatial (33ae2e2)
+
+### Styling
+
+- sort the spatial_map_layers import (c289501)
+
 ## [1.52.0] - 2026-12-05
 
 ### Features
