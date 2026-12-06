@@ -5,6 +5,7 @@ Run explicitly: .venv/bin/python -m pytest tests/test_e2e_live_movement.py -v -m
 
 from __future__ import annotations
 
+import itertools
 import pathlib
 import re
 
@@ -177,17 +178,23 @@ def test_run_progress_shows_during_python_run(page: Page, app: ShinyAppProc):
     expect(page.locator("#run_status")).to_contain_text("Complete", timeout=120_000)
 
 
-def test_live_map_sends_no_frames_once_a_run_is_done(page: Page, app: ShinyAppProc):
-    """Frame backpressure (ui/pages/live_frame_pacing.py) must not re-send the map already on
-    screen: each acknowledgement re-runs the render effect, and re-sending the same frame drew
-    another acknowledgement, so frames ping-ponged while the pane was open (11 in 6 s idle
-    before the fix, caught in review of #491)."""
-    page.add_init_script(
-        "window.__frames=0;document.addEventListener('DOMContentLoaded',()=>{"
-        "$(document).on('shiny:message',e=>{const c=e.message&&e.message.custom;"
-        "if(c&&((c.deck_partial_update&&c.deck_partial_update.id==='live_map')||"
-        "(c.deck_update&&c.deck_update.id==='live_map')))window.__frames++;});});"
-    )
+# Records the arrival time of every live-map frame message (deck_update / deck_partial_update
+# for #live_map) in window.__frameTimes; with drop_acks, swallows the browser's frame
+# acknowledgements, as a background tab (requestAnimationFrame paused) would never send them.
+_FRAME_SPY_JS = (
+    "window.__frameTimes=[];document.addEventListener('DOMContentLoaded',()=>{"
+    "$(document).on('shiny:message',e=>{const c=e.message&&e.message.custom;"
+    "if(c&&((c.deck_partial_update&&c.deck_partial_update.id==='live_map')||"
+    "(c.deck_update&&c.deck_update.id==='live_map')))window.__frameTimes.push(Date.now());});"
+    "if(window.__dropAcks){$(document).on('shiny:connected',()=>{"
+    "const orig=Shiny.setInputValue.bind(Shiny);Shiny.setInputValue=(k,v,o)=>"
+    "k==='live_map_frame_ack'?undefined:orig(k,v,o);});}});"
+)
+
+
+def _run_two_years_with_live_map(page: Page, app: ShinyAppProc, *, drop_acks: bool) -> None:
+    """Load Baltic, run 2 years on the Python engine with the live map open, wait for "done"."""
+    page.add_init_script(f"window.__dropAcks={str(drop_acks).lower()};" + _FRAME_SPY_JS)
     page.goto(app.url)
     page.wait_for_selector(".nav-pills", timeout=_LOAD_TIMEOUT)
     dismiss_changelog_modal(page)
@@ -207,9 +214,50 @@ def test_live_map_sends_no_frames_once_a_run_is_done(page: Page, app: ShinyAppPr
     page.locator("#btn_run").click()
     expect(page.locator("#live_movement_status")).to_contain_text("done", timeout=_RUN_TIMEOUT)
     expect(page.locator("#live_movement_status")).to_contain_text("step 48/48", timeout=30_000)
-    page.wait_for_timeout(2_000)  # let the last frame land and be acknowledged
-    during = page.evaluate("window.__frames")
+
+
+def _frame_times(page: Page) -> list[float]:
+    """Arrival times of the live-map frames so far, in seconds."""
+    return [t / 1000 for t in page.evaluate("window.__frameTimes")]
+
+
+def test_live_map_sends_no_frames_once_a_run_is_done(page: Page, app: ShinyAppProc):
+    """Frame backpressure (ui/pages/live_frame_pacing.py) must not re-send the map already on
+    screen: each acknowledgement re-runs the render effect, and re-sending the same frame drew
+    another acknowledgement, so frames ping-ponged while the pane was open (11 in 6 s idle
+    before the fix, caught in review of #491)."""
+    _run_two_years_with_live_map(page, app, drop_acks=False)
+    # The status comes from the snapshot, not from what reached the map: a final frame held for
+    # an acknowledgement can still land up to the pacer's 5 s timeout later. So wait until the
+    # count has been still for longer than that, then require silence for 6 s more.
+    during, still_since = len(_frame_times(page)), 0
+    for _ in range(40):
+        page.wait_for_timeout(1_000)
+        now = len(_frame_times(page))
+        still_since = still_since + 1 if now == during else 0
+        during = now
+        if still_since >= 7:
+            break
+    assert still_since >= 7, f"live-map frames still arriving 40 s after done ({during} so far)"
     page.wait_for_timeout(6_000)
-    after = page.evaluate("window.__frames")
+    after = len(_frame_times(page))
     assert during > 0
-    assert after == during
+    assert after == during, f"{after - during} frames sent in 6 s with the map already current"
+
+
+def test_live_map_keeps_moving_without_acknowledgements(page: Page, app: ShinyAppProc):
+    """A frame the browser never acknowledges (a background tab pauses requestAnimationFrame;
+    a message can be lost) holds the map for the pacer's 5 s timeout, no longer: the render
+    effect re-checks itself, so the final frame still arrives after the run is done, and the
+    map then goes quiet. Without the re-check only the first frame ever arrived."""
+    _run_two_years_with_live_map(page, app, drop_acks=True)
+    page.wait_for_timeout(14_000)  # > 2 timeouts: the held final frame lands, then silence
+    times = _frame_times(page)
+    assert len(times) >= 2, f"only {len(times)} live-map frame(s): the held frame never went out"
+    # The server holds each frame 5 s, but gaps are measured where frames ARRIVE, so one late
+    # delivery shortens the next gap (seen: 6.2 s then 3.9 s on two cores). Unheld frames would
+    # come at the observer's 0.5 s rate; 2 s separates the two with room for that jitter.
+    gaps = [b - a for a, b in itertools.pairwise(times)]
+    assert all(g >= 2 for g in gaps), f"frames not held for the timeout: gaps {gaps}"
+    quiet = page.evaluate("Date.now()") / 1000 - times[-1]
+    assert quiet >= 6, f"live-map frames still arriving {quiet:.1f} s before the end"
