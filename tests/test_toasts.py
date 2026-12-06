@@ -43,3 +43,63 @@ def test_toast_link_can_open_nested_tabs():
         )
     )
     assert "#cal_groups .nav-link[data-value=&apos;Results&apos;]" in html
+
+
+def test_calibration_failures_are_danger_toasts_named_after_the_worker():
+    from ui.components.toasts import calibration_outcome_toast
+
+    for payload, title in (
+        ("pymoo exploded", "Calibration failed"),
+        ("Validation: no runs", "Validation failed"),
+        ("Sensitivity: boom", "Sensitivity analysis failed"),
+        ("Pre-flight screening failed: no config", "Pre-flight check failed"),
+        ("Surrogate calibration failed: GP", "Calibration failed"),
+        (
+            "Sensitivity aborted: 9/20 samples failed (>10% threshold)",
+            "Sensitivity analysis failed",
+        ),
+    ):
+        html = _html(calibration_outcome_toast("error", payload))
+        assert title in html and "danger" in html
+        assert "osm-toast-action" not in html
+
+
+def test_validation_and_sensitivity_toasts_open_their_results():
+    from ui.components.toasts import calibration_outcome_toast
+
+    html = _html(calibration_outcome_toast("validation", {"rankings": [2, 0, 1], "scores": []}))
+    assert "Validation finished" in html and "3 candidate(s)" in html
+    assert "#cal_results_tabs .nav-link[data-value=&apos;Best Parameters&apos;]" in html
+    html = _html(calibration_outcome_toast("sensitivity", {"S1": []}))
+    assert "Sensitivity analysis finished" in html
+    assert "#cal_results_tabs .nav-link[data-value=&apos;Sensitivity&apos;]" in html
+    assert calibration_outcome_toast("status", "x") is None
+
+
+def test_the_calibration_poll_toasts_each_outcome():
+    """In the message poll, the error, sensitivity and validation branches each show the
+    outcome toast, and nothing there uses a notification any more."""
+    import ast
+    import pathlib
+
+    src = (
+        pathlib.Path(__file__).resolve().parent.parent / "ui/pages/calibration_handlers.py"
+    ).read_text()
+    poll = next(
+        n
+        for n in ast.walk(ast.parse(src))
+        if isinstance(n, ast.FunctionDef) and n.name == "_poll_cal_messages"
+    )
+    toasted = set()
+    for branch in ast.walk(poll):
+        if not (isinstance(branch, ast.If) and isinstance(branch.test, ast.Compare)):
+            continue
+        kind = branch.test.comparators[0]
+        if not isinstance(kind, ast.Constant):
+            continue
+        calls = [n for stmt in branch.body for n in ast.walk(stmt) if isinstance(n, ast.Call)]
+        if any(ast.unparse(c.func) == "show_calibration_outcome" for c in calls):
+            toasted.add(kind.value)
+    assert toasted == {"error", "sensitivity", "validation"}
+    calls = [ast.unparse(n.func) for n in ast.walk(poll) if isinstance(n, ast.Call)]
+    assert "ui.notification_show" not in calls

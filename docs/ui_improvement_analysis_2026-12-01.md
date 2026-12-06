@@ -137,8 +137,15 @@ objective (banded loss alone) pymoo returns 1-D `res.X`/`res.F`, so a finished N
 while saving its record ("Calibration failed"), and the Pareto chart, best-parameter table and
 validation, which all index `[solution, column]`, could not read it. The worker now reshapes the
 result to one row per solution (`pareto_arrays`) before posting and saving it.
+*2026-12-06 (fifth step):* the calibration, validation and sensitivity handlers each staged the
+config into a work directory and resolved the optional JAR by hand; they now call
+`stage_calibration_config` and `optional_jar` (`calibration_runtime.py`). Validation picks its
+candidates with `top_candidates`. Loading a saved run goes through `history_view`. The sensitivity
+worker's sample loop and its "more than 10% failed" check are `evaluate_sensitivity_samples` and
+`failed_samples` (`tests/test_calibration_worker_inputs.py`). `calibration_handlers.py`
+1,251 → 1,193 lines.
 
-**M4. One global busy state locks everything.** `state.busy` drives the busy pill and makes every
+**M4. One global busy state locks everything.** ✔ `state.busy` drives the busy pill and makes every
 config tab `inert` (`app.py:772-790`), even for a quick load. *Fix:* `ui.busy_indicators.use()`
 for per-output spinners; keep `inert` for real runs; add Cancel to the pill. Use
 `ui.show_toast` for completions and errors instead of notifications that stack.
@@ -146,6 +153,17 @@ for per-output spinners; keep `inert` for real runs; add Cancel to the pill. Use
 *Progress (2026-12-04):* during a run the busy pill carries Cancel, handled by the Run page's own
 cancel code, so a run can be stopped from any page. The lock itself stays for loads: every sync
 drops writes while busy, so unlocking would lose edits silently.
+*2026-12-06:* per-output spinners are Shiny 1.9's default and are on: the served page carries
+`data-shiny-busy-spinners="true"` (and the pulse), styled by `ui.busy_indicators.options` in
+`app.py`. Every outcome a user waits on is now a toast rather than a stacking notification:
+- runs finishing or failing (already);
+- a calibration finishing (already);
+- calibration, validation and sensitivity failures (danger toasts named after the worker);
+- validation and sensitivity finishing, with a link to their results
+  (`calibration_outcome_toast`, `ui/components/toasts.py`).
+
+Routine confirmations stay notifications. That closes M4, with the load lock kept by design
+(above).
 
 **M5. Forms: no inline validation; multi-value fields are a dead end.** Labels, units and help
 popovers are good (`param_form.py:63-98,188-209`), but out-of-range values are not flagged as

@@ -1,7 +1,8 @@
 """Actionable completion toasts (shiny >= 1.9 ``ui.toast``).
 
-Reserved for the few events a user waits on — a run or a calibration finishing — where the
-toast carries a next step. Routine confirmations stay on ``ui.notification_show``.
+Reserved for the few events a user waits on, where the toast carries a next step or the
+failure: a run finishing or failing, and a calibration, validation or sensitivity analysis
+finishing or failing (UI analysis M4). Routine confirmations stay on ``ui.notification_show``.
 """
 
 from __future__ import annotations
@@ -60,3 +61,53 @@ def completion_toast(
 
 def show_completion_toast(*args, **kwargs) -> None:
     ui.show_toast(completion_toast(*args, **kwargs))
+
+
+_CAL_RESULTS = (("cal_groups", "Results"),)
+
+
+def calibration_outcome_toast(kind: str, payload):
+    """The toast for a Calibration-page worker outcome a user waits on, else None.
+
+    ``kind`` is the message kind the worker posted (``CalibrationMessageQueue``): ``error``
+    (a calibration, pre-flight, validation or sensitivity worker failed; all but the
+    calibration workers prefix their messages), ``validation`` (the multi-seed ranking) or
+    ``sensitivity``. A failure shows the first 300 characters; the full message stays in the
+    page's status line.
+    """
+    if kind == "error":
+        text = str(payload)
+        if text.startswith("Validation"):
+            title = "Validation failed"
+        elif text.startswith("Sensitivity"):
+            title = "Sensitivity analysis failed"
+        elif text.startswith("Pre-flight"):
+            title = "Pre-flight check failed"
+        else:
+            title = "Calibration failed"
+        return completion_toast(title, text[:300], ok=False)
+    if kind == "validation":
+        n = len(payload.get("rankings", [])) if isinstance(payload, dict) else 0
+        return completion_toast(
+            "Validation finished",
+            f"{n} candidate(s) ranked across seeds.",
+            tab="calibration",
+            subtabs=(*_CAL_RESULTS, ("cal_results_tabs", "Best Parameters")),
+            action="View ranking →",
+        )
+    if kind == "sensitivity":
+        return completion_toast(
+            "Sensitivity analysis finished",
+            "Sobol indices are ready.",
+            tab="calibration",
+            subtabs=(*_CAL_RESULTS, ("cal_results_tabs", "Sensitivity")),
+            action="View indices →",
+        )
+    return None
+
+
+def show_calibration_outcome(kind: str, payload) -> None:
+    """Show ``calibration_outcome_toast`` for ``kind``, when it has one."""
+    toast = calibration_outcome_toast(kind, payload)
+    if toast is not None:
+        ui.show_toast(toast)
