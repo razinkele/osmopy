@@ -144,6 +144,15 @@ candidates with `top_candidates`. Loading a saved run goes through `history_view
 worker's sample loop and its "more than 10% failed" check are `evaluate_sensitivity_samples` and
 `failed_samples` (`tests/test_calibration_worker_inputs.py`). `calibration_handlers.py`
 1,251 → 1,193 lines.
+*2026-12-06 (sixth step, Run page):* `handle_run` keeps its input reads, console and status
+writes and the launches. Whether a run may start is now `run_block` in `run_helpers.py`: the
+start-year, Java-jar and C# checks, in that order, each with its heading, status and reason.
+The console after validation is `validation_log`. `_render_live_map` keeps its input reads,
+the frame pacing and the three sends. Its filters, camera and controls, and which message
+carries a frame (`live_send_kind`: first, swap or partial), are built in
+`live_movement_render.py` (`tests/test_run_page_decisions.py`, mutation-checked). The engine
+thread functions stay in `run.py`, because tests patch the engine names they read there.
+`run.py` 1,072 → 1,025 lines.
 
 **M4. One global busy state locks everything.** ✔ `state.busy` drives the busy pill and makes every
 config tab `inert` (`app.py:772-790`), even for a quick load. *Fix:* `ui.busy_indicators.use()`

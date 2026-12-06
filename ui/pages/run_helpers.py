@@ -1,10 +1,12 @@
 """Stateless helpers of the Run page: overrides, run-config checks, data-file copying."""
 
 import shutil
+from dataclasses import dataclass
 from pathlib import Path
 
 from osmose.engine_capabilities import (
     describe_engine,
+    is_java,
 )
 from osmose.java_staging import (  # noqa: F401  (re-exported: existing importers use ui.pages.run)
     _inject_random_movement_ncell,
@@ -12,6 +14,7 @@ from osmose.java_staging import (  # noqa: F401  (re-exported: existing importer
     write_temp_config,
 )
 from osmose.logging import setup_logging
+from osmose.runner import java_engine_block_reason
 
 _log = setup_logging("osmose.run")
 
@@ -116,6 +119,67 @@ def start_year_block_reason(config: dict[str, str], overrides_text: str) -> str 
             f"'output.start.year=0')."
         )
     return None
+
+
+_ENGINE_BLOCKED = "--- RUN BLOCKED (engine not supported) ---"
+
+
+@dataclass(frozen=True)
+class RunBlock:
+    """A run the Run page refuses to start: the console heading, the status line, the reason."""
+
+    heading: str
+    status: str
+    reason: str
+
+
+def run_block(
+    config: dict[str, str], engine_mode: str, overrides_text: str, jar_path: str | Path
+) -> RunBlock | None:
+    """Why the Run page must not start this run, or None.
+
+    Checked in order: a run that would write no output (every engine); a config the selected
+    Java jar cannot run (background species crash it at year 0); a config the C# engine
+    refuses or cannot run here. ``overrides_text`` is the in-process engines' override box,
+    which the start-year and C# checks apply before judging (Java's overrides are applied by
+    its own staging)."""
+    reason = start_year_block_reason(config, overrides_text)
+    if reason:
+        return RunBlock(
+            "--- RUN BLOCKED (no output would be written) ---",
+            "Run blocked: output.start.year is beyond the run",
+            reason,
+        )
+    if is_java(engine_mode):
+        from osmose.config.aliases import target_version_for_jar
+
+        reason = java_engine_block_reason(config, target_version_for_jar(Path(jar_path)))
+        if reason:
+            return RunBlock(
+                _ENGINE_BLOCKED, "Java engine not supported for this configuration", reason
+            )
+    elif engine_mode == "csharp":
+        reason = csharp_block_reason(config, overrides_text)
+        if reason:
+            return RunBlock(
+                _ENGINE_BLOCKED, "C# engine not supported for this configuration", reason
+            )
+    return None
+
+
+def validation_log(errors: list[str], warnings: list[str]) -> tuple[list[str], str | None]:
+    """The run console's lines after config validation, and the status line when it blocks.
+
+    Errors block the run (status "Validation failed: N error(s)") and list the warnings after
+    them; warnings alone let it continue; with neither, the console starts empty."""
+    if errors:
+        lines = ["--- VALIDATION ERRORS (run blocked) ---", *errors]
+        if warnings:
+            lines += ["--- WARNINGS ---", *warnings]
+        return lines, f"Validation failed: {len(errors)} error(s)"
+    if warnings:
+        return ["--- WARNINGS (continuing anyway) ---", *warnings], None
+    return [], None
 
 
 def copy_data_files(config: dict[str, str], source_dir: Path, dest_dir: Path) -> list[str]:

@@ -11,6 +11,8 @@ from playwright.sync_api import Page, expect
 from shiny.pytest import create_app_fixture
 from shiny.run import ShinyAppProc
 
+from tests._e2e_support import dismiss_changelog_modal
+
 pytestmark = pytest.mark.e2e
 
 app = create_app_fixture("../app.py")
@@ -25,11 +27,10 @@ def test_startup_modal_shows_once_then_suppressed(page: Page, app: ShinyAppProc)
     # Fresh context (empty localStorage) → the what's-new modal auto-shows.
     expect(page.locator("#changelogModal")).to_be_visible(timeout=_LOAD_TIMEOUT)
 
-    # Dismiss it via the header close button and confirm the guard recorded the version.
-    # (Clicking [data-bs-dismiss] is focus-independent — pressing Escape relies on the
-    # modal having keyboard focus, which it intermittently does not after navigation.)
-    page.locator("#changelogModal [data-bs-dismiss='modal']").click()
-    expect(page.locator("#changelogModal")).not_to_be_visible(timeout=_LOAD_TIMEOUT)
+    # Dismiss it and confirm the guard recorded the version. The helper retries the close
+    # click, which Bootstrap swallows while the modal is still fading in (a single click left
+    # the modal up in CI, 2026-12-06).
+    dismiss_changelog_modal(page, timeout=_LOAD_TIMEOUT)
     # The guard is written in the 'hidden.bs.modal' handler, which fires only after the
     # fade-out completes — poll until localStorage records a non-empty version.
     page.wait_for_function(
@@ -50,13 +51,8 @@ def test_about_modal_changelog_tab(page: Page, app: ShinyAppProc):
     page.goto(app.url)
     page.wait_for_selector(".nav-pills", timeout=_LOAD_TIMEOUT)
 
-    # Dismiss the startup modal first (it covers the header). Wait for it to be fully
-    # shown, then click the header close button — a focus-independent dismissal (Escape
-    # relies on the modal holding keyboard focus, which it intermittently lacks after
-    # navigation against the shared app process).
-    expect(page.locator("#changelogModal")).to_be_visible(timeout=_LOAD_TIMEOUT)
-    page.locator("#changelogModal [data-bs-dismiss='modal']").click()
-    expect(page.locator("#changelogModal")).not_to_be_visible(timeout=_LOAD_TIMEOUT)
+    # Dismiss the startup modal first (it covers the header).
+    dismiss_changelog_modal(page, timeout=_LOAD_TIMEOUT)
 
     # Open About from the header, switch to the Changelog tab, assert rendered content.
     page.get_by_role("button", name="About", exact=True).click()
@@ -71,9 +67,7 @@ def test_about_readme_links_resolve_and_pictures_load(page: Page, app: ShinyAppP
     were 404s, the Contents links led nowhere and both screenshots were missing."""
     page.goto(app.url)
     page.wait_for_selector(".nav-pills", timeout=_LOAD_TIMEOUT)
-    expect(page.locator("#changelogModal")).to_be_visible(timeout=_LOAD_TIMEOUT)
-    page.locator("#changelogModal [data-bs-dismiss='modal']").click()
-    expect(page.locator("#changelogModal")).not_to_be_visible(timeout=_LOAD_TIMEOUT)
+    dismiss_changelog_modal(page, timeout=_LOAD_TIMEOUT)
 
     page.get_by_role("button", name="About", exact=True).click()
     expect(page.locator("#aboutModal")).to_be_visible(timeout=_LOAD_TIMEOUT)
