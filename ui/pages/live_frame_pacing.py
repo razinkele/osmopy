@@ -10,12 +10,14 @@ So the browser acknowledges each map frame once it has painted after it
 (``LIVE_FRAME_ACK_JS``), and the server sends the next frame only when the previous one is
 acknowledged (``FramePacer``), always the latest snapshot. At most one frame is in flight on
 any client. A frame that is never acknowledged (a lost message) holds the map for
-``timeout_s`` at most.
+``timeout_s`` at most: the render effect re-checks after ``remaining()``. Content already on
+the map is not sent again (``is_new``), or each acknowledgement would re-send it and the two
+would ping-pong for as long as the pane stays open.
 """
 
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 
 LIVE_MAP_ID = "live_map"
 ACK_INPUT = f"{LIVE_MAP_ID}_frame_ack"
@@ -59,6 +61,9 @@ class FramePacer:
     timeout_s: float = 5.0
     sent: int = 0
     sent_at: float | None = None
+    # What the last frame drew, and the snapshot it drew (held so its id() stays unique).
+    content: tuple | None = None
+    _content_ref: object = field(default=None, repr=False)
 
     def due(self, acked: int, now: float) -> bool:
         """May the next frame go out? Yes when every sent frame is acknowledged, or the last
@@ -67,6 +72,23 @@ class FramePacer:
             return True
         return self.sent_at is not None and now - self.sent_at >= self.timeout_s
 
-    def mark_sent(self, now: float, frames: int = 1) -> None:
-        self.sent += frames
+    def remaining(self, now: float) -> float:
+        """Seconds until a held frame may go out without its acknowledgement."""
+        if self.sent_at is None:
+            return 0.0
+        return max(0.0, self.sent_at + self.timeout_s - now)
+
+    @staticmethod
+    def content_key(snapshot: object, *settings: object) -> tuple:
+        """What a frame draws: the snapshot (by identity) and the render settings."""
+        return (id(snapshot), *settings)
+
+    def is_new(self, content: tuple) -> bool:
+        """Does ``content`` differ from what the last frame drew?"""
+        return content != self.content
+
+    def mark_sent(self, now: float, content: tuple | None = None, snapshot: object = None) -> None:
+        self.sent += 1
         self.sent_at = now
+        self.content = content
+        self._content_ref = snapshot

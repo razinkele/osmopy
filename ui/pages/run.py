@@ -723,11 +723,19 @@ def run_server(input, output, session, state: AppState):
                 scale_widget(placement="bottom-left"),
                 legend,
             ]
-            # Backpressure: read the browser's frame count (a dependency, so an acknowledgement
-            # re-runs this effect and sends the latest snapshot), and hold the frame while the
-            # previous one is still unpainted.
+            # Backpressure (live_frame_pacing.py): read the browser's frame count (a dependency,
+            # so an acknowledgement re-runs this effect and releases a held snapshot), hold the
+            # frame while the previous one is unpainted (re-checking at the timeout), and never
+            # re-send what the map already shows.
             acked = input[ACK_INPUT]() if ACK_INPUT in input else 0
-            if not _live_pacer.due(int(acked or 0), time.monotonic()):
+            content = _live_pacer.content_key(
+                snap, layer["id"], species_filter, stage_filter, style
+            )
+            if _live_framed[0] and not _live_pacer.is_new(content):
+                return
+            now = time.monotonic()
+            if not _live_pacer.due(int(acked or 0), now):
+                reactive.invalidate_later(max(0.05, _live_pacer.remaining(now)))
                 return
             sig = (layer["id"], species_filter, stage_filter)
             if not _live_framed[0]:
@@ -738,17 +746,17 @@ def run_server(input, output, session, state: AppState):
                     widgets=widgets,
                 )
                 _live_framed[0] = True
-                _live_pacer.mark_sent(time.monotonic())
+                _live_pacer.mark_sent(time.monotonic(), content, snap)
             elif layer["id"] != _live_layer_id[0]:
                 # The active representation switched (heatmap <-> dots), distinct layer ids.
                 # deck.gl cannot swap a layer's class under one id; a full update (no
                 # view_state, to keep the camera) removes the old id and carries the fresh
                 # legend in one message.
                 await _live_map.update(session, layers=[layer], widgets=widgets)
-                _live_pacer.mark_sent(time.monotonic())
+                _live_pacer.mark_sent(time.monotonic(), content, snap)
             else:
                 await _live_map.partial_update(session, layers=[layer])
-                _live_pacer.mark_sent(time.monotonic())
+                _live_pacer.mark_sent(time.monotonic(), content, snap)
                 if sig != _live_widget_sig[0]:
                     # same layer id, species/stage changed -> refresh the legend only.
                     await _live_map.set_widgets(session, widgets)

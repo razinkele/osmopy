@@ -175,3 +175,41 @@ def test_run_progress_shows_during_python_run(page: Page, app: ShinyAppProc):
     expect(page.locator("#run_progress")).to_contain_text("step", timeout=_RUN_TIMEOUT)
     expect(page.locator("#run_console")).to_contain_text("step", timeout=_RUN_TIMEOUT)
     expect(page.locator("#run_status")).to_contain_text("Complete", timeout=120_000)
+
+
+def test_live_map_sends_no_frames_once_a_run_is_done(page: Page, app: ShinyAppProc):
+    """Frame backpressure (ui/pages/live_frame_pacing.py) must not re-send the map already on
+    screen: each acknowledgement re-runs the render effect, and re-sending the same frame drew
+    another acknowledgement, so frames ping-ponged while the pane was open (11 in 6 s idle
+    before the fix, caught in review of #491)."""
+    page.add_init_script(
+        "window.__frames=0;document.addEventListener('DOMContentLoaded',()=>{"
+        "$(document).on('shiny:message',e=>{const c=e.message&&e.message.custom;"
+        "if(c&&((c.deck_partial_update&&c.deck_partial_update.id==='live_map')||"
+        "(c.deck_update&&c.deck_update.id==='live_map')))window.__frames++;});});"
+    )
+    page.goto(app.url)
+    page.wait_for_selector(".nav-pills", timeout=_LOAD_TIMEOUT)
+    dismiss_changelog_modal(page)
+    page.select_option("#load_example", "baltic")
+    page.click("#btn_load_example")
+    expect(page.locator(".osm-config-stats")).to_contain_text("params", timeout=60_000)
+    page.locator(".nav-pills .nav-link[data-value='run']").click()
+    page.locator("#engineBtnPython").click()
+    py = page.locator("#py_param_overrides")
+    expect(py).to_be_visible(timeout=_LOAD_TIMEOUT)
+    py.fill("simulation.time.nyear=2")
+    card = page.locator('.card:has(button[data-osm-card-toggle="run_live_movement"])')
+    btn = page.locator('button[data-osm-card-toggle="run_live_movement"]')
+    if "osm-body-collapsed" in (card.get_attribute("class") or ""):
+        btn.click()
+    page.wait_for_timeout(250)
+    page.locator("#btn_run").click()
+    expect(page.locator("#live_movement_status")).to_contain_text("done", timeout=_RUN_TIMEOUT)
+    expect(page.locator("#live_movement_status")).to_contain_text("step 48/48", timeout=30_000)
+    page.wait_for_timeout(2_000)  # let the last frame land and be acknowledged
+    during = page.evaluate("window.__frames")
+    page.wait_for_timeout(6_000)
+    after = page.evaluate("window.__frames")
+    assert during > 0
+    assert after == during

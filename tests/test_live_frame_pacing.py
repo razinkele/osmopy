@@ -28,6 +28,29 @@ def test_an_unacknowledged_frame_holds_the_map_for_the_timeout_only():
     assert pacer.due(acked=0, now=15.0)  # a lost acknowledgement cannot stop the map for good
 
 
+def test_a_held_frame_is_rechecked_when_its_timeout_runs_out():
+    pacer = FramePacer(timeout_s=5.0)
+    assert pacer.remaining(now=0.0) == 0.0
+    pacer.mark_sent(now=10.0)
+    assert pacer.remaining(now=12.0) == 3.0
+    assert pacer.remaining(now=20.0) == 0.0
+
+
+def test_content_already_on_the_map_is_not_new():
+    """An acknowledgement re-runs the render effect; re-sending the same frame would draw
+    another acknowledgement, and the two would ping-pong for as long as the pane is open."""
+    pacer = FramePacer()
+    snap, other = object(), object()
+    key = pacer.content_key(snap, "live_movement_dots", None, None, "positron")
+    assert pacer.is_new(key)
+    pacer.mark_sent(now=1.0, content=key, snapshot=snap)
+    assert not pacer.is_new(pacer.content_key(snap, "live_movement_dots", None, None, "positron"))
+    assert pacer.is_new(pacer.content_key(other, "live_movement_dots", None, None, "positron"))
+    assert pacer.is_new(pacer.content_key(snap, "live_movement_heatmap", None, None, "positron"))
+    assert pacer.is_new(pacer.content_key(snap, "live_movement_dots", "cod", None, "positron"))
+    assert pacer.is_new(pacer.content_key(snap, "live_movement_dots", None, None, "dark"))
+
+
 def test_counts_carry_across_runs():
     pacer = FramePacer()
     for t in range(3):
@@ -65,10 +88,14 @@ def test_every_live_map_frame_is_paced_and_counted():
         and ast.unparse(n.func) in ("_live_map.update", "_live_map.partial_update")
     ]
     assert len(sends) == 3
-    assert src.count("_live_pacer.mark_sent(") == len(sends)
+    assert src.count("_live_pacer.mark_sent(time.monotonic(), content, snap)") == len(sends)
     due_at = src.index("_live_pacer.due(")
+    assert src.index("_live_pacer.is_new(content)") < due_at
     assert all(src.index(ast.unparse(s)) > due_at for s in sends)
     assert "input[ACK_INPUT]()" in src and "ACK_INPUT in input" in src
+    # A held frame schedules its own re-check, or nothing may re-run the effect after the
+    # last snapshot of a run.
+    assert "reactive.invalidate_later(max(0.05, _live_pacer.remaining(now)))" in src
 
 
 def test_the_run_page_loads_the_acknowledgement_script():
