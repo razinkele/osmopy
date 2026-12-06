@@ -312,3 +312,38 @@ def test_year_from_cmems_stem_legacy_and_depth_suffix():
     assert m.year_from_cmems_stem("baltic_phy_x_bottomT_2001-03-15_2001-04-30_d0-50") == 2001
     with pytest.raises(ValueError):
         m.year_from_cmems_stem("baltic_phy_thetao_nodates")
+
+
+def test_year_from_cmems_stem_accepts_exponent_and_negative_depths():
+    # download_field renders depth bounds with :g, which can give these forms.
+    legacy = "baltic_phy_monthly_reanalysis_thetao_1993-01_1993-12"
+    assert m.year_from_cmems_stem(legacy + "_d1e-05-200") == 1993
+    assert m.year_from_cmems_stem(legacy + "_d-0-50") == 1993
+    assert m.year_from_cmems_stem(legacy + "_d-5-2.5e+03") == 1993
+
+
+def _monthly_ds(start: str):
+    import numpy as np
+    import pandas as pd
+    import xarray as xr
+
+    times = pd.date_range(start, periods=12, freq="MS")
+    return xr.Dataset({"v": ("time", np.zeros(12))}, coords={"time": times})
+
+
+def test_quarter_year_uses_the_quarter_timestamps():
+    calendar = _monthly_ds("1993-01-01")
+    assert m.quarter_year(calendar, (7, 8, 9)) == 1993
+    assert m.quarter_year(calendar, (10, 11, 12)) == 1993
+
+    cross = _monthly_ds("2000-10-01")  # Oct 2000 .. Sep 2001
+    assert m.quarter_year(cross, (7, 8, 9)) == 2001
+    assert m.quarter_year(cross, (10, 11, 12)) == 2000
+
+
+def test_quarter_year_rejects_a_quarter_spanning_two_years():
+    import pytest
+
+    straddle = _monthly_ds("2000-08-01")  # Aug 2000 .. Jul 2001: Q3 = Jul 2001 + Aug/Sep 2000
+    with pytest.raises(ValueError, match="span"):
+        m.quarter_year(straddle, (7, 8, 9))
