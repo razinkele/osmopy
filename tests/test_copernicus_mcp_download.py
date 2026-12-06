@@ -193,3 +193,18 @@ def test_filename_uses_stripped_dates(server, monkeypatch):
     assert "_2020-01_2020-03_" in seen["output_filename"]
     with pytest.raises(ValueError):
         server._month_bounds("2020-\n01", end=False)
+
+
+def test_scrub_longest_secret_first(server):
+    out = server._scrub("denied bob / bobsecret", "bob", "bobsecret")
+    assert "secret" not in out and "bob" not in out
+
+
+def test_scrub_url_encoded_forms(server):
+    from urllib.parse import quote, quote_plus
+
+    pw = "p@ss w/rd&x"
+    for enc in (quote(pw, safe=""), quote_plus(pw), quote(pw)):
+        out = server._scrub(f"GET /login?password={enc} failed", "user", pw)
+        assert enc not in out
+    assert "p%40ss" not in server._scrub("x p%40ss%20w%2Frd%26x", pw)

@@ -18,6 +18,7 @@ import os
 import re
 from pathlib import Path
 from typing import Annotated
+from urllib.parse import quote, quote_plus
 
 import copernicusmarine as cm
 import numpy as np
@@ -216,11 +217,18 @@ def _safe_output(output_dir: str | None, name: str) -> Path:
 
 
 def _scrub(msg: object, *secrets: str | None) -> str:
-    """Replace every non-empty secret in ``msg`` with ``***``."""
-    text = str(msg)
+    """Replace every non-empty secret (and its URL-encoded forms) in ``msg`` with ``***``.
+
+    Longest first, so a secret that contains another (user ``bob``, password ``bobsecret``)
+    is not left half-redacted.
+    """
+    variants: set[str] = set()
     for sec in secrets:
         if sec:
-            text = text.replace(sec, "***")
+            variants.update({sec, quote(sec), quote(sec, safe=""), quote_plus(sec)})
+    text = str(msg)
+    for v in sorted(variants, key=len, reverse=True):
+        text = text.replace(v, "***")
     return text
 
 
@@ -374,14 +382,16 @@ def generate_osmose_ltl(
         return f"Error: {exc}"
     result.attrs["source"] = str(source_bgc_file)
     # overwrite=True preserves the MCP's pre-existing always-regenerate behavior.
-    path = write_ltl(result, str(out_target), overwrite=True)
-    lines = [f"Generated OSMOSE LTL forcing: {path}", f"Mode: {result.attrs['mode']}",
-             f"Grid: {grid.nlat} x {grid.nlon}, 24 biweekly steps"]
-    for g in result.data_vars:
-        lines.append(f"  {g}: total={float(result[g].sum(skipna=True)):.0f} t, "
-                     f"max/cell={float(result[g].max(skipna=True)):.1f} t")
-    ds.close()
-    result.close()
+    try:
+        path = write_ltl(result, str(out_target), overwrite=True)
+        lines = [f"Generated OSMOSE LTL forcing: {path}", f"Mode: {result.attrs['mode']}",
+                 f"Grid: {grid.nlat} x {grid.nlon}, 24 biweekly steps"]
+        for g in result.data_vars:
+            lines.append(f"  {g}: total={float(result[g].sum(skipna=True)):.0f} t, "
+                         f"max/cell={float(result[g].max(skipna=True)):.1f} t")
+    finally:
+        ds.close()
+        result.close()
     return "\n".join(lines)
 
 
