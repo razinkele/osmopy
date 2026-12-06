@@ -17,6 +17,7 @@ and uses PROVISIONAL fallback constants (marked in README for Task 4 to source r
 
 from __future__ import annotations
 
+import re
 import sys
 import traceback
 from datetime import datetime
@@ -24,6 +25,21 @@ from pathlib import Path
 
 import numpy as np
 import xarray as xr
+
+# <start>_<end> date pair (YYYY-MM or YYYY-MM-DD), optionally followed by the
+# copernicus MCP non-default depth suffix ``_d<min>-<max>``.
+_CMEMS_DATES_RE = re.compile(
+    r"_(\d{4})-\d{2}(?:-\d{2})?_\d{4}-\d{2}(?:-\d{2})?(?:_d[\d.]+-[\d.]+)?$"
+)
+
+
+def year_from_cmems_stem(stem: str) -> int:
+    """Start year of a ``baltic_*_<start>_<end>[_d<min>-<max>]`` CMEMS file stem."""
+    match = _CMEMS_DATES_RE.search(stem)
+    if not match:
+        raise ValueError(f"Cannot parse CMEMS date range from {stem!r}")
+    return int(match.group(1))
+
 
 ROOT = Path(__file__).resolve().parent.parent
 DL = ROOT / "data" / "cmems_cache" / "cmems_downloads"
@@ -344,9 +360,7 @@ def _load_thetao_series(files: list[Path]) -> dict[int, float]:
 
         # Parsing errors and code bugs propagate — they are NOT caught
         # Extract year from filename (e.g., "baltic_phy_monthly_reanalysis_thetao_1993-01_1993-12.nc")
-        fname_parts = f.stem.split("_")
-        year_str = fname_parts[-2].split("-")[0]
-        year = int(year_str)
+        year = year_from_cmems_stem(f.stem)
 
         # Get month mapping — parsing error, must propagate
         months_idx = _months_from_time(ds)
@@ -431,9 +445,7 @@ def _load_bottomt_series(files: list[Path]) -> dict[int, float]:
 
         # Parsing errors and code bugs propagate — they are NOT caught
         # Extract year from filename
-        fname_parts = f.stem.split("_")
-        year_str = fname_parts[-2].split("-")[0]
-        year = int(year_str)
+        year = year_from_cmems_stem(f.stem)
 
         # Get month mapping — parsing error, must propagate
         months_idx = _months_from_time(ds)
