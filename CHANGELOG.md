@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.56.0] - 2026-12-06
+
+### Other
+
+- Merge pull request #498 from razinkele/feat/ui-m3-run-handlers (4710f6a)
+
+### Refactoring
+
+- **ui:** Run page decisions as pure helpers (M3 sixth step); fix docs e2e flake (5b2e968)
+
+### Styling
+
+- **tests:** ruff format test_run_page_decisions.py (65533bc)
+
 ## [1.55.0] - 2026-12-06
 
 ### Features
