@@ -300,3 +300,15 @@ def test_nonfinite_means_raise_loudly_not_silently():
 
     # A fully finite dict must NOT raise.
     m._reject_nonfinite_means("thetao", {1993: 10.0, 1994: 10.1, 1995: 10.2})
+
+
+def test_year_from_cmems_stem_legacy_and_depth_suffix():
+    import pytest
+
+    legacy = "baltic_phy_monthly_reanalysis_thetao_1993-01_1993-12"
+    assert m.year_from_cmems_stem(legacy) == 1993
+    assert m.year_from_cmems_stem(legacy + "_d0-50") == 1993
+    assert m.year_from_cmems_stem(legacy + "_d10.5-200") == 1993
+    assert m.year_from_cmems_stem("baltic_phy_x_bottomT_2001-03-15_2001-04-30_d0-50") == 2001
+    with pytest.raises(ValueError):
+        m.year_from_cmems_stem("baltic_phy_thetao_nodates")
