@@ -1,8 +1,8 @@
 """Every demo the UI offers must pass the validation the UI runs on load and before a run.
 
-The Run tab blocks on any validation error (``ui/pages/run.py``: "VALIDATION ERRORS (run
-blocked)"), so a schema bound or a parsing rule that contradicts a shipped config stops the demo
-from running at all. Three such cases, all found 2026-11-15:
+The Run tab blocks on any validation error (``validation_log`` in ``ui/pages/run_helpers.py``:
+"VALIDATION ERRORS (run blocked)"), so a schema bound or a parsing rule that contradicts a
+shipped config stops the demo from running at all. Three such cases, all found 2026-11-15:
 
 - ``reproduction.rv.gate.ref`` had ``max_val=1.0`` while the Baltic demos run 150 (the RV series is
   in km^3), so all three Baltic demos were blocked since that value went in (2026-07-28).

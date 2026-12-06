@@ -11,6 +11,7 @@ Nothing here loads the CLR: the engine is replaced by a stand-in.
 
 from __future__ import annotations
 
+import ast
 import queue
 import re
 import threading
@@ -126,8 +127,11 @@ def test_the_run_page_shows_each_engines_own_settings():
     assert "Live view is available for the Python engine only." in pane[:900]
     assert 'engine_supports(engine_mode, "live_view")' in text
     assert 'engine_supports(engine_mode, "step_progress")' in text
-    assert "if is_java(engine_mode):" in text and "if is_in_process(engine_mode):" in text
-    assert 'elif engine_mode == "csharp":' in text  # the C# block reason, before a run starts
+    assert "if is_in_process(engine_mode):" in text
+    # The pre-run engine checks (run_block) ask by name too.
+    helpers = (ROOT / "ui" / "pages" / "run_helpers.py").read_text(encoding="utf-8")
+    assert "if is_java(engine_mode):" in helpers
+    assert 'elif engine_mode == "csharp":' in helpers  # the C# block reason, before a run starts
 
 
 # ------------------------------------------------------------------- the header and the server
@@ -210,8 +214,20 @@ def test_the_csharp_gate_checks_the_config_that_runs_overrides_included(monkeypa
     assert spelled is not None and "feeding_stage_metric" in spelled
     # A growth cap was the example here until the engine ran it: it no longer blocks.
     assert run_mod.csharp_block_reason(config, "species.lMax.sp0 = 25") is None
+    # The Run page gates through run_block, handing it the same override box the run applies,
+    # and run_block hands that text on to the C# gate.
+    from ui.pages.run_helpers import run_block
+
+    assert run_block(config, "csharp", f"{logistic} = 1\n", "") is not None
+    assert run_block(config, "csharp", "", "") is None
     text = (ROOT / "ui" / "pages" / "run.py").read_text(encoding="utf-8")
-    assert 'csharp_block_reason(config, input.py_param_overrides() or "")' in text
+    gate_calls = [
+        node
+        for node in ast.walk(ast.parse(text))
+        if isinstance(node, ast.Call) and ast.unparse(node.func) == "run_block"
+    ]
+    assert len(gate_calls) == 1
+    assert ast.unparse(gate_calls[0].args[2]) == "input.py_param_overrides() or ''"
     # The gate and the run build their config with the same function, from the same input.
     assert 'run_config = effective_run_config(config, input.py_param_overrides() or "")' in text
     assert text.count("parse_overrides(input.py_param_overrides()") == 0

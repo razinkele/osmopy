@@ -13,12 +13,17 @@ import numpy as np
 from shiny_deckgl import (  # type: ignore[import-untyped]
     PALETTE_THERMAL,
     color_range,
+    compass_widget,
+    fullscreen_widget,
     heatmap_layer,
+    scale_widget,
     scatterplot_layer,
+    zoom_widget,
 )
 from shiny_deckgl.widgets import layer_legend_widget  # type: ignore[import-untyped]
 
 from osmose.live_movement import STAGE_LABELS, MovementSnapshot
+from ui.pages.grid_helpers import reset_view_widget_for
 
 # deck.gl reconciles layers by id and cannot swap a layer's CLASS under a stable id
 # (HeatmapLayer -> ScatterplotLayer on the same id crashes: "shaderInputs" undefined -> blank
@@ -187,3 +192,46 @@ def live_legend_widget(
     return layer_legend_widget(
         entries=entries, title=title, placement="bottom-right", show_checkbox=False
     )
+
+
+def live_filters(species_sel: str | None, stage_sel: str | None) -> tuple[str | None, int | None]:
+    """The live view's (species, stage) filters from its two dropdowns; "__all__" means none."""
+    species = None if species_sel in ("__all__", None) else species_sel
+    stage = None if stage_sel in ("__all__", None) else int(stage_sel)
+    return species, stage
+
+
+def live_view_state(snap: MovementSnapshot) -> dict:
+    """The camera for a run's live map: the grid's centre at zoom 5."""
+    return {
+        "latitude": (snap.lat_min + snap.lat_max) / 2,
+        "longitude": (snap.lon_min + snap.lon_max) / 2,
+        "zoom": 5,
+    }
+
+
+def live_map_widgets(view_state: dict, legend: dict) -> list[dict]:
+    """The live map's controls, with a reset button back to ``view_state`` and the legend."""
+    return [
+        fullscreen_widget(placement="top-left"),
+        zoom_widget(placement="top-right"),
+        compass_widget(placement="top-right"),
+        reset_view_widget_for(view_state),
+        scale_widget(placement="bottom-left"),
+        legend,
+    ]
+
+
+def live_send_kind(framed: bool, layer_id: str, shown_layer_id: str | None) -> str:
+    """Which message carries the next live frame.
+
+    ``"first"``: nothing drawn yet, a full update with the camera. ``"swap"``: the
+    representation changed (heatmap <-> dots, distinct layer ids); deck.gl cannot swap a
+    layer's class under one id, so a full update without the camera replaces the layer and
+    carries the new legend. ``"partial"``: same layer, new data, a partial update.
+    """
+    if not framed:
+        return "first"
+    if layer_id != shown_layer_id:
+        return "swap"
+    return "partial"

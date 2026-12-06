@@ -13,10 +13,6 @@ from shiny_deckgl import (  # type: ignore[import-untyped]
     CARTO_DARK,
     CARTO_POSITRON,
     MapWidget,
-    compass_widget,
-    fullscreen_widget,
-    scale_widget,
-    zoom_widget,
 )
 
 from osmose.config.validator import summarize_config_validation
@@ -28,7 +24,6 @@ from osmose.engine_capabilities import (
     engine_label,
     engine_supports,
     is_in_process,
-    is_java,
 )
 from osmose.java_staging import (  # noqa: F401  (re-exported: existing importers use ui.pages.run)
     _inject_random_movement_ncell,
@@ -45,14 +40,19 @@ from osmose.logging import setup_logging
 from osmose.runner import (
     OsmoseRunner,
     RunResult,
-    java_engine_block_reason,
     validate_java_opts,
 )
 from ui.components.collapsible import body_collapse_header
 from ui.components.toasts import show_completion_toast
-from ui.pages.grid_helpers import reset_view_widget_for
 from ui.pages.live_frame_pacing import ACK_INPUT, LIVE_FRAME_ACK_JS, FramePacer
-from ui.pages.live_movement_render import choose_live_layer, live_legend_widget
+from ui.pages.live_movement_render import (
+    choose_live_layer,
+    live_filters,
+    live_legend_widget,
+    live_map_widgets,
+    live_send_kind,
+    live_view_state,
+)
 from ui.pages.run_helpers import (  # noqa: F401  (moved for UI analysis M3; importers use this module)
     RESTART_MODES,
     _species_choices,
@@ -61,7 +61,9 @@ from ui.pages.run_helpers import (  # noqa: F401  (moved for UI analysis M3; imp
     effective_run_config,
     parse_overrides,
     restart_run_keys,
+    run_block,
     start_year_block_reason,
+    validation_log,
 )
 from ui.state import AppState, get_theme_mode
 from ui.styles import STYLE_CONSOLE
@@ -697,10 +699,9 @@ def run_server(input, output, session, state: AppState):
         try:
             snap = _live_snapshot.get()
             mode = input.live_movement_mode()
-            sel = input.live_movement_species()
-            species_filter = None if sel in ("__all__", None) else sel
-            stage_sel = input.live_movement_stage()
-            stage_filter = None if stage_sel in ("__all__", None) else int(stage_sel)
+            species_filter, stage_filter = live_filters(
+                input.live_movement_species(), input.live_movement_stage()
+            )
             style = CARTO_DARK if get_theme_mode(input) == "dark" else CARTO_POSITRON
             if style != _live_map.style:
                 _live_map.style = style
@@ -710,19 +711,8 @@ def run_server(input, output, session, state: AppState):
             layer, note = choose_live_layer(snap, species_filter, mode, stage_filter=stage_filter)
             _live_note.set(note)
             legend = live_legend_widget(snap, species_filter, stage_filter, layer["id"])
-            live_view = {
-                "latitude": (snap.lat_min + snap.lat_max) / 2,
-                "longitude": (snap.lon_min + snap.lon_max) / 2,
-                "zoom": 5,
-            }
-            widgets = [
-                fullscreen_widget(placement="top-left"),
-                zoom_widget(placement="top-right"),
-                compass_widget(placement="top-right"),
-                reset_view_widget_for(live_view),
-                scale_widget(placement="bottom-left"),
-                legend,
-            ]
+            live_view = live_view_state(snap)
+            widgets = live_map_widgets(live_view, legend)
             # Backpressure (live_frame_pacing.py): read the browser's frame count (a dependency,
             # so an acknowledgement re-runs this effect and releases a held snapshot), hold the
             # frame while the previous one is unpainted (re-checking at the timeout), and never
@@ -738,7 +728,8 @@ def run_server(input, output, session, state: AppState):
                 reactive.invalidate_later(max(0.05, _live_pacer.remaining(now)))
                 return
             sig = (layer["id"], species_filter, stage_filter)
-            if not _live_framed[0]:
+            kind = live_send_kind(_live_framed[0], layer["id"], _live_layer_id[0])
+            if kind == "first":
                 await _live_map.update(
                     session,
                     layers=[layer],
@@ -747,11 +738,9 @@ def run_server(input, output, session, state: AppState):
                 )
                 _live_framed[0] = True
                 _live_pacer.mark_sent(time.monotonic(), content, snap)
-            elif layer["id"] != _live_layer_id[0]:
-                # The active representation switched (heatmap <-> dots), distinct layer ids.
-                # deck.gl cannot swap a layer's class under one id; a full update (no
-                # view_state, to keep the camera) removes the old id and carries the fresh
-                # legend in one message.
+            elif kind == "swap":
+                # heatmap <-> dots: a full update without view_state keeps the camera
+                # (live_send_kind says why it cannot be a partial update).
                 await _live_map.update(session, layers=[layer], widgets=widgets)
                 _live_pacer.mark_sent(time.monotonic(), content, snap)
             else:
@@ -881,60 +870,24 @@ def run_server(input, output, session, state: AppState):
         # Validate config before run (common to both engines)
         config = state.config.get()
 
-        # A run that ends at or before output.start.year writes nothing, on every engine.
-        block = start_year_block_reason(config, input.py_param_overrides() or "")
+        # Refuse a run that would write nothing or that the selected engine cannot run, with
+        # the reason, instead of starting one that can only fail (run_block, run_helpers.py).
+        block = run_block(
+            config, engine_mode, input.py_param_overrides() or "", state.jar_path.get()
+        )
         if block:
-            run_log.set(["--- RUN BLOCKED (no output would be written) ---", block])
-            status.set("Run blocked: output.start.year is beyond the run")
-            show_completion_toast("Run blocked", block, ok=False)
+            run_log.set([block.heading, block.reason])
+            status.set(block.status)
+            show_completion_toast("Run blocked", block.reason, ok=False)
             return
-
-        # Engine-compatibility guard: configs with background species (e.g. Baltic's
-        # GreySeal/Cormorant) are Python-engine-only — the Java reference engine crashes
-        # at year 0 because their entries are missing from the (comma-separated) fishery/
-        # predation matrices. Block early with a clear message instead of launching a
-        # doomed Java subprocess.
-        if is_java(engine_mode):
-            from osmose.config.aliases import target_version_for_jar
-
-            block = java_engine_block_reason(
-                config, target_version_for_jar(Path(state.jar_path.get()))
-            )
-            if block:
-                run_log.set(["--- RUN BLOCKED (engine not supported) ---", block])
-                status.set("Java engine not supported for this configuration")
-                show_completion_toast("Run blocked", block, ok=False)
-                return
-        elif engine_mode == "csharp":
-            # The C# engine refuses a config with a feature it does not implement (and says
-            # which), and it may not be installed here. Same shape as the Java guard: block
-            # early with the reason instead of starting a run that can only fail.
-            block = csharp_block_reason(config, input.py_param_overrides() or "")
-            if block:
-                run_log.set(["--- RUN BLOCKED (engine not supported) ---", block])
-                status.set("C# engine not supported for this configuration")
-                show_completion_toast("Run blocked", block, ok=False)
-                return
         errors, warnings = summarize_config_validation(
             config, state.registry, state.config_dir.get()
         )
-
-        if errors:
-            log_lines = ["--- VALIDATION ERRORS (run blocked) ---"]
-            log_lines.extend(errors)
-            if warnings:
-                log_lines.append("--- WARNINGS ---")
-                log_lines.extend(warnings)
-            run_log.set(log_lines)
-            status.set(f"Validation failed: {len(errors)} error(s)")
+        log_lines, blocked_status = validation_log(errors, warnings)
+        run_log.set(log_lines)
+        if blocked_status:
+            status.set(blocked_status)
             return
-
-        if warnings:
-            log_lines = ["--- WARNINGS (continuing anyway) ---"]
-            log_lines.extend(warnings)
-            run_log.set(log_lines)
-        else:
-            run_log.set([])
 
         status.set("Writing config...")
 
