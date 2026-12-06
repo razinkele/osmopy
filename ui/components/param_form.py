@@ -618,17 +618,17 @@ def render_species_table(
                         f"\u25bc {display_cat} ",
                         ui.tags.span(
                             f"({n_fields} params)",
-                            # the header background is a fixed dark #1a2a3a in BOTH themes, so a theme
-                            # token (muted) fails there; #a0b4c8 is ~8:1 on it
-                            style="color: #a0b4c8; font-weight: 400; font-size: 10px;",
+                            # the band is dark in BOTH themes, so the theme's muted text would fail
+                            # on it in light mode; the band has its own muted token
+                            style="color: var(--osm-band-muted); font-weight: 400; font-size: 10px;",
                         ),
                         style="cursor: pointer;",
                     ),
                     colspan=str(n_species + 1),
                     style=(
                         "padding: 6px 12px; font-weight: 700;"
-                        " color: #d4a017;"
-                        " background: var(--osm-bg-section, #1a2a3a);"
+                        " color: var(--osm-band-text);"
+                        " background: var(--osm-band-bg);"
                     ),
                 ),
                 **{"data-spt-cat": cat_id, "onclick": f"toggleSptCategory('{cat_id}')"},
@@ -760,7 +760,7 @@ def render_species_table(
                     param_cell,
                     *value_cells,
                     **{"data-spt-group": cat_id},
-                    style="border-bottom: 1px solid var(--osm-border-dim, #1a2a3a);",
+                    style="border-bottom: 1px solid var(--osm-border-dim);",
                 )
             )
 

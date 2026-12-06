@@ -96,6 +96,15 @@ were removed; two stay, commented, because a light hover/background
 rule would otherwise beat the base active state, and the light `body` background shorthand stays
 because it also resets background-attachment. Checked by pixel comparison against master.
 
+*Done (2026-12-06):* no inline style in `ui/` or `app.py` carries a hex colour any more. The
+Run console and the species table's category band are dark in both themes by design, so they
+got their own tokens (`--osm-console-*`, `--osm-band-*`) with unchanged values, which leaves
+the visual gate unaffected. Two tokens the species table used, `--osm-bg-section` and
+`--osm-border-dim`, had never been defined in `osmose.css`, so their fallback hex was painting
+them. `tests/test_ui_colour_tokens.py` fails on a hex colour in an inline style, on a token
+used but not defined, and on band or console text below 4.5:1. The light-mode contrast of the
+band is checked in the browser (`test_e2e_light_theme_contrast.py`).
+
 **M2. 217 `!important` in `osmose.css`.** ✔ *Fix:* put the overlay in `@layer osmose` (or scope
 it under one app class) and remove the flags gradually; split the file by area.
 
@@ -153,6 +162,12 @@ carries a frame (`live_send_kind`: first, swap or partial), are built in
 `live_movement_render.py` (`tests/test_run_page_decisions.py`, mutation-checked). The engine
 thread functions stay in `run.py`, because tests patch the engine names they read there.
 `run.py` 1,072 → 1,025 lines.
+*2026-12-06 (seventh step, Results chart):* `_results_figure` keeps its input reads, data
+loading and figure builders. Which figure a result type gets (`results_figure_kind`), its title
+and its value column now live in `results_helpers.py`, with the two lookup tables and the
+stacked-area type set as module constants. When ensemble mode has no replicate data the chart
+asks again without it: `mortality_rate` is both aggregatable and has its own figure
+(`tests/test_results_figure_kind.py`, mutation-checked). `results.py` 995 → 940 lines.
 
 **M4. One global busy state locks everything.** ✔ `state.busy` drives the busy pill and makes every
 config tab `inert` (`app.py:772-790`), even for a quick load. *Fix:* `ui.busy_indicators.use()`
