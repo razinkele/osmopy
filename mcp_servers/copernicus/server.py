@@ -13,7 +13,9 @@ Key CMEMS datasets used:
 
 from __future__ import annotations
 
+import calendar
 import os
+import re
 from pathlib import Path
 from typing import Annotated
 
@@ -167,10 +169,42 @@ mcp = FastMCP(
 )
 
 
-def _login() -> None:
-    """Ensure CMEMS credentials are configured."""
-    user, password = _require_creds()
-    cm.login(username=user, password=password, force_overwrite=True)
+_DATE_RE = re.compile(r"^(\d{4})-(\d{2})(?:-(\d{2}))?$")
+
+
+def _month_bounds(s: str, end: bool) -> str:
+    """Turn ``YYYY-MM`` (or ``YYYY-MM-DD``) into a CMEMS datetime string.
+
+    ``2020-01`` -> ``2020-01-01T00:00:00`` (start) / ``2020-01-31T23:59:59`` (end).
+    Anything else raises ValueError (also keeps path separators out of filenames).
+    """
+    m = _DATE_RE.match(s.strip()) if isinstance(s, str) else None
+    if not m:
+        raise ValueError(f"Invalid date {s!r}: expected YYYY-MM or YYYY-MM-DD")
+    year, month = int(m.group(1)), int(m.group(2))
+    if not 1 <= month <= 12:
+        raise ValueError(f"Invalid month in date {s!r}")
+    last = calendar.monthrange(year, month)[1]
+    day = int(m.group(3)) if m.group(3) else (last if end else 1)
+    if not 1 <= day <= last:
+        raise ValueError(f"Invalid day in date {s!r}")
+    return f"{year:04d}-{month:02d}-{day:02d}T{'23:59:59' if end else '00:00:00'}"
+
+
+def _safe_output(output_dir: str | None, name: str) -> Path:
+    """Return ``<output_dir>/<name>`` confined to ``DEFAULT_OUTPUT_DIR``.
+
+    ``output_dir`` is interpreted relative to the root; absolute paths or ``..``
+    escapes raise ValueError. ``name`` must be a bare filename.
+    """
+    root = Path(DEFAULT_OUTPUT_DIR).resolve()
+    directory = (root / output_dir).resolve() if output_dir else root
+    if directory != root and root not in directory.parents:
+        raise ValueError(f"output_dir {output_dir!r} escapes {root}")
+    target = (directory / name).resolve()
+    if target.parent != directory:
+        raise ValueError(f"Invalid output filename {name!r}")
+    return target
 
 
 # ---------------------------------------------------------------------------
@@ -209,8 +243,9 @@ def download_field(
     start_date: Annotated[str, "Start date YYYY-MM-DD or YYYY-MM"],
     end_date: Annotated[str, "End date YYYY-MM-DD or YYYY-MM"],
     depth_min: Annotated[float, "Minimum depth in meters (0 = surface)"] = 0.0,
-    depth_max: Annotated[float, "Maximum depth in meters (e.g. 200 for full water column)"] = 200.0,
-    output_dir: Annotated[str, "Output directory path"] = DEFAULT_OUTPUT_DIR,
+    depth_max: Annotated[float, "Maximum depth in meters (Baltic max ≈ 459 m; use 500 for full column)"] = 200.0,
+    output_dir: Annotated[str | None, "Subdirectory under the default output root (must stay inside it)"] = None,
+    overwrite: Annotated[bool, "Overwrite an existing file of the same name"] = False,
 ) -> str:
     """Download Copernicus Marine data for the Baltic Sea OSMOSE domain.
 
@@ -227,20 +262,26 @@ def download_field(
         available = ", ".join(ds_info["variables"].keys())
         return f"Error: Unknown variables {invalid}. Available: {available}"
 
-    _login()
+    if not variables:
+        raise ValueError("variables must not be empty")
+    start_dt = _month_bounds(start_date, end=False)
+    end_dt = _month_bounds(end_date, end=True)
+    user, password = _require_creds()
 
-    out_path = Path(output_dir)
-    out_path.mkdir(parents=True, exist_ok=True)
-
-    var_str = "_".join(variables)
-    filename = f"baltic_{dataset}_{var_str}_{start_date}_{end_date}.nc"
+    var_str = "-".join(variables)
+    filename = (
+        f"{dataset}_{var_str}_{start_date}_{end_date}_d{depth_min:g}-{depth_max:g}.nc"
+    )
+    fpath = _safe_output(output_dir, filename)
+    fpath.parent.mkdir(parents=True, exist_ok=True)
+    out_path = fpath.parent
 
     try:
-        _result = cm.subset(
+        cm.subset(
             dataset_id=ds_info["dataset_id"],
             variables=variables,
-            start_datetime=f"{start_date}T00:00:00",
-            end_datetime=f"{end_date}T23:59:59",
+            start_datetime=start_dt,
+            end_datetime=end_dt,
             minimum_longitude=BALTIC_BBOX["minimum_longitude"],
             maximum_longitude=BALTIC_BBOX["maximum_longitude"],
             minimum_latitude=BALTIC_BBOX["minimum_latitude"],
@@ -249,11 +290,12 @@ def download_field(
             maximum_depth=depth_max,
             output_directory=str(out_path),
             output_filename=filename,
-            overwrite=True,
+            overwrite=overwrite,
+            username=user,
+            password=password,
             disable_progress_bar=False,
         )
 
-        fpath = out_path / filename
         if fpath.exists():
             ds = xr.open_dataset(fpath)
             summary = []
@@ -273,7 +315,7 @@ def download_field(
             return f"Download completed but file not found at {fpath}. Check output_directory."
 
     except Exception as e:
-        return f"Download failed: {e}"
+        return f"Download failed: {str(e).replace(password, '***')}"
 
 
 # ---------------------------------------------------------------------------
