@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.54.0] - 2026-12-06
+
+### Bug Fixes
+
+- **ui:** live map pacing sends no unchanged frame and re-checks a held one (accfab2)
+- **ui:** pace the live movement map to what the browser can paint (6b28d2c)
+
+### Other
+
+- Merge pull request #491 from razinkele/fix/e2e-cancel-flake (9b3362b)
+
+### Tests
+
+- **e2e:** live map pacing timeout path, and a settle-then-silence frame check (4a54952)
+
 ## [1.53.0] - 2026-12-06
 
 ### Bug Fixes
