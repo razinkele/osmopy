@@ -43,12 +43,15 @@ def _bgc(tmp_path):
 
 
 @pytest.mark.skipif(not _HAS_MCP, reason="MCP deps (fastmcp/copernicusmarine) not installed")
-def test_mcp_wrapper_matches_core(tmp_path):
+def test_mcp_wrapper_matches_core(tmp_path, monkeypatch):
     import mcp_servers.copernicus.server as srv
+
+    # Outputs are confined to DEFAULT_OUTPUT_DIR; point it at tmp_path, pass a relative name.
+    monkeypatch.setattr(srv, "DEFAULT_OUTPUT_DIR", str(tmp_path))
 
     src = _bgc(tmp_path)
     out_file = tmp_path / "mcp_ltl.nc"
-    srv.generate_osmose_ltl(source_bgc_file=str(src), output_file=str(out_file))
+    srv.generate_osmose_ltl(source_bgc_file=str(src), output_file="mcp_ltl.nc")
     mcp_ds = xr.open_dataset(out_file)
 
     # Reuse the wrapper's OWN Baltic grid so the two can never silently disagree.

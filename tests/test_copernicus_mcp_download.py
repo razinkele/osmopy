@@ -55,20 +55,34 @@ def test_month_bounds(server):
 
 
 def test_filename_includes_depth(server, monkeypatch):
+    """Non-default depth range appends _d<min>-<max> to the legacy name."""
     seen = {}
-
-    def fake_subset(**kw):
-        seen.update(kw)
-
-    monkeypatch.setattr(server.cm, "subset", fake_subset)
+    monkeypatch.setattr(server.cm, "subset", lambda **kw: seen.update(kw))
     _call(server, depth_min=0.0, depth_max=50.0)
     assert seen["output_filename"] == (
-        "phy_monthly_reanalysis_thetao-so_2020-01_2020-03_d0-50.nc"
+        "baltic_phy_monthly_reanalysis_thetao_so_2020-01_2020-03_d0-50.nc"
     )
     assert seen["start_datetime"] == "2020-01-01T00:00:00"
     assert seen["end_datetime"] == "2020-03-31T23:59:59"
     assert seen["overwrite"] is False
     assert seen["username"] == "test-user" and seen["password"] == "test-pass"
+
+
+def test_default_depth_keeps_legacy_filename(server, monkeypatch):
+    """Default depths -> exact legacy name that scripts/ glob and parse."""
+    import fnmatch
+    import re
+
+    seen = {}
+    monkeypatch.setattr(server.cm, "subset", lambda **kw: seen.update(kw))
+    _call(server, variables=["thetao"], start_date="1993-01", end_date="1993-12")
+    name = seen["output_filename"]
+    assert name == "baltic_phy_monthly_reanalysis_thetao_1993-01_1993-12.nc"
+    assert fnmatch.fnmatch(name, "baltic_phy_monthly_reanalysis_thetao_*.nc")
+    # build_baltic_thermal_sr_series.py: stem.split("_")[-2].split("-")[0] -> year
+    parts = Path(name).stem.split("_")
+    assert int(parts[-2].split("-")[0]) == 1993
+    assert re.fullmatch(r"\d{4}-\d{2}", parts[-2])
 
 
 def test_overwrite_passthrough(server, monkeypatch):
@@ -190,7 +204,7 @@ def test_filename_uses_stripped_dates(server, monkeypatch):
     monkeypatch.setattr(server.cm, "subset", lambda **kw: seen.update(kw))
     _call(server, start_date="2020-01\n", end_date=" 2020-03 ")
     assert "\n" not in seen["output_filename"] and " " not in seen["output_filename"]
-    assert "_2020-01_2020-03_" in seen["output_filename"]
+    assert seen["output_filename"].endswith("_2020-01_2020-03.nc")
     with pytest.raises(ValueError):
         server._month_bounds("2020-\n01", end=False)
 

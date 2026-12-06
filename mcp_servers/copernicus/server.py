@@ -152,6 +152,9 @@ def _baltic_grid():
     return GridSpec(nlon=50, nlat=40, upleft_lat=66, upleft_lon=10, lowright_lat=54, lowright_lon=30)
 
 
+DEFAULT_DEPTH_MIN = 0.0
+DEFAULT_DEPTH_MAX = 200.0
+
 # Default output directory
 DEFAULT_OUTPUT_DIR = str(
     Path(__file__).resolve().parents[2] / "data" / "cmems_cache" / "cmems_downloads"
@@ -267,8 +270,8 @@ def download_field(
     variables: Annotated[list[str], "Variable short names to download, e.g. ['thetao', 'so']"],
     start_date: Annotated[str, "Start date YYYY-MM-DD or YYYY-MM"],
     end_date: Annotated[str, "End date YYYY-MM-DD or YYYY-MM"],
-    depth_min: Annotated[float, "Minimum depth in meters (0 = surface)"] = 0.0,
-    depth_max: Annotated[float, "Maximum depth in meters (Baltic max ≈ 459 m; use 500 for full column)"] = 200.0,
+    depth_min: Annotated[float, "Minimum depth in meters (0 = surface)"] = DEFAULT_DEPTH_MIN,
+    depth_max: Annotated[float, "Maximum depth in meters (Baltic max ≈ 459 m; use 500 for full column)"] = DEFAULT_DEPTH_MAX,
     output_dir: Annotated[str | None, "Subdirectory under the default output root (must stay inside it)"] = None,
     overwrite: Annotated[bool, "Overwrite an existing file of the same name"] = False,
 ) -> str:
@@ -294,10 +297,12 @@ def download_field(
     start_date, end_date = start_date.strip(), end_date.strip()
     user, password = _require_creds()
 
-    var_str = "-".join(variables)
-    filename = (
-        f"{dataset}_{var_str}_{start_date}_{end_date}_d{depth_min:g}-{depth_max:g}.nc"
-    )
+    # Legacy name (scripts/ glob and parse it); depth suffix only for non-default ranges.
+    var_str = "_".join(variables)
+    filename = f"baltic_{dataset}_{var_str}_{start_date}_{end_date}"
+    if (depth_min, depth_max) != (DEFAULT_DEPTH_MIN, DEFAULT_DEPTH_MAX):
+        filename += f"_d{depth_min:g}-{depth_max:g}"
+    filename += ".nc"
     fpath = _safe_output(output_dir, filename)
     fpath.parent.mkdir(parents=True, exist_ok=True)
     out_path = fpath.parent
