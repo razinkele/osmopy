@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.57.0] - 2026-12-06
+
+### Features
+
+- **ui:** last inline colours become theme tokens (M1 done); Results chart choice as pure helpers (M3 seventh step) (115b1a8)
+
+### Other
+
+- Merge pull request #500 from razinkele/feat/ui-m1-tokens (22398d1)
+
 ## [1.56.0] - 2026-12-06
 
 ### Other
