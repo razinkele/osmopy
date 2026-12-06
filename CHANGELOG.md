@@ -4,6 +4,28 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.55.0] - 2026-12-06
+
+### Features
+
+- **ui:** calibration outcomes as toasts; worker inputs as shared helpers (M3, M4) (11af104)
+
+### Bug Fixes
+
+- **copernicus-mcp:** keep legacy download filename at default depths; fix parity test for confined outputs (2142f2c)
+- **copernicus-mcp:** scrub longest secret first and URL-encoded forms; close datasets on write error (652fdd3)
+- **copernicus-mcp:** confine LTL/physics outputs, scrub login errors, strip dates (c1485f7)
+- **copernicus-mcp:** YYYY-MM dates, confined outputs, depth in filename, no credential rewrite (328abd3)
+
+### Chores
+
+- **mcp:** drop copernicus-marine from .mcp.json; served by the copernicus-marine plugin (0338e90)
+
+### Other
+
+- Merge pull request #494 from razinkele/feat/ui-m3-run-engines-m4 (7546ee0)
+- Merge pull request #493 from razinkele/fix/copernicus-mcp-master (783d198)
+
 ## [1.54.0] - 2026-12-06
 
 ### Bug Fixes
