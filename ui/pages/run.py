@@ -51,6 +51,7 @@ from osmose.runner import (
 from ui.components.collapsible import body_collapse_header
 from ui.components.toasts import show_completion_toast
 from ui.pages.grid_helpers import reset_view_widget_for
+from ui.pages.live_frame_pacing import ACK_INPUT, LIVE_FRAME_ACK_JS, FramePacer
 from ui.pages.live_movement_render import choose_live_layer, live_legend_widget
 from ui.pages.run_helpers import (  # noqa: F401  (moved for UI analysis M3; importers use this module)
     RESTART_MODES,
@@ -202,6 +203,7 @@ def run_ui():
             ),
             ui.output_ui("live_movement_status"),
             live_map.ui(height="420px"),
+            ui.tags.script(LIVE_FRAME_ACK_JS),
         ),
         class_="osm-run-root",
         id="run_page",
@@ -427,6 +429,7 @@ def run_server(input, output, session, state: AppState):
 
     # ── Live movement state (Python engine only) ─────────────────
     _live_map = MapWidget("live_map", style=CARTO_POSITRON)
+    _live_pacer = FramePacer()  # at most one map frame in flight (live_frame_pacing.py)
     _live_queue: queue.Queue = queue.Queue(maxsize=4)
     _live_snapshot: reactive.Value = reactive.Value(None)  # MovementSnapshot | None
     _live_status_val: reactive.Value = reactive.Value(
@@ -720,6 +723,20 @@ def run_server(input, output, session, state: AppState):
                 scale_widget(placement="bottom-left"),
                 legend,
             ]
+            # Backpressure (live_frame_pacing.py): read the browser's frame count (a dependency,
+            # so an acknowledgement re-runs this effect and releases a held snapshot), hold the
+            # frame while the previous one is unpainted (re-checking at the timeout), and never
+            # re-send what the map already shows.
+            acked = input[ACK_INPUT]() if ACK_INPUT in input else 0
+            content = _live_pacer.content_key(
+                snap, layer["id"], species_filter, stage_filter, style
+            )
+            if _live_framed[0] and not _live_pacer.is_new(content):
+                return
+            now = time.monotonic()
+            if not _live_pacer.due(int(acked or 0), now):
+                reactive.invalidate_later(max(0.05, _live_pacer.remaining(now)))
+                return
             sig = (layer["id"], species_filter, stage_filter)
             if not _live_framed[0]:
                 await _live_map.update(
@@ -729,14 +746,17 @@ def run_server(input, output, session, state: AppState):
                     widgets=widgets,
                 )
                 _live_framed[0] = True
+                _live_pacer.mark_sent(time.monotonic(), content, snap)
             elif layer["id"] != _live_layer_id[0]:
                 # The active representation switched (heatmap <-> dots), distinct layer ids.
                 # deck.gl cannot swap a layer's class under one id; a full update (no
                 # view_state, to keep the camera) removes the old id and carries the fresh
                 # legend in one message.
                 await _live_map.update(session, layers=[layer], widgets=widgets)
+                _live_pacer.mark_sent(time.monotonic(), content, snap)
             else:
                 await _live_map.partial_update(session, layers=[layer])
+                _live_pacer.mark_sent(time.monotonic(), content, snap)
                 if sig != _live_widget_sig[0]:
                     # same layer id, species/stage changed -> refresh the legend only.
                     await _live_map.set_widgets(session, widgets)

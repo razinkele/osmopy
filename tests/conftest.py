@@ -384,3 +384,21 @@ def pytest_report_header(config):
             "(docs/private-data.md)"
         )
     return None
+
+
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """Attach the Shiny app's server log to a failed e2e test's report.
+
+    ``shiny.pytest``'s app fixture is module-scoped and logs its output only at teardown, after
+    the module's last test, so a failure report never carried it: a stuck page and a stuck
+    server looked the same in the CI log.
+    """
+    outcome = yield
+    rep = outcome.get_result()
+    if rep.when != "call" or not rep.failed:
+        return
+    app = getattr(item, "funcargs", {}).get("app")
+    stderr = getattr(app, "stderr", None)
+    if stderr is not None:
+        rep.sections.append(("Shiny app server log (last 8000 chars)", str(stderr)[-8000:]))
