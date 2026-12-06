@@ -169,7 +169,7 @@ mcp = FastMCP(
 )
 
 
-_DATE_RE = re.compile(r"^(\d{4})-(\d{2})(?:-(\d{2}))?$")
+_DATE_RE = re.compile(r"(\d{4})-(\d{2})(?:-(\d{2}))?")
 
 
 def _month_bounds(s: str, end: bool) -> str:
@@ -178,7 +178,7 @@ def _month_bounds(s: str, end: bool) -> str:
     ``2020-01`` -> ``2020-01-01T00:00:00`` (start) / ``2020-01-31T23:59:59`` (end).
     Anything else raises ValueError (also keeps path separators out of filenames).
     """
-    m = _DATE_RE.match(s.strip()) if isinstance(s, str) else None
+    m = _DATE_RE.fullmatch(s.strip()) if isinstance(s, str) else None
     if not m:
         raise ValueError(f"Invalid date {s!r}: expected YYYY-MM or YYYY-MM-DD")
     year, month = int(m.group(1)), int(m.group(2))
@@ -191,20 +191,37 @@ def _month_bounds(s: str, end: bool) -> str:
     return f"{year:04d}-{month:02d}-{day:02d}T{'23:59:59' if end else '00:00:00'}"
 
 
-def _safe_output(output_dir: str | None, name: str) -> Path:
-    """Return ``<output_dir>/<name>`` confined to ``DEFAULT_OUTPUT_DIR``.
+def _safe_dir(output_dir: str | None) -> Path:
+    """Return ``output_dir`` (relative to ``DEFAULT_OUTPUT_DIR``) resolved and confined to it.
 
-    ``output_dir`` is interpreted relative to the root; absolute paths or ``..``
-    escapes raise ValueError. ``name`` must be a bare filename.
+    Absolute paths, ``..`` and symlink escapes raise ValueError.
     """
     root = Path(DEFAULT_OUTPUT_DIR).resolve()
     directory = (root / output_dir).resolve() if output_dir else root
     if directory != root and root not in directory.parents:
         raise ValueError(f"output_dir {output_dir!r} escapes {root}")
+    return directory
+
+
+def _safe_output(output_dir: str | None, name: str) -> Path:
+    """Return ``<output_dir>/<name>`` confined to ``DEFAULT_OUTPUT_DIR``.
+
+    ``name`` must be a bare filename (a symlinked file pointing outside is rejected).
+    """
+    directory = _safe_dir(output_dir)
     target = (directory / name).resolve()
     if target.parent != directory:
         raise ValueError(f"Invalid output filename {name!r}")
     return target
+
+
+def _scrub(msg: object, *secrets: str | None) -> str:
+    """Replace every non-empty secret in ``msg`` with ``***``."""
+    text = str(msg)
+    for sec in secrets:
+        if sec:
+            text = text.replace(sec, "***")
+    return text
 
 
 # ---------------------------------------------------------------------------
@@ -266,6 +283,7 @@ def download_field(
         raise ValueError("variables must not be empty")
     start_dt = _month_bounds(start_date, end=False)
     end_dt = _month_bounds(end_date, end=True)
+    start_date, end_date = start_date.strip(), end_date.strip()
     user, password = _require_creds()
 
     var_str = "-".join(variables)
@@ -315,7 +333,7 @@ def download_field(
             return f"Download completed but file not found at {fpath}. Check output_directory."
 
     except Exception as e:
-        return f"Download failed: {str(e).replace(password, '***')}"
+        return f"Download failed: {_scrub(e, password, user)}"
 
 
 # ---------------------------------------------------------------------------
@@ -324,7 +342,7 @@ def download_field(
 @mcp.tool()
 def generate_osmose_ltl(
     source_bgc_file: Annotated[str, "Path to downloaded BGC NetCDF file"],
-    output_file: Annotated[str, "Output path for OSMOSE-compatible LTL NetCDF"] = "",
+    output_file: Annotated[str, "Output file path relative to the default output root (must stay inside it)"] = "",
     year: Annotated[int, "Year to extract (0 = use all available)"] = 0,
     depth_integrate_m: Annotated[float, "Depth range to integrate over (meters)"] = 50.0,
     chl_to_biomass_factor: Annotated[float, "C:Chl ratio for fallback mode"] = 50.0,
@@ -332,6 +350,13 @@ def generate_osmose_ltl(
     """Convert CMEMS biogeochemistry data into OSMOSE 6-group LTL forcing (Baltic grid)."""
     from osmose.forcing import LtlParams, bgc_to_ltl, load_ocean_mask, write_ltl
 
+    if output_file:
+        out_rel = Path(output_file)
+        out_target = _safe_output(str(out_rel.parent) if str(out_rel.parent) != "." else None,
+                                  out_rel.name)
+    else:
+        out_target = _safe_output(None, "baltic_ltl_biomass_cmems.nc")
+    out_target.parent.mkdir(parents=True, exist_ok=True)
     src = Path(source_bgc_file)
     if not src.exists():
         return f"Error: Source file not found: {source_bgc_file}"
@@ -348,10 +373,8 @@ def generate_osmose_ltl(
         ds.close()
         return f"Error: {exc}"
     result.attrs["source"] = str(source_bgc_file)
-    if not output_file:
-        output_file = str(Path(DEFAULT_OUTPUT_DIR) / "baltic_ltl_biomass_cmems.nc")
     # overwrite=True preserves the MCP's pre-existing always-regenerate behavior.
-    path = write_ltl(result, output_file, overwrite=True)
+    path = write_ltl(result, str(out_target), overwrite=True)
     lines = [f"Generated OSMOSE LTL forcing: {path}", f"Mode: {result.attrs['mode']}",
              f"Grid: {grid.nlat} x {grid.nlon}, 24 biweekly steps"]
     for g in result.data_vars:
@@ -368,13 +391,15 @@ def generate_osmose_ltl(
 @mcp.tool()
 def generate_osmose_physics(
     source_phy_file: Annotated[str, "Path to downloaded PHY NetCDF file (with thetao, so)"],
-    output_dir: Annotated[str, "Output directory for OSMOSE physics NetCDF files"] = "",
+    output_dir: Annotated[str, "Output subdirectory under the default output root (must stay inside it)"] = "",
     year: Annotated[int, "Year to extract (0 = use all available)"] = 0,
     depth_surface_m: Annotated[float, "Depth for surface fields (meters)"] = 10.0,
 ) -> str:
     """Convert downloaded CMEMS physics into OSMOSE temperature/salinity forcing (Baltic grid)."""
     from osmose.forcing import phy_to_physics, write_physics
 
+    out_dir = _safe_dir(output_dir or None)
+    out_dir.mkdir(parents=True, exist_ok=True)
     src = Path(source_phy_file)
     if not src.exists():
         return f"Error: Source file not found: {source_phy_file}"
@@ -386,9 +411,7 @@ def generate_osmose_physics(
         ds.close()
     if not dsets:
         return "Error: no physics variables (thetao/so) found in source"
-    if not output_dir:
-        output_dir = DEFAULT_OUTPUT_DIR
-    paths = write_physics(dsets, output_dir, overwrite=True)  # name -> Path
+    paths = write_physics(dsets, str(out_dir), overwrite=True)  # name -> Path
     results = []
     for name, fds in dsets.items():
         arr = fds[name].values
@@ -421,7 +444,7 @@ def check_credentials() -> str:
                 "to verify your account."
             )
     except Exception as e:
-        return f"Login failed: {e}"
+        return f"Login failed: {_scrub(e, user, password)}"
 
 
 # ---------------------------------------------------------------------------

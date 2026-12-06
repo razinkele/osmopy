@@ -128,3 +128,68 @@ def test_subset_accepts_credential_kwargs():
     params = inspect.signature(cm.subset).parameters
     for name in ("username", "password", "overwrite"):
         assert name in params
+
+
+def _tool(server, name):
+    fn = getattr(server, name)
+    return getattr(fn, "fn", fn)
+
+
+def test_symlink_escape_rejected(server, tmp_path):
+    root = Path(server.DEFAULT_OUTPUT_DIR)
+    root.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (root / "link").symlink_to(outside, target_is_directory=True)
+    with pytest.raises(ValueError):
+        server._safe_output("link", "a.nc")
+    with pytest.raises(ValueError):
+        server._safe_output(None, "link/a.nc")
+    (root / "evil.nc").symlink_to(outside / "target.nc")
+    with pytest.raises(ValueError):
+        server._safe_output(None, "evil.nc")
+
+
+def test_generate_ltl_output_confined(server, tmp_path):
+    fn = _tool(server, "generate_osmose_ltl")
+    for bad in (str(tmp_path / "x.nc"), "../x.nc", "sub/../../x.nc"):
+        with pytest.raises(ValueError):
+            fn(source_bgc_file="/nonexistent.nc", output_file=bad)
+
+
+def test_generate_physics_output_confined(server, tmp_path):
+    fn = _tool(server, "generate_osmose_physics")
+    for bad in (str(tmp_path), "../out", "/etc"):
+        with pytest.raises(ValueError):
+            fn(source_phy_file="/nonexistent.nc", output_dir=bad)
+
+
+def test_generate_physics_symlink_dir_rejected(server, tmp_path):
+    root = Path(server.DEFAULT_OUTPUT_DIR)
+    root.mkdir(parents=True)
+    outside = tmp_path / "outside"
+    outside.mkdir()
+    (root / "link").symlink_to(outside, target_is_directory=True)
+    fn = _tool(server, "generate_osmose_physics")
+    with pytest.raises(ValueError):
+        fn(source_phy_file="/nonexistent.nc", output_dir="link")
+
+
+def test_check_credentials_scrubbed(server, monkeypatch):
+    def fail(**kw):
+        raise RuntimeError(f"denied for {kw['username']} / {kw['password']}")
+
+    monkeypatch.setattr(server.cm, "login", fail)
+    out = _tool(server, "check_credentials")()
+    assert "test-pass" not in out and "test-user" not in out
+    assert out.startswith("Login failed")
+
+
+def test_filename_uses_stripped_dates(server, monkeypatch):
+    seen = {}
+    monkeypatch.setattr(server.cm, "subset", lambda **kw: seen.update(kw))
+    _call(server, start_date="2020-01\n", end_date=" 2020-03 ")
+    assert "\n" not in seen["output_filename"] and " " not in seen["output_filename"]
+    assert "_2020-01_2020-03_" in seen["output_filename"]
+    with pytest.raises(ValueError):
+        server._month_bounds("2020-\n01", end=False)
