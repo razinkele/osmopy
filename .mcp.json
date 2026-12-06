@@ -35,10 +35,6 @@
     "ices": {
       "command": "/home/razinka/.local/bin/uv",
       "args": ["run", "--directory", "/home/razinka/ices-mcp-server", "server.py"]
-    },
-    "copernicus-marine": {
-      "command": "/home/razinka/osmopy/.venv/bin/python",
-      "args": ["/home/razinka/osmopy/mcp_servers/copernicus/server.py"]
     }
   }
 }
