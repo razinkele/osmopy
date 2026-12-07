@@ -1,3 +1,6 @@
+import os
+from pathlib import Path
+
 import pytest
 
 from osmose.history import RUN_HISTORY_DIR, RunHistory, RunRecord, default_run_history
@@ -152,12 +155,32 @@ def test_run_history_dir_is_canonical():
 
 
 def test_default_run_history_uses_canonical_dir(monkeypatch, tmp_path):
+    monkeypatch.delenv("OSMOSE_RUN_HISTORY_DIR", raising=False)
     monkeypatch.setattr("osmose.history.RUN_HISTORY_DIR", tmp_path)
     h = default_run_history()
     assert h.history_dir == tmp_path
 
 
+def test_the_environment_overrides_the_canonical_dir(monkeypatch, tmp_path):
+    monkeypatch.setattr("osmose.history.RUN_HISTORY_DIR", tmp_path / "canonical")
+    monkeypatch.setenv("OSMOSE_RUN_HISTORY_DIR", str(tmp_path / "override"))
+    assert default_run_history().history_dir == tmp_path / "override"
+    monkeypatch.setenv("OSMOSE_RUN_HISTORY_DIR", "")  # empty means unset
+    assert default_run_history().history_dir == tmp_path / "canonical"
+
+
+def test_the_suite_keeps_runs_out_of_the_checkout():
+    """conftest points the run history at a temporary directory, so neither these tests nor the
+    app the browser tests start (it inherits the environment) write to data/history."""
+    override = os.environ.get("OSMOSE_RUN_HISTORY_DIR")
+    assert override, "tests/conftest.py must set OSMOSE_RUN_HISTORY_DIR"
+    assert default_run_history().history_dir == Path(override)
+    assert Path(override).resolve() != RUN_HISTORY_DIR.resolve()
+    assert RUN_HISTORY_DIR.resolve() not in Path(override).resolve().parents
+
+
 def test_writer_reader_roundtrip_same_dir(monkeypatch, tmp_path):
+    monkeypatch.delenv("OSMOSE_RUN_HISTORY_DIR", raising=False)
     monkeypatch.setattr("osmose.history.RUN_HISTORY_DIR", tmp_path)
     rec = RunRecord(timestamp="2026-06-03T12:00:00", output_dir="/x/output", summary={})
     default_run_history().save(rec)

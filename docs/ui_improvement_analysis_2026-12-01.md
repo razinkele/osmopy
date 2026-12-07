@@ -104,6 +104,9 @@ the visual gate unaffected. Two tokens the species table used, `--osm-bg-section
 them. `tests/test_ui_colour_tokens.py` fails on a hex colour in an inline style, on a token
 used but not defined, and on band or console text below 4.5:1. The light-mode contrast of the
 band is checked in the browser (`test_e2e_light_theme_contrast.py`).
+*2026-12-07:* the last literal colour, the console's `rgba` border, is `--osm-console-border`,
+and the guard now also fails on `rgb()`/`rgba()`/`hsl()`/`hsla()` in an inline style. The one
+literal left is `spinner_color` in `app.py`, a keyword argument rather than a style string.
 
 **M2. 217 `!important` in `osmose.css`.** ✔ *Fix:* put the overlay in `@layer osmose` (or scope
 it under one app class) and remove the flags gradually; split the file by area.
@@ -168,6 +171,15 @@ and its value column now live in `results_helpers.py`, with the two lookup table
 stacked-area type set as module constants. When ensemble mode has no replicate data the chart
 asks again without it: `mortality_rate` is both aggregatable and has its own figure
 (`tests/test_results_figure_kind.py`, mutation-checked). `results.py` 995 → 940 lines.
+*2026-12-07 (eighth step, Calibration live run):* the run header, ICES proxy table, best-parameter
+table, other-runs badge and scan-failure warning are built in `ui/pages/calibration_live_views.py`
+from plain values; the renderers keep the snapshot read and the clock. Found on the way: these
+panels called `html.escape` before handing text to `ui.tags` or `notification_show`, which escape
+it again, so an error message, species label or parameter key with `&`, `<` or a quote showed its
+entity (`&amp;`, `&#x27;`). Python quotes the filename in an `OSError`, so the scan warning
+showed `&#x27;` whenever the error named a file
+(`tests/test_calibration_live_views.py`, mutation-checked). `calibration_handlers.py`
+1,199 → 1,056 lines.
 
 **M4. One global busy state locks everything.** ✔ `state.busy` drives the busy pill and makes every
 config tab `inert` (`app.py:772-790`), even for a quick load. *Fix:* `ui.busy_indicators.use()`
