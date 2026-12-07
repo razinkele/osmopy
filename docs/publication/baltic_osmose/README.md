@@ -40,7 +40,8 @@ written under `figures/` locally and kept out of git (see `.gitignore`).
 | 1 | **Model skill 2001–2014**: model / observed, period mean, per species: ICES SSB, catch (HELCOM 2007 coastal catch for the unassessed species), literature biomass; log axis, factor-of-2 band (after Akoglu, WGIAB 2026, "Results · Model skill" slide) | `scripts/pub_baltic_skill.py` | drawn (private) |
 | 2 | Same for 2020–2024: every point was seen by tuning, so a fit, not skill | `pub_baltic_skill.py --years 2020 2024` | drawn (private) |
 | 3 | Eastern cod SSB, model vs the current and the superseded ICES assessments, each relative to its 1994–2003 mean | private `analysis/codeast_traj.py` | drawn (private) |
-| 4 | Catch by fleet × quarter; fleet footprint vs HELCOM effort | to write (needs a run with `output.fisheries.yield.biomass.enabled`) | to do |
+| 4 | Catch by fleet × quarter, against each fleet's realised effort share (an input), and each species' catch split between fleets against the 2007 net shares (a calibration target) | `scripts/pub_baltic_fleets.py` on runs with `--set output.fisheries.yield.biomass.enabled=true --set output.recordfrequency.ndt=6` | drawn (private) |
+| — | Fleet footprint vs HELCOM effort maps; catch share by ICES stock area vs ICES (the one fleet result with observations: `docs/diagnostics/spatial_vs_november.json`, generator not in the repo) | needs spatially resolved catch output | not started |
 
 HELCOM coastal monitoring enters as a presence check of the distribution maps (private
 `analysis/helcom_presence.py`), not as a figure: CPUE indices cannot sit on a ratio axis.
