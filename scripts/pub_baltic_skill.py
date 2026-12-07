@@ -471,10 +471,13 @@ def plot_skill(table: pd.DataFrame, years: tuple[int, int], path: Path) -> None:
     )
     if not (years[0] <= FIT_WINDOW[1] and years[1] >= FIT_WINDOW[0]):
         # Outside the tuning window the model side is still close to its tuned state: the only
-        # year-to-year input is the eastern-cod reproductive-volume index.
+        # year-to-year input is the eastern-cod recruitment-failure index (the series named
+        # "reproductive volume" in the config; its README asks not to call it that in papers).
         caption += (
-            "\nThe model has no year-to-year forcing except the eastern-cod reproductive-volume "
-            f"index, so its {years[0]}–{years[1]} state is close to the state tuned to 2020–24."
+            "\nThe model has no year-to-year forcing except an eastern-cod recruitment-failure "
+            f"index, so its {years[0]}–{years[1]} state is close to the state tuned to 2020–24: "
+            "for species other than eastern cod and sprat the ratios mostly show how the "
+            "observations changed."
         )
     fig.supxlabel(caption)
     handles = [
