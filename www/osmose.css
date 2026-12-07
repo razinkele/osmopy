@@ -37,16 +37,17 @@
   /* Borders & surfaces */
   --osm-border:        rgba(255, 255, 255, 0.06);
   --osm-border-accent: rgba(232, 168, 56, 0.25);
-  --osm-border-dim:    #1a2a3a;  /* species-table row rule */
 
   /* Fixed-dark surfaces: the same in BOTH themes, by design (not overridden for light).
-     Species-table category band: text 6.2:1, count 6.9:1 on the band. */
+     Species-table row rule and category band: text 6.2:1, count 6.9:1 on the band. */
+  --osm-border-dim:    #1a2a3a;
   --osm-band-bg:       #1a2a3a;
   --osm-band-text:     #d4a017;
   --osm-band-muted:    #a0b4c8;
   /* Run console (a terminal): 9.2:1. */
   --osm-console-bg:    #0a1018;
   --osm-console-text:  #38c9b1;
+  --osm-console-border: rgba(255, 255, 255, 0.06);
 
   /* Typography */
   --osm-font-body:     'Plus Jakarta Sans', -apple-system, sans-serif;

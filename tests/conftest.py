@@ -5,7 +5,9 @@ Only fixtures that are (or will be) used across multiple test files are placed
 here; file-specific fixtures stay in their own test modules.
 """
 
+import atexit
 import os
+import shutil
 import tempfile
 from importlib.util import find_spec
 from pathlib import Path
@@ -50,6 +52,16 @@ if _worker_threads is not None:
 # suite still exercises them, and the browser tests load `minimal` from the picker. Set before any
 # app subprocess starts so it inherits the variable.
 os.environ.setdefault("OSMOSE_TEST_DEMOS", "1")
+
+# Runs recorded during the suite go to a temporary history, not the checkout's data/history
+# (osmose.history.default_run_history). The browser tests' app is a subprocess, so only an
+# environment variable set before it starts reaches it; every e2e run used to append there
+# (404 records by 2026-12-07, and the Results page lists them all in every session).
+# An empty value counts as unset, as it does in default_run_history.
+if not os.environ.get("OSMOSE_RUN_HISTORY_DIR"):
+    _run_history = tempfile.mkdtemp(prefix="osmose_test_history_")
+    os.environ["OSMOSE_RUN_HISTORY_DIR"] = _run_history
+    atexit.register(shutil.rmtree, _run_history, True)
 
 # Register the "osmose" Plotly template once before any test runs. Without this,
 # tests that render charts (tests/test_ui_results.py, test_ui_charts.py, etc.)

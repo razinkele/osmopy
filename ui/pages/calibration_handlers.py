@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import dataclasses
-import html
 import logging
 import os
 import stat
@@ -44,6 +43,13 @@ from ui.pages.calibration_helpers import (  # noqa: F401 - re-exported for exist
     build_preflight_modal,
     collect_selected_params,
     get_calibratable_params,
+)
+from ui.pages.calibration_live_views import (
+    best_params_view,
+    other_runs_badge_view,
+    proxy_table_view,
+    run_header_view,
+    scan_failure_message,
 )
 from ui.pages.calibration_runtime import (
     SAMPLE_FAILURES,
@@ -95,9 +101,7 @@ def _notify_scan_failure_once(e: OSError) -> None:
     logger.error("calibration results scan failed: %s: %s", cls.__name__, e)
     try:
         ui.notification_show(
-            f"Calibration directory scan failed "
-            f"({html.escape(cls.__name__)}: {html.escape(str(e))}) — "
-            "dashboard will retry. Check the results directory's mount/perms.",
+            scan_failure_message(e),
             type="warning",
             duration=None,
         )
@@ -233,45 +237,7 @@ def register_calibration_handlers(
     @render.ui
     def run_header():
         snap = _live_snapshot()
-        if snap.active.kind == "no_run":
-            return ui.tags.div("No active calibration run", class_="text-muted small")
-        if snap.active.kind == "corrupt":
-            return ui.tags.div(
-                f"Checkpoint unreadable ({html.escape(snap.active.error_summary or '')})",
-                class_="alert alert-danger",
-            )
-        if snap.active.kind == "partial":
-            return ui.tags.div("Checkpoint updating…", class_="text-warning small")
-        ckpt = snap.active.checkpoint
-        assert ckpt is not None
-
-        elapsed_str = _format_elapsed(ckpt.elapsed_seconds)
-        gen_str = (
-            f"gen {ckpt.generation} / {ckpt.generation_budget}"
-            if ckpt.generation_budget
-            else f"gen {ckpt.generation}"
-        )
-        from osmose.calibration.checkpoint import liveness_state
-
-        age = time.time() - _ckpt_mtime_for(snap)
-        state_text = liveness_state(age)
-        state_dot = "●" if state_text in ("live", "stalled") else "○"
-        patience = (
-            f"⏱ patience {ckpt.gens_since_improvement}" if ckpt.gens_since_improvement > 0 else ""
-        )
-        return ui.tags.div(
-            ui.tags.div(
-                f"{ckpt.optimizer.upper()} · phase {html.escape(ckpt.phase)}  |  "
-                f"{gen_str}  |  elapsed {elapsed_str}",
-                class_="fw-bold",
-            ),
-            ui.tags.div(
-                f"{patience}   {state_dot} {state_text} (last update {int(age)}s ago)",
-                class_="small text-muted",
-                **{"aria-live": "polite", "aria-atomic": "false"},
-            ),
-            class_="run-header mb-2",
-        )
+        return run_header_view(snap.active, time.time() - _ckpt_mtime_for(snap))
 
     @output
     @render.ui
@@ -279,100 +245,13 @@ def register_calibration_handlers(
         snap = _live_snapshot()
         if snap.active.kind != "ok":
             return ui.tags.div()
-        # CheckpointReadResult invariant (see __post_init__): kind=="ok"
-        # implies checkpoint is not None.
-        assert snap.active.checkpoint is not None
-        ckpt = snap.active.checkpoint
-        rows = _build_proxy_rows(ckpt)
-
-        if rows and rows[0]["state"] == "objective_disabled":
-            return ui.tags.div(
-                "ICES proxy unavailable: this run does not use banded-loss objectives. "
-                "Authoritative verdict will appear in Results tab on completion.",
-                class_="alert alert-info small",
-            )
-        if rows and rows[0]["state"] == "not_implemented":
-            return ui.tags.div(
-                "ICES proxy: per-species residuals were not exposed by losses.py "
-                "despite banded-loss being configured. This is a bug — please file an "
-                "issue and include the checkpoint filename.",
-                class_="alert alert-danger small",
-            )
-
-        table_rows = []
-        n_in, n_out, n_na = 0, 0, 0
-        for r in rows:
-            if r["state"] == "in_range":
-                badge, n_in = "✓", n_in + 1
-                mag_text = f"≈{r['magnitude']:.2f}×"
-            elif r["state"] == "out_of_range":
-                badge, n_out = "✗", n_out + 1
-                mag_text = f"{r['magnitude']:.2f}× {r['direction']}"
-            elif r["state"] == "extinct":
-                badge, n_out = "☠", n_out + 1
-                mag_text = "extinct"
-            else:
-                badge, n_na = "—", n_na + 1
-                mag_text = ""
-            table_rows.append(
-                ui.tags.tr(
-                    ui.tags.td(html.escape(r["species"])),
-                    ui.tags.td(f"loss {r['loss']:.2f}"),
-                    ui.tags.td(f"band [{r['band'][0]:.2f}, {r['band'][1]:.2f}]"),
-                    ui.tags.td(
-                        badge,
-                        **{
-                            "aria-label": _aria_for_state(
-                                r["state"], r["magnitude"], r["direction"]
-                            )
-                        },
-                    ),
-                    ui.tags.td(mag_text),
-                )
-            )
-        return ui.tags.div(
-            ui.tags.table(
-                ui.tags.thead(
-                    ui.tags.tr(
-                        ui.tags.th("species"),
-                        ui.tags.th("loss"),
-                        ui.tags.th("band"),
-                        ui.tags.th(""),
-                        ui.tags.th("magnitude"),
-                    )
-                ),
-                ui.tags.tbody(*table_rows),
-                class_="table table-sm",
-            ),
-            ui.tags.div(
-                f"{n_in}/{n_in + n_out + n_na} in-band (proxy) · {n_out} out · {n_na} n/a · "
-                "authoritative ICES verdict appears in Results tab after completion.",
-                class_="small text-muted",
-            ),
-        )
+        assert snap.active.checkpoint is not None  # kind == "ok" implies a checkpoint
+        return proxy_table_view(_build_proxy_rows(snap.active.checkpoint))
 
     @output
     @render.ui
     def other_live_runs_badge():
-        snap = _live_snapshot()
-        n_others = len(snap.other_live_paths)
-        if n_others == 0:
-            return ui.tags.div()
-        label = "1 other live run" if n_others == 1 else f"{n_others} other live runs"
-        return ui.tags.div(
-            ui.tags.span(f"📡 {label}", class_="me-2"),
-            ui.input_action_button(
-                "btn_switch_other_run",
-                "[switch]",
-                class_="btn-sm btn-outline-secondary",
-                # `aria-label` has a hyphen so cannot be passed as a Python
-                # keyword; the dict-unpack here is for HTML-attribute forwarding
-                # via input_action_button's **kwargs. Pyright can't statically
-                # tell the dict doesn't contain known param names like `disabled`.
-                **{"aria-label": "Switch to next-most-recent live run"},  # type: ignore[arg-type]
-            ),
-            class_="alert alert-info py-1 small",
-        )
+        return other_runs_badge_view(len(_live_snapshot().other_live_paths))
 
     @reactive.effect
     @reactive.event(input.btn_switch_other_run)
@@ -396,30 +275,8 @@ def register_calibration_handlers(
         snap = _live_snapshot()
         if snap.active.kind != "ok":
             return ui.tags.div()
-        # CheckpointReadResult invariant (see __post_init__): kind=="ok"
-        # implies checkpoint is not None.
-        assert snap.active.checkpoint is not None
-        rows = _build_param_rows(snap.active.checkpoint)
-        return ui.tags.details(
-            ui.tags.summary("Current best parameters"),
-            ui.tags.table(
-                ui.tags.tbody(
-                    *[
-                        ui.tags.tr(
-                            ui.tags.td(html.escape(r["key"])),
-                            ui.tags.td(f"{r['value']:.4f}"),
-                            ui.tags.td(
-                                ui.tags.span(f"[{r['bound_badge']}]", class_="text-warning small")
-                                if r["bound_badge"]
-                                else ""
-                            ),
-                        )
-                        for r in rows
-                    ]
-                ),
-                class_="table table-sm small",
-            ),
-        )
+        assert snap.active.checkpoint is not None  # kind == "ok" implies a checkpoint
+        return best_params_view(_build_param_rows(snap.active.checkpoint))
 
     # ── Task buttons (shiny input_task_button, auto_reset=False) ──────────
     # Work runs on plain threads (a C# run must not fork after the CLR loads, so this is not

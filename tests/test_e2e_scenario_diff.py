@@ -3,9 +3,10 @@
 Run explicitly:
     .venv/bin/python -m pytest tests/test_e2e_scenario_diff.py -v -m e2e
 
-Writes two synthetic runs into the real data/history/ directory (the app subprocess
-reads that fixed path), each with a biomass CSV + a spatial NetCDF, then verifies the
-biomass overlay and the three spatial maps render.
+Writes two synthetic runs into the run history the app reads (the suite's temporary
+directory, OSMOSE_RUN_HISTORY_DIR, which the app subprocess inherits from conftest), each
+with a biomass CSV + a spatial NetCDF, then verifies the biomass overlay and the three
+spatial maps render.
 """
 
 from __future__ import annotations
@@ -22,6 +23,7 @@ from playwright.sync_api import Page, expect
 from shiny.pytest import create_app_fixture
 from shiny.run import ShinyAppProc
 
+from osmose.history import default_run_history
 from tests._e2e_support import dismiss_changelog_modal
 
 pytestmark = pytest.mark.e2e
@@ -29,7 +31,8 @@ pytestmark = pytest.mark.e2e
 app = create_app_fixture("../app.py")
 
 _REPO = Path(__file__).resolve().parent.parent
-_HISTORY = _REPO / "data" / "history"
+# The directory the app subprocess reads: conftest points it at a temporary directory.
+_HISTORY = default_run_history().history_dir
 # Each xdist worker gets its own output folder and record date: under a parallel run two workers
 # could otherwise write the same NetCDF at once (PermissionError) and overwrite each other's
 # history records. ("gw3" -> day 17; a serial run is day 13, as before.)
@@ -126,7 +129,7 @@ def test_scenario_diff_renders_overlay_and_maps(page: Page, app: ShinyAppProc, t
 
     # Wait for the history-backed selectors to populate (the effect runs after the
     # Results tab activates) before selecting — avoids a race on an empty <select>.
-    # Assert OUR option exists (robust to other pre-existing runs in data/history).
+    # Assert OUR option exists (robust to other runs already in the history).
     expect(page.locator("#diff_run_a option[value='" + _ts(2) + "']")).to_have_count(
         1, timeout=_LOAD_TIMEOUT
     )

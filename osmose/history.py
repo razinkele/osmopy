@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import os
 from dataclasses import asdict, dataclass, field
 from datetime import datetime
 from pathlib import Path
@@ -114,5 +115,10 @@ class RunHistory:
 def default_run_history() -> RunHistory:
     """The canonical RunHistory shared by the Run tab (writer) and the Results Compare Runs
     tab (readers), so saved runs are always found. Mirrors calibration/history.py's HISTORY_DIR.
-    Reads RUN_HISTORY_DIR at call time (so tests can monkeypatch it)."""
-    return RunHistory(RUN_HISTORY_DIR)
+
+    ``OSMOSE_RUN_HISTORY_DIR``, when set, replaces ``RUN_HISTORY_DIR``. The test suite sets it
+    (tests/conftest.py) so the app the browser tests start, a subprocess that a monkeypatch
+    cannot reach, records its runs in a temporary directory instead of the checkout's
+    data/history. Both are read at call time."""
+    override = os.environ.get("OSMOSE_RUN_HISTORY_DIR")
+    return RunHistory(Path(override) if override else RUN_HISTORY_DIR)

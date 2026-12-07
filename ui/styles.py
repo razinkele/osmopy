@@ -13,7 +13,7 @@ STYLE_CONSOLE = (
     "padding: 16px; border-radius: 10px; "
     "font-family: 'JetBrains Mono', 'Cascadia Code', monospace; "
     "font-size: 13px; white-space: pre-wrap; "
-    "border: 1px solid rgba(255, 255, 255, 0.06);"
+    "border: 1px solid var(--osm-console-border);"
 )
 
 # Monospace key display
