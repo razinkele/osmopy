@@ -1,0 +1,114 @@
+# Baltic Sea OSMOSE model — publication scaffold
+
+Working folder for a paper on the Baltic Sea OSMOSE configuration with HELCOM-derived gear
+fleets (`baltic_spatial`, the "Spatial mixed fleets" model; its `MODEL_INFO.md` is the model
+description). Started 2026-12-07.
+
+Nothing in here is final text. Citations are placeholders (`[REF: …]`) until each one has been
+checked with the scientific-validation skill; numbers are placeholders until a figure script
+produces them.
+
+**Private data.** The model configuration and the ICES/HELCOM snapshots live in the private
+submodule (`data/private`). The scripts skip cleanly without it, and **no model output, figure or
+table derived from it is committed** until the authors decide what to publish. Figures are
+written under `figures/` locally and kept out of git (see `.gitignore`).
+
+## Working outline
+
+1. **Introduction** — Baltic pressures (fishing, eutrophication/hypoxia, warming); why an
+   end-to-end, size-based model with real fleet geography. `[REF: …]`
+2. **Model**
+   - OSMOSE engine (Python and C#, cross-checked; `docs/baltic_csharp_crosscheck_2026-11-19.md`).
+   - Domain: ICES SD 22–32, 616 sea cells; 9 focal species (two cod stocks), background seal and
+     cormorant, LTL from CMEMS ERGOM.
+   - **Fleets:** three gear fleets from HELCOM/ICES VMS effort 2016–2021, quarterly maps,
+     catch split from 2007 HELCOM coastal catch (`MODEL_INFO.md`, "The fleets").
+   - Hindcast design 1974–2024; the only year-to-year driver is the eastern-cod
+     reproductive-volume index (plankton and oxygen repeat 2024; temperature and salinity are
+     climatologies).
+3. **Calibration and certification** — catchabilities fitted to ICES 2020–24 catch; 50-yr,
+   multi-seed certification (`scripts/baltic_stability_certify.py`).
+4. **Skill against observations** (Figures 1–3, below).
+5. **Fleet results** — catch by fleet and quarter, spatial footprint vs effort maps.
+6. **Discussion** — what a model without interannual forcing can and cannot claim; next steps
+   (bioenergetics, year-resolved forcing).
+
+## Figures
+
+| # | Figure | Script | Status |
+|---|---|---|---|
+| 1 | **Model skill 2001–2014**: model / observed, period mean, biomass and catch per species, log axis, factor-of-2 band (after Akoglu, WGIAB 2026, "Results · Model skill" slide) | `scripts/pub_baltic_skill.py` | scaffold runs; 20-seed ensemble via `scripts/pub_baltic_runs.py` |
+| 2 | Same, calibration window 2020–2024 (a fit check, not skill: the catchabilities were fitted to it) | `pub_baltic_skill.py --years 2020 2024` | to do |
+| 3 | HELCOM coastal fish (perch, flounder, pike-perch CPUE) vs model, by sub-basin | to write | needs a decision (below) |
+| 4 | Catch by fleet × quarter; fleet footprint vs HELCOM effort | to write | to do |
+
+## Observations: what each source can support
+
+| Source | What it holds | In repo | Usable for |
+|---|---|---|---|
+| ICES SAG, 2025–26 assessments (`data/baltic_spatial/reference/ices_snapshots/`; identical to `data/baltic/reference/`) | Per stock: SSB, F, recruitment, catches/landings | yes (private) | **Catch** in tonnes for cod W/E, herring (4 stocks), sprat, flounder (4 stocks). **SSB in tonnes only for western cod, sprat and three minor herring stocks**: eastern cod, central herring and all flounder stocks report SSB as a relative **index** in these vintages. Eastern cod and central herring are filled from their last tonnes assessments (2023, 2022; `tonnes_vintages/`); flounder gets no biomass point. |
+| ICES WGSAM SMS 2025 | Cod predation mortality (M2) on herring and sprat | yes (private) | Predation check (already in the output validator) |
+| HELCOM HOLAS-3 integrated fish status (layers 434, 417) | 0–1 status ratios (BQR/EQR) per SD or sub-basin, DEM/PEL buckets | yes (private) | Status only; the whole domain is sub-GES, so it does not discriminate (`docs/baltic_holas3_diagnostic_2026-06-04.md`) |
+| HELCOM coastal fish monitoring (MADS Biodiversity layer 189) | Gillnet/fyke CPUE per site and year: perch 1980–2024, flounder 1989–2024, pike-perch 1998–2024, pike, whitefish, eelpout; functional groups (piscivores, cyprinids, mesopredators) | **no** (live service) | **Relative** abundance of the coastal species ICES does not assess; spatial pattern by sub-basin and trend. Not tonnes. |
+| HELCOM key coastal species HOLAS-3 (layer 418) | Same indicator, 2016–2020 only, perch and flounder | no | Subset of layer 189 |
+| Faithfull et al. 2026, ICES JMS, doi:10.1093/icesjms/fsag112 (`docs/`, untracked) | Trophic-guild trends in seven sub-basins, 26–46 years | — | Possible guild-level comparison; purpose to confirm with the authors |
+
+### ICES stocks against the model domain (SD 22–32)
+
+| Model species | ICES stock | Area | Inside the domain? | SSB unit (2025–26 snapshot) |
+|---|---|---|---|---|
+| Western cod | cod.27.22-24 | SD 22–24 | yes | tonnes |
+| Eastern cod | cod.27.24-32 | SD 24–32 | yes | index |
+| Herring | her.27.25-2932 | SD 25–29 and 32, not the Gulf of Riga | yes | index |
+| | her.27.28 | Gulf of Riga (SD 28.1) | yes | tonnes |
+| | her.27.3031 | Bothnian Sea and Bay (SD 30–31) | yes | tonnes |
+| | her.27.20-24 | SD 20–24 (western Baltic spring spawners) | **partly**: SD 20–21 (Skagerrak, Kattegat) are outside, and the stock feeds in the North Sea | tonnes |
+| Sprat | spr.27.22-32 | SD 22–32 | yes | tonnes |
+| Flounder | fle.27.2223, bzq.27.2425, bzq.27.2628, bwp.27.2729-32 | SD 22–32 | yes | index |
+
+The herring catch therefore includes catches of western Baltic spring spawners taken outside
+the model domain; quote the herring catch ratio with that caveat, or drop `her.27.20-24`.
+
+## Like-with-like rules (CLAUDE.md, Gotchas)
+
+- ICES SSB ↔ model **SSB output**, never `biomass()` (which drops fish under 0.5 yr).
+- ICES catches ↔ model **yield** output (annual biomass fished).
+- Mortality-rate outputs are per-step sums: never `exp(-rate)` as survival.
+- Model year 0 = 1974, so 2001–2014 = model years 27–40. Seeding has no
+  `population.seeding.year.max`, so it lasts the longest lifespan of any species: 20 yr (western
+  cod), i.e. it ends at model year 20 (1994), seven years before the window. Whether biomass has
+  settled by 2001 is read from the run series, not assumed (`pub_baltic_runs.py` output).
+
+## Findings
+
+Model results come from the private configuration, so they live in `figures/findings_private.md` (ignored) until the authors decide what to publish.
+
+## Decisions needed
+
+1. **Window.** With no year-to-year forcing except the cod reproductive-volume index, a year-by-
+   year skill plot would claim tracking the model cannot do. Figure 1 compares **period means**,
+   which suits it. Is 2001–2014 the window (as in the Black Sea talk), or should the headline be
+   the post-2010 period the fleets and catchabilities describe?
+2. **Biomass for index-only stocks** — *resolved (default, 2026-12-07):* the last ICES
+   assessments with SSB in tonnes are used: eastern cod from 2023 (Blim 108,942 t), central
+   herring from 2022 (Blim 330,000 t), pulled by `scripts/_pull_ices_tonnes_vintages.py` into
+   `ices_snapshots/tonnes_vintages/`. These are **superseded** views, not rescales of the current
+   index: the tonnes/index ratio drifts from year to year (cod CV 0.27, herring CV 0.19), so the
+   later assessments revised each stock's history. The figure note says so. Flounder stays
+   catch-only (no tonnes assessment found).
+3. **HELCOM coastal fish** — *a ratio is impossible and a spatial ranking is weak:*
+   - CPUE indices are gear- and season-specific. The largest comparable set (Nordic survey net,
+     summer) covers 13 assessment units for perch, 8 for flounder and 5 for pike-perch, mostly
+     Swedish and Finnish waters.
+   - The model's coastal-fish geography is its hand-drawn distribution map: every species keeps
+     all of its biomass inside its (binary) map range, with little spread inside it. A sub-basin
+     ranking would mostly test that input map, not the model.
+   - So HELCOM monitoring can support a **presence check of the input maps**, and a
+     **descriptive** comparison, not a skill score. Data: `scripts/_pull_helcom_coastal_monitoring.py`.
+4. **Eastern cod** is the one species with a year-to-year driver, so it is the one place a
+   normalised trajectory against the ICES SSB series means something. The reproductive-volume
+   index was built to represent the recruitment failure, so agreement there is partly prescribed.
+5. **Coastal species catch** — the only observed values are HELCOM's 2007 commercial gillnet and
+   trap catches (perch 6.1 kt, pike-perch 2.6 kt, smelt 1.2 kt; commercial only, so a lower
+   bound), drawn as squares in the catch panel. The pike-perch and smelt overshoot is already
+   tracked (issue #427; `docs/baltic_percid_target_rederivation_2026-08-06.md`).

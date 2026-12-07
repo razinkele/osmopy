@@ -1,0 +1,5 @@
+# Figures and tables come from private data: regenerate locally, do not commit.
+figures/
+*.png
+*.pdf
+*.csv
