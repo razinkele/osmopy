@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.59.0] - 2026-12-07
+
+### Features
+
+- **ui:** movement-map ages shown again; Grid overlay choices as a pure helper (M3 ninth step); sensitivity store follows the history override (3e799ba)
+
+### Bug Fixes
+
+- **ui:** an overlay file that cannot be resolved is skipped, not fatal (88a3a82)
+
+### Other
+
+- Merge pull request #504 from razinkele/feat/ui-bundle-next (a96fb58)
+
 ## [1.58.0] - 2026-12-07
 
 ### Features
