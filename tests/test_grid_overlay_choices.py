@@ -93,3 +93,21 @@ def test_a_species_map_named_elsewhere_keeps_its_first_label(tmp_path):
         "movement.species.map0": "cod",
     }
     assert _labels(cfg, tmp_path) == ["Cod"]
+
+
+def test_a_file_that_cannot_be_resolved_is_skipped(tmp_path, monkeypatch):
+    """A path whose resolution fails (a symlink loop raises RuntimeError on Python 3.12) is
+    left out; the other files are still offered."""
+    import ui.pages.grid_helpers as gh
+
+    _files(tmp_path, "ltl.nc")
+    real = gh._safe_resolve
+
+    def flaky(base, rel):
+        if rel == "loop.csv":
+            raise RuntimeError("Symlink loop from 'loop.csv'")
+        return real(base, rel)
+
+    monkeypatch.setattr(gh, "_safe_resolve", flaky)
+    cfg = {"a.file": "loop.csv", "b.file": "ltl.nc"}
+    assert _labels(cfg, tmp_path) == ["LTL Biomass"]

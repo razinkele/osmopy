@@ -136,7 +136,10 @@ def overlay_file_choices(cfg: dict[str, str], cfg_dir: Path | None) -> dict[str,
     choices: dict[str, str] = {}
 
     def add(val: str, label: str) -> None:
-        resolved = _safe_resolve(cfg_dir, val)
+        try:
+            resolved = _safe_resolve(cfg_dir, val)
+        except (OSError, RuntimeError, ValueError):  # e.g. a symlink loop (RuntimeError on 3.12)
+            return  # skip this file, keep the rest
         if resolved is not None:
             choices.setdefault(str(resolved), label)
 
