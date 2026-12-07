@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.60.0] - 2026-12-07
+
+### Features
+
+- **ui:** Run page status panels as pure views (M3 tenth step) (dfbfde0)
+
+### Other
+
+- Merge pull request #506 from razinkele/feat/ui-run-views (ce54ee0)
+
 ## [1.59.0] - 2026-12-07
 
 ### Features
