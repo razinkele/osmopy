@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.58.0] - 2026-12-07
+
+### Features
+
+- **ui:** tests keep runs out of data/history; last literal colour a token; Calibration live panels as pure views (M3 eighth step) (0c56ea0)
+
+### Other
+
+- Merge pull request #502 from razinkele/feat/ui-test-isolation (6817ad8)
+
+### Tests
+
+- **e2e:** Scenario Diff fixtures write to the history the app reads; empty override counts as unset (1ef06d8)
+
 ## [1.57.0] - 2026-12-06
 
 ### Features
