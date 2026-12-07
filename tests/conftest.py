@@ -57,7 +57,8 @@ os.environ.setdefault("OSMOSE_TEST_DEMOS", "1")
 # (osmose.history.default_run_history). The browser tests' app is a subprocess, so only an
 # environment variable set before it starts reaches it; every e2e run used to append there
 # (404 records by 2026-12-07, and the Results page lists them all in every session).
-if "OSMOSE_RUN_HISTORY_DIR" not in os.environ:
+# An empty value counts as unset, as it does in default_run_history.
+if not os.environ.get("OSMOSE_RUN_HISTORY_DIR"):
     _run_history = tempfile.mkdtemp(prefix="osmose_test_history_")
     os.environ["OSMOSE_RUN_HISTORY_DIR"] = _run_history
     atexit.register(shutil.rmtree, _run_history, True)
