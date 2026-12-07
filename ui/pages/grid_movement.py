@@ -45,8 +45,8 @@ MOVEMENT_PALETTE: list[list[int]] = [
 def _format_age_range(min_age: str | None, max_age: str | None) -> str:
     """Age range label for a movement map: "1-4 yr", "0.5-2 yr", "3+ yr" without a last age.
 
-    Fractions are kept (a "0.5" initial age is not "0"), and a negative initial age, which
-    OSMOSE configs use for "from hatching", reads as 0. Unparseable values give "".
+    Fractions are kept (a "0.5" initial age is not "0"), and a negative initial age is shown
+    as 0, since no fish is younger than that. Unparseable values give "".
     """
     try:
         lo = max(float(min_age), 0.0) if min_age else 0.0
