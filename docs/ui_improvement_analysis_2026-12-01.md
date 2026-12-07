@@ -180,6 +180,17 @@ entity (`&amp;`, `&#x27;`). Python quotes the filename in an `OSError`, so the s
 showed `&#x27;` whenever the error named a file
 (`tests/test_calibration_live_views.py`, mutation-checked). `calibration_handlers.py`
 1,199 → 1,056 lines.
+*2026-12-07 (ninth step, Grid overlays):* which files the Grid page offers as overlays, and
+under which labels, is `overlay_file_choices` in `grid_helpers.py` (identical choices, order and
+labels to the old renderer on eec_full, bay_of_biscay, benguela and baltic;
+`tests/test_grid_overlay_choices.py`, mutation-checked). Its third pass, which would have
+labelled fishing maps "Fishing: …", could never fire (the first pass had already listed them)
+and is gone. `grid.py` 815 → 729 lines. Found on the way: the movement-map age ranges were
+looked up as `movement.initialAge.map{n}`, but the config reader lowercases keys, so the Grid
+legend said "0+ yr" for every map and the Map viewer showed no ages. Both now share one label
+format, which keeps fractional ages ("0.5-2 yr") and reads a negative initial age as 0.
+`tests/test_ui_config_keys_lowercase.py` now fails on any camelCase config key in `ui/` or
+`app.py`.
 
 **M4. One global busy state locks everything.** ✔ `state.busy` drives the busy pill and makes every
 config tab `inert` (`app.py:772-790`), even for a quick load. *Fix:* `ui.busy_indicators.use()`

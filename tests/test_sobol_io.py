@@ -8,13 +8,16 @@ import numpy as np
 import pytest
 
 from osmose.calibration.sobol_io import (
+    SENSITIVITY_DIR,
     influential_keys,
     list_sobol_results,
     load_sobol_result,
     rank_rows,
     rows_to_csv,
     save_sobol_result,
+    sensitivity_dir,
 )
+from osmose.history import RUN_HISTORY_DIR
 
 
 def _result_1d():
@@ -178,3 +181,22 @@ def test_load_round_trips_colon_timestamp(tmp_path):
     assert (tmp_path / "sobol_2026-06-14T11-22-33.json").exists()
     d = load_sobol_result("2026-06-14T11:22:33", directory=tmp_path)
     assert d["param_names"] == ["a", "b", "c"]
+
+
+def test_the_store_follows_the_run_history(monkeypatch, tmp_path):
+    """Without a directory the store lives in the run history's sensitivity/, so the
+    OSMOSE_RUN_HISTORY_DIR override (which the suite sets) moves it too."""
+    monkeypatch.setenv("OSMOSE_RUN_HISTORY_DIR", str(tmp_path))
+    assert sensitivity_dir() == tmp_path / "sensitivity"
+    path = save_sobol_result(
+        _result_1d(), metadata={"source": "s", "timestamp": "2026-06-14T12:00:00"}
+    )
+    assert path.parent == tmp_path / "sensitivity"
+    assert [r["timestamp"] for r in list_sobol_results()] == ["2026-06-14T12:00:00"]
+    assert load_sobol_result("2026-06-14T12:00:00")["param_names"] == ["a", "b", "c"]
+
+
+def test_without_the_override_the_store_is_the_canonical_dir(monkeypatch):
+    monkeypatch.delenv("OSMOSE_RUN_HISTORY_DIR", raising=False)
+    assert sensitivity_dir() == SENSITIVITY_DIR
+    assert SENSITIVITY_DIR == RUN_HISTORY_DIR / "sensitivity"

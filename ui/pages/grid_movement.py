@@ -43,15 +43,19 @@ MOVEMENT_PALETTE: list[list[int]] = [
 
 
 def _format_age_range(min_age: str | None, max_age: str | None) -> str:
-    """Format age range for legend labels."""
+    """Age range label for a movement map: "1-4 yr", "0.5-2 yr", "3+ yr" without a last age.
+
+    Fractions are kept (a "0.5" initial age is not "0"), and a negative initial age, which
+    OSMOSE configs use for "from hatching", reads as 0. Unparseable values give "".
+    """
     try:
-        lo = float(min_age) if min_age else 0
+        lo = max(float(min_age), 0.0) if min_age else 0.0
         hi = float(max_age) if max_age else None
     except (ValueError, TypeError):
         return ""
     if hi is None:
-        return f"{lo:.0f}+ yr"
-    return f"{lo:.0f}-{hi:.0f} yr"
+        return f"{lo:g}+ yr"
+    return f"{lo:g}-{hi:g} yr"
 
 
 def build_movement_cache(
@@ -129,8 +133,8 @@ def build_movement_cache(
 
         label = derive_map_label(file_val, int(idx) if idx.isdigit() else 0)
         age_range = _format_age_range(
-            cfg.get(f"movement.initialAge.map{idx}"),
-            cfg.get(f"movement.lastAge.map{idx}"),
+            cfg.get(f"movement.initialage.map{idx}"),
+            cfg.get(f"movement.lastage.map{idx}"),
         )
 
         cache[f"map{idx}"] = {

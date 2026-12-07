@@ -1,6 +1,6 @@
 """Persisted Sobol sensitivity artifacts: save/load/list + pure view helpers.
 
-Pure core module (no UI imports). One JSON file per result under ``SENSITIVITY_DIR``,
+Pure core module (no UI imports). One JSON file per result under ``sensitivity_dir()``,
 mirroring ``osmose/history.py``'s run-record store. Producer: the live calibration
 sensitivity run (via ``save_sobol_result``); consumer: the Sensitivity Explorer page.
 """
@@ -14,6 +14,7 @@ from pathlib import Path
 
 import numpy as np
 
+from osmose.history import default_run_history
 from osmose.logging import setup_logging
 
 _log = setup_logging("osmose.sobol_io")
@@ -23,6 +24,16 @@ _PROJECT_ROOT = Path(__file__).resolve().parents[2]
 SENSITIVITY_DIR = _PROJECT_ROOT / "data" / "history" / "sensitivity"
 
 
+def sensitivity_dir() -> Path:
+    """The store's directory: ``sensitivity/`` inside the run history.
+
+    It follows ``OSMOSE_RUN_HISTORY_DIR`` (``osmose.history.default_run_history``), so the test
+    suite, which points that at a temporary directory, writes no artifact into the checkout.
+    Without the override it is ``SENSITIVITY_DIR``.
+    """
+    return default_run_history().history_dir / "sensitivity"
+
+
 def save_sobol_result(result: dict, *, metadata: dict, directory: Path | None = None) -> Path:
     """Persist a Sobol ``analyze()`` result + metadata as one JSON artifact.
 
@@ -30,7 +41,7 @@ def save_sobol_result(result: dict, *, metadata: dict, directory: Path | None = 
     are stored verbatim (tuples serialize to lists). Collision-safe: never overwrites an
     existing file (appends a ``-<n>`` suffix). Returns the written path.
     """
-    directory = directory or SENSITIVITY_DIR
+    directory = directory or sensitivity_dir()
     directory.mkdir(parents=True, exist_ok=True)
     names = result.get("objective_names")
     if names is None:
@@ -63,14 +74,14 @@ def load_sobol_result(timestamp: str, directory: Path | None = None) -> dict:
     """Load one artifact by its in-file timestamp. Validates BEFORE prefixing."""
     if "/" in timestamp or "\\" in timestamp or ".." in timestamp:
         raise ValueError(f"Unsafe timestamp: {timestamp!r}")
-    directory = directory or SENSITIVITY_DIR
+    directory = directory or sensitivity_dir()
     path = directory / f"sobol_{timestamp.replace(':', '-')}.json"
     return json.loads(path.read_text())
 
 
 def list_sobol_results(directory: Path | None = None) -> list[dict]:
     """Discover artifacts → lightweight summaries, newest-first; skip corrupt files."""
-    directory = directory or SENSITIVITY_DIR
+    directory = directory or sensitivity_dir()
     if not directory.is_dir():
         return []
     out: list[dict] = []
