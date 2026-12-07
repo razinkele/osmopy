@@ -104,6 +104,64 @@ def _overlay_label(rel_path: str) -> str:
     return stem.replace("_", " ").replace("-", " ").title()
 
 
+# Config keys whose file values are not displayable spatial grids. Lowercase: the config reader
+# lowercases every key, so a camelCase prefix ("movement.initialAge.") would never match.
+_OVERLAY_SKIP_PREFIXES = (
+    "grid.",
+    "osmose.configuration.",
+    "simulation.restart",
+    "predation.accessibility",
+    "fisheries.catchability",
+    "fisheries.discards",
+    "movement.file.map",  # species distribution maps: labelled with their species below
+    "movement.species.map",
+    "movement.initialage.",
+    "movement.lastage.",
+    "movement.steps.",
+    "movement.distribution.",
+)
+
+
+def overlay_file_choices(cfg: dict[str, str], cfg_dir: Path | None) -> dict[str, str]:
+    """The Grid page's overlay files: resolved path -> label, in display order.
+
+    Every ``.nc``/``.csv`` the config names (minus the non-grid keys above and seasonal files),
+    then each species distribution map labelled with its species, then any ``mpa/*.csv`` the
+    config does not name. A file named by several keys appears once, under its first label;
+    a path that resolves outside ``cfg_dir`` is left out. The page adds the grid-extent and
+    movement-animation entries around these.
+    """
+    if not cfg_dir or not cfg_dir.is_dir():
+        return {}
+    choices: dict[str, str] = {}
+
+    def add(val: str, label: str) -> None:
+        resolved = _safe_resolve(cfg_dir, val)
+        if resolved is not None:
+            choices.setdefault(str(resolved), label)
+
+    for key, val in sorted(cfg.items()):
+        if not val or not isinstance(val, str) or not val.endswith((".nc", ".csv")):
+            continue
+        if key.startswith(_OVERLAY_SKIP_PREFIXES) or "season" in key:
+            continue
+        add(val, _overlay_label(val))
+
+    for key, val in sorted(cfg.items()):
+        if not key.startswith("movement.file.map") or not val or not val.endswith(".csv"):
+            continue
+        species = cfg.get(f"movement.species.map{key.removeprefix('movement.file.map')}", "")
+        add(val, f"{species}: {_overlay_label(val)}" if species else _overlay_label(val))
+
+    mpa_dir = cfg_dir / "mpa"
+    if mpa_dir.is_dir():
+        for mpa_file in sorted(mpa_dir.glob("*.csv")):
+            choices.setdefault(
+                str(mpa_file.resolve()), f"MPA: {mpa_file.stem.replace('_', ' ').title()}"
+            )
+    return choices
+
+
 def discover_spatial_files(
     cfg: dict[str, str],
     cfg_dir: Path | None,
@@ -132,8 +190,8 @@ def discover_spatial_files(
         "fisheries.movement.file.map",
         "movement.file.map",
         "movement.species.map",
-        "movement.initialAge.",
-        "movement.lastAge.",
+        "movement.initialage.",
+        "movement.lastage.",
         "movement.steps.",
         "movement.distribution.",
     )
@@ -176,12 +234,12 @@ def discover_spatial_files(
         seen_paths.add(path_id)
         idx = key[len("movement.file.map") :]
         species = cfg.get(f"movement.species.map{idx}", "unknown")
-        age_range = ""
-        min_age = cfg.get(f"movement.initialAge.map{idx}")
-        max_age = cfg.get(f"movement.lastAge.map{idx}")
-        if min_age is not None:
-            age_range = f"{min_age}+" if max_age is None else f"{min_age}-{max_age}"
-            age_range += " yr"
+        min_age = cfg.get(f"movement.initialage.map{idx}")
+        age_range = (
+            _format_age_range(min_age, cfg.get(f"movement.lastage.map{idx}"))
+            if min_age is not None
+            else ""
+        )
         steps_raw = cfg.get(f"movement.steps.map{idx}", "")
         n_steps = len([s for s in steps_raw.split(";") if s.strip()]) if steps_raw else 0
         label = derive_map_label(val, int(idx) if idx.isdigit() else 0)

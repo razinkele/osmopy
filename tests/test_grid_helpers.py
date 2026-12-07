@@ -280,13 +280,13 @@ def test_build_movement_cache_basic(tmp_path):
         "movement.species.map0": "speciesA",
         "movement.file.map0": "maps/1sp_nurseries.csv",
         "movement.steps.map0": "0;1;2;3",
-        "movement.initialAge.map0": "0",
-        "movement.lastAge.map0": "1",
+        "movement.initialage.map0": "0",
+        "movement.lastage.map0": "1",
         "movement.species.map1": "speciesA",
         "movement.file.map1": "maps/1sp_spawning.csv",
         "movement.steps.map1": "4;5;6;7",
-        "movement.initialAge.map1": "1",
-        "movement.lastAge.map1": "5",
+        "movement.initialage.map1": "1",
+        "movement.lastage.map1": "5",
     }
     grid_params = (48.0, -6.0, 43.0, -1.0, 3, 3)
 

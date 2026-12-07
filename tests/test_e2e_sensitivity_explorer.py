@@ -3,8 +3,9 @@
 Run explicitly:
     .venv/bin/python -m pytest tests/test_e2e_sensitivity_explorer.py -v -m e2e
 
-Writes a synthetic Sobol artifact into the real data/history/sensitivity/ directory
-(the app subprocess reads that fixed path), then verifies the tornado + table render.
+Writes a synthetic Sobol artifact into the sensitivity store the app reads (inside the suite's
+temporary run history, OSMOSE_RUN_HISTORY_DIR, which the app subprocess inherits), then
+verifies the tornado + table render.
 """
 
 from __future__ import annotations
@@ -17,6 +18,7 @@ from playwright.sync_api import Page, expect
 from shiny.pytest import create_app_fixture
 from shiny.run import ShinyAppProc
 
+from osmose.calibration.sobol_io import sensitivity_dir
 from tests._e2e_support import dismiss_changelog_modal
 
 pytestmark = pytest.mark.e2e
@@ -24,7 +26,8 @@ pytestmark = pytest.mark.e2e
 app = create_app_fixture("../app.py")
 
 _REPO = Path(__file__).resolve().parent.parent
-_SENS_DIR = _REPO / "data" / "history" / "sensitivity"
+# The directory the app subprocess reads: inside the suite's temporary run history.
+_SENS_DIR = sensitivity_dir()
 _TS = "2026-06-14T08:00:00"
 _LOAD_TIMEOUT = 15_000
 

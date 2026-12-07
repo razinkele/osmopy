@@ -34,6 +34,7 @@ from ui.pages.grid_helpers import (
     load_netcdf_grid,
     load_netcdf_overlay,
     make_legend,
+    overlay_file_choices,
     reset_view_widget_for,
 )
 from ui.pages.grid_map_layers import (
@@ -216,94 +217,7 @@ def grid_server(input, output, session, state: AppState):
             cfg_dir = state.config_dir.get()
 
         choices: dict[str, str] = {_OVERLAY_GRID_EXTENT: "Grid extent"}
-
-        # Config keys whose file values are NOT displayable spatial grids
-        skip_prefixes = (
-            "grid.",
-            "osmose.configuration.",
-            "simulation.restart",
-            "predation.accessibility",
-            "fisheries.catchability",
-            "fisheries.discards",
-            "movement.file.map",  # movement CSVs — shown separately below
-            "movement.species.map",  # movement species labels
-            "movement.initialAge.",
-            "movement.lastAge.",
-            "movement.steps.",
-            "movement.distribution.",
-        )
-
-        # Deduplicate by canonical resolved path: many config keys may point to the
-        # same file (e.g. species.file.sp14–sp23 all pointing to eec_ltlbiomassTons.nc).
-        seen_paths: dict[str, str] = {}  # resolved_path_str -> label
-
-        if cfg_dir and cfg_dir.is_dir():
-            cfg_dir_resolved = cfg_dir.resolve()
-            for key, val in sorted(cfg.items()):
-                if not val or not isinstance(val, str):
-                    continue
-                if not val.endswith((".nc", ".csv")):
-                    continue
-                if key.startswith(skip_prefixes):
-                    continue
-                if "season" in key:
-                    continue
-                try:
-                    resolved = (cfg_dir / val).resolve()
-                except Exception:
-                    continue
-                # Reject path traversal
-                try:
-                    resolved.relative_to(cfg_dir_resolved)
-                except ValueError:
-                    continue
-                path_id = str(resolved)
-                if path_id not in seen_paths:
-                    seen_paths[path_id] = _overlay_label(val)
-
-            # Add species distribution maps (from movement.file.mapN keys)
-            for key, val in sorted(cfg.items()):
-                if not key.startswith("movement.file.map") or not val:
-                    continue
-                if not val.endswith(".csv"):
-                    continue
-                try:
-                    resolved = (cfg_dir / val).resolve()
-                    resolved.relative_to(cfg_dir_resolved)
-                except (Exception, ValueError):
-                    continue
-                path_id = str(resolved)
-                if path_id not in seen_paths:
-                    # Get species name from movement.species.mapN
-                    idx = key.removeprefix("movement.file.map")
-                    species = cfg.get(f"movement.species.map{idx}", "")
-                    label = f"{species}: {_overlay_label(val)}" if species else _overlay_label(val)
-                    seen_paths[path_id] = label
-
-            # Add fishing distribution maps (from fisheries.movement.file.mapN keys)
-            for key, val in sorted(cfg.items()):
-                if not key.startswith("fisheries.movement.file.map") or not val:
-                    continue
-                if not val.endswith(".csv"):
-                    continue
-                try:
-                    resolved = (cfg_dir / val).resolve()
-                    resolved.relative_to(cfg_dir_resolved)
-                except (Exception, ValueError):
-                    continue
-                path_id = str(resolved)
-                if path_id not in seen_paths:
-                    seen_paths[path_id] = f"Fishing: {_overlay_label(val)}"
-
-            # Scan mpa/ directory for MPA files not referenced in the config
-            mpa_dir = cfg_dir / "mpa"
-            if mpa_dir.is_dir():
-                for mpa_file in sorted(mpa_dir.glob("*.csv")):
-                    path_id = str(mpa_file.resolve())
-                    if path_id not in seen_paths:
-                        seen_paths[path_id] = f"MPA: {mpa_file.stem.replace('_', ' ').title()}"
-
-        choices.update(seen_paths)
+        choices.update(overlay_file_choices(cfg, cfg_dir))
         choices[_OVERLAY_MOVEMENT_ANIM] = "Movement Animation"
 
         if len(choices) <= 1:

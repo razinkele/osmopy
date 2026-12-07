@@ -886,28 +886,19 @@ class TestOverlayCatalogStructure:
                 return seg
         pytest.fail("grid_overlay_selector not found in grid.py")
 
-    def test_deduplication_uses_seen_paths(self):
-        """Selector must use a 'seen_paths' dict keyed by canonical path."""
-        src = self._selector_source()
-        assert "seen_paths" in src, "Selector must deduplicate via seen_paths"
+    def test_selector_takes_its_files_from_overlay_file_choices(self):
+        """The catalog rules (one entry per resolved path, movement and non-grid keys skipped,
+        species labels, unreferenced mpa/ files) live in ``overlay_file_choices`` and are
+        tested by behaviour in tests/test_grid_overlay_choices.py; the selector must use it."""
+        import ast
 
-    def test_movement_map_keys_excluded(self):
-        """movement.file.map keys must be in skip_prefixes."""
-        src = self._selector_source()
-        assert "movement.file.map" in src, "movement.file.mapN keys must appear in skip_prefixes"
-
-    def test_resolved_path_is_overlay_id(self):
-        """The overlay id passed to input_select must be the resolved path, not config key."""
-        src = self._selector_source()
-        # The path ID stored in seen_paths must come from resolved()
-        assert "resolve()" in src or ".resolve()" in src, (
-            "Selector must use .resolve() to create canonical path IDs"
-        )
-
-    def test_mpa_dir_scanned(self):
-        """Selector must scan a 'mpa' directory for additional CSV overlays."""
-        src = self._selector_source()
-        assert "mpa" in src, "mpa/ directory scan must be present in selector"
+        tree = ast.parse(self._selector_source())
+        called = {
+            n.func.id
+            for n in ast.walk(tree)
+            if isinstance(n, ast.Call) and isinstance(n.func, ast.Name)
+        }
+        assert "overlay_file_choices" in called
 
     def test_overlay_nc_controls_present_in_grid_ui(self):
         """grid_ui must include output_ui('overlay_nc_controls')."""

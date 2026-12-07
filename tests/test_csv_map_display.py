@@ -464,3 +464,57 @@ class TestBboxVsNcGridConsistency:
         vals_nc = sorted(c["value"] for c in cells_nc)
         vals_bbox = sorted(c["value"] for c in cells_bbox)
         assert vals_nc == pytest.approx(vals_bbox), "Values differ between nc_data and bbox paths"
+
+
+# ---------------------------------------------------------------------------
+# Movement map age ranges (read from a config on disk: the reader lowercases keys)
+# ---------------------------------------------------------------------------
+
+
+class TestMovementAgeRanges:
+    """The Grid legend and the Map viewer show each map's age range. Both looked it up as
+    ``movement.initialAge.map{n}``, which a config read from disk never has (keys are
+    lowercased), so every legend said "0+ yr" and the Map viewer showed no ages at all."""
+
+    def test_movement_cache_shows_the_configured_ages(self, eec_full):
+        from ui.pages.grid_helpers import _format_age_range, build_movement_cache
+
+        cfg = eec_full["cfg"]
+        cache = build_movement_cache(cfg, eec_full["cfg_dir"], eec_full["grid_params"], "sole")
+        assert cache
+        for mid, m in cache.items():
+            expected = _format_age_range(
+                cfg[f"movement.initialage.{mid}"], cfg.get(f"movement.lastage.{mid}")
+            )
+            assert m["age_range"] == expected, mid
+        assert any(m["age_range"] != "0+ yr" for m in cache.values())
+
+    def test_spatial_file_discovery_shows_the_configured_ages(self, eec_full):
+        from ui.pages.grid_helpers import discover_spatial_files
+
+        cfg = eec_full["cfg"]
+        found = discover_spatial_files(cfg, eec_full["cfg_dir"])
+        entries = [e for species in found["movement"].values() for e in species]
+        assert entries
+        assert all(e["age"].endswith(" yr") for e in entries), [e["age"] for e in entries]
+        ages = {e["age"] for e in entries}
+        lo, hi = cfg["movement.initialage.map0"], cfg["movement.lastage.map0"]
+        assert f"{lo}-{hi} yr" in ages
+
+
+@pytest.mark.parametrize(
+    ("initial", "last", "label"),
+    [
+        ("0", "1", "0-1 yr"),
+        ("4", "26", "4-26 yr"),
+        ("0.5", "2.0", "0.5-2 yr"),  # fractions kept, ".0" dropped
+        ("-0.25", "1.0", "0-1 yr"),  # negative initial age means "from hatching"
+        ("3", None, "3+ yr"),
+        (None, None, "0+ yr"),
+        ("x", "1", ""),
+    ],
+)
+def test_age_range_labels(initial, last, label):
+    from ui.pages.grid_movement import _format_age_range
+
+    assert _format_age_range(initial, last) == label
