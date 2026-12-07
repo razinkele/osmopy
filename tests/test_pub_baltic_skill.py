@@ -243,3 +243,33 @@ def test_coastal_catch_is_the_helcom_2007_lower_bound():
     assert set(by_sp) == {"perch", "smelt"}  # no HELCOM value for stickleback
     assert by_sp["perch"].quantity == "catch" and by_sp["perch"].tonnes == 6100.0
     assert "lower bound" in by_sp["perch"].note
+
+
+def _ensemble(root, start_year=None):
+    root.mkdir(parents=True)
+    if start_year is not None:
+        (root / "manifest.json").write_text(
+            json.dumps([{"seeds": [1]}, {"start_year": start_year}])
+        )
+    (root / "seed01").mkdir()
+    return root / "seed01"
+
+
+def test_the_start_year_comes_from_the_runs_manifest(tmp_path):
+    run = _ensemble(tmp_path / "a", 1954)
+    assert skill.resolve_start_year([run], None) == 1954
+    assert skill.resolve_start_year([run], 1954) == 1954
+    with pytest.raises(ValueError, match="contradicts"):
+        skill.resolve_start_year([run], 1974)
+
+
+def test_runs_from_ensembles_with_different_start_years_are_refused(tmp_path):
+    a, b = _ensemble(tmp_path / "a", 1954), _ensemble(tmp_path / "b", 1974)
+    with pytest.raises(ValueError, match="different start years"):
+        skill.resolve_start_year([a, b], None)
+
+
+def test_without_a_manifest_the_hindcast_design_year_or_the_flag_is_used(tmp_path):
+    run = _ensemble(tmp_path / "a")
+    assert skill.resolve_start_year([run], None) == 1974
+    assert skill.resolve_start_year([run], 1960) == 1960

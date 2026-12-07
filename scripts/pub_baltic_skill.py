@@ -3,19 +3,24 @@
 
 The figure follows the "RESULTS · MODEL SKILL · 2001–2014" slide of Akoglu's WGIAB 2026
 Black Sea talk (docs/refs/, not committed): one lollipop per species on a log axis, model mean
-divided by observed mean over the window, a shaded band for "within a factor of 2", biomass
-and catch side by side, coloured by guild. Model = median over the replicate runs given.
+divided by observed mean over the window, a shaded band for "within a factor of 2", coloured by
+guild. Model = median over the replicate runs given. Three panels: ICES SSB, catch, and the
+literature biomass estimates for the species ICES does not assess. Points tuning saw
+(biomass_targets.csv) are hollow.
 
 Like with like (CLAUDE.md, Gotchas):
 - Observed biomass is ICES SSB, so the model side is the SSB output, not `biomass()` (which
-  drops fish under `output.cutoff.age`). A species gets a biomass point only when EVERY one of
-  its ICES stocks reports SSB in tonnes; the 2025-26 snapshot gives eastern cod, central
-  herring and all four flounder stocks as relative indices, so those have no biomass point.
+  drops fish under `output.cutoff.age`). A species gets a biomass point only when every one of
+  its ICES stocks has SSB in tonnes. The pinned snapshot has eastern cod, central herring and
+  the four flounder stocks as relative indices; the first two are filled from their last
+  tonnes assessments (ices_snapshots/tonnes_vintages/, superseded views), flounder has none.
 - Observed catch is ICES catches (landings + discards where catches are unreported), read with
-  `derive_ices_targets._stock_catch`, which applies the snapshot's documented SAG corrections.
-  The model side is the `yield` output (biomass fished per year).
-- Model year 0 is 1974 (the hindcast design: the reproductive-volume series starts there), so
-  calendar year Y is model year Y - 1974. Pass `--start-year` if a config differs.
+  `derive_ices_targets._stock_catch`, which applies the snapshot's documented SAG corrections;
+  for perch, pike-perch and smelt, HELCOM's 2007 commercial coastal catch (a lower bound). The
+  model side is the `yield` output (biomass fished per year).
+- Literature biomass is a total-biomass estimate, so the model side there is `biomass()`.
+- Model year 0 is read from the runs' manifest.json (1974 in the hindcast design, where the
+  reproductive-volume series starts); runs from different start years are refused.
 
 The observation snapshots and the Baltic configs are private (data/private): without them the
 script says so and exits 0. Nothing it produces is committed.
@@ -84,8 +89,8 @@ PANELS = {
     "biomass_lit": "Biomass (literature estimate)",
 }
 
-# Guild colouring for the figure. Coastal species have no ICES assessment, so they appear only
-# if another observed source is added (HELCOM coastal monitoring gives CPUE indices, not tonnes).
+# Guild colouring for the figure. The coastal species have no ICES assessment: they appear
+# through HELCOM's 2007 coastal catch and the literature biomass estimates.
 GUILD = {
     "herring": "pelagic",
     "sprat": "pelagic",
@@ -460,10 +465,18 @@ def plot_skill(table: pd.DataFrame, years: tuple[int, int], path: Path) -> None:
     axes[0].set_yticks(range(len(order)))
     axes[0].set_yticklabels([LABEL[s] for s in order])
     axes[0].set_ylim(len(order) - 0.4, -0.6)  # first species on top, half a row of margin
-    fig.supxlabel(
+    caption = (
         f"Model / observed, {years[0]}–{years[1]} model mean (log scale; shaded: within a "
         "factor of 2). Literature estimates are single values, not window means."
     )
+    if not (years[0] <= FIT_WINDOW[1] and years[1] >= FIT_WINDOW[0]):
+        # Outside the tuning window the model side is still close to its tuned state: the only
+        # year-to-year input is the eastern-cod reproductive-volume index.
+        caption += (
+            "\nThe model has no year-to-year forcing except the eastern-cod reproductive-volume "
+            f"index, so its {years[0]}–{years[1]} state is close to the state tuned to 2020–24."
+        )
+    fig.supxlabel(caption)
     handles = [
         Line2D([], [], marker="o", ls="", color=c, label=g.capitalize())
         for g, c in colours.items()
@@ -489,11 +502,43 @@ def plot_skill(table: pd.DataFrame, years: tuple[int, int], path: Path) -> None:
     plt.close(fig)
 
 
+def manifest_start_year(run_dir: Path) -> int | None:
+    """``start_year`` from the manifest.json beside a run folder (written by pub_baltic_runs.py),
+    the latest entry that has one; None when there is no manifest or no such entry."""
+    path = Path(run_dir).parent / "manifest.json"
+    if not path.exists():
+        return None
+    for entry in reversed(json.loads(path.read_text())):
+        if "start_year" in entry:
+            return int(entry["start_year"])
+    return None
+
+
+def resolve_start_year(run_dirs: list[Path], flag: int | None) -> int:
+    """Calendar year of model year 0 for these runs. A wrong value shifts every calendar label
+    while the one-row-per-year check still passes (a 71-yr run covers both readings), so: all
+    runs must agree, and an explicit flag must match their manifests."""
+    found = {manifest_start_year(d) for d in run_dirs}
+    known = {y for y in found if y is not None}
+    if len(known) > 1:
+        raise ValueError(f"runs come from ensembles with different start years: {sorted(known)}")
+    if known and flag is not None and flag not in known:
+        raise ValueError(f"--start-year {flag} contradicts the runs' manifest ({known.pop()})")
+    if known:
+        return known.pop()
+    return START_YEAR if flag is None else flag
+
+
 def main(argv: list[str] | None = None) -> int:
     ap = argparse.ArgumentParser(description=(__doc__ or "").split("\n", 1)[0])
     ap.add_argument("--runs", nargs="+", type=Path, required=True, help="replicate output dirs")
     ap.add_argument("--years", nargs=2, type=int, default=(2001, 2014))
-    ap.add_argument("--start-year", type=int, default=START_YEAR)
+    ap.add_argument(
+        "--start-year",
+        type=int,
+        default=None,
+        help="calendar year of model year 0; default: the runs' manifest.json (1974 if none)",
+    )
     ap.add_argument("--snapshot", type=Path, default=SNAPSHOT_DIR)
     ap.add_argument(
         "--targets",
@@ -513,6 +558,10 @@ def main(argv: list[str] | None = None) -> int:
     if not (args.snapshot / "index.json").exists():
         print(f"ICES snapshot not found at {args.snapshot} (private data); nothing to do.")
         return 0
+    try:
+        args.start_year = resolve_start_year(args.runs, args.start_year)
+    except ValueError as e:
+        ap.error(str(e))
     years = (args.years[0], args.years[1])
     observed = observed_window(args.snapshot, years)
     unassessed = {o.species for o in observed if o.note == "no ICES assessment"}

@@ -26,6 +26,7 @@ from datetime import UTC, datetime
 from pathlib import Path
 
 N_YEARS = 51  # 1974..2024 inclusive; model year 0 = 1974
+START_YEAR = 1974
 
 
 def run_ensemble(
@@ -35,9 +36,12 @@ def run_ensemble(
     engine: str,
     n_years: int,
     overrides: dict[str, str] | None = None,
+    start_year: int = START_YEAR,
 ) -> None:
     """``overrides``: extra config keys (e.g. outputs to switch on). Give such a set its own
-    ``out`` folder: the cache check only looks for an SSB file, not for the extra outputs."""
+    ``out`` folder: the cache check only looks for an SSB file, not for the extra outputs.
+    ``start_year``: the calendar year of model year 0, recorded in the manifest for the analysis
+    scripts (the engine itself has no calendar); match it to any year-indexed input you swap in."""
     from osmose.config.reader import OsmoseConfigReader
     from osmose.demo import osmose_demo
     from osmose.engine.select import get_engine
@@ -46,10 +50,19 @@ def run_ensemble(
     demo = osmose_demo(model, work)
     cfg = dict(OsmoseConfigReader().read(Path(demo["config_file"])))
     cfg["simulation.time.nyear"] = str(n_years)
+    for key, value in (overrides or {}).items():
+        # a mistyped key would add a dead entry and leave the intended one untouched: say which
+        print(f"override {key} = {value} ({'replaces ' + cfg[key] if key in cfg else 'NEW key'})")
     cfg.update(overrides or {})
     runner = get_engine(engine)
     write_manifest(
-        out, model=model, engine=engine, n_years=n_years, seeds=seeds, overrides=overrides or {}
+        out,
+        model=model,
+        engine=engine,
+        n_years=n_years,
+        start_year=start_year,
+        seeds=seeds,
+        overrides=overrides or {},
     )
     for seed in seeds:
         dest = out / f"seed{seed:02d}"
@@ -97,6 +110,9 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--seeds", nargs="+", type=int, default=[1, 2, 3, 4, 5])
     ap.add_argument("--engine", choices=("python", "csharp"), default="python")
     ap.add_argument("--years", type=int, default=N_YEARS)
+    ap.add_argument(
+        "--start-year", type=int, default=START_YEAR, help="calendar year of model year 0"
+    )
     ap.add_argument("--out", type=Path, required=True)
     ap.add_argument(
         "--set",
@@ -117,7 +133,15 @@ def main(argv: list[str] | None = None) -> int:
     if bad:
         ap.error(f"--set needs KEY=VALUE, got {bad}")
     overrides = dict(s.split("=", 1) for s in args.set)
-    run_ensemble(args.model, args.seeds, args.out.expanduser(), args.engine, args.years, overrides)
+    run_ensemble(
+        args.model,
+        args.seeds,
+        args.out.expanduser(),
+        args.engine,
+        args.years,
+        overrides,
+        args.start_year,
+    )
     return 0
 
 

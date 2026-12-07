@@ -75,13 +75,18 @@ the model domain; quote the herring catch ratio with that caveat, or drop `her.2
 - ICES catches ↔ model **yield** output (annual biomass fished).
 - Mortality-rate outputs are per-step sums: never `exp(-rate)` as survival.
 - Model year 0 = 1974, so 2001–2014 = model years 27–40. Seeding has no
-  `population.seeding.year.max`, so it lasts the longest lifespan of any species: 20 yr (western
-  cod), i.e. it ends at model year 20 (1994), seven years before the window. Whether biomass has
-  settled by 2001 is read from the run series, not assumed (`pub_baltic_runs.py` output).
+  `population.seeding.year.max`, so it is *allowed* for the longest lifespan of any species
+  (20 yr, to 1994), but it acts only while a species has no spawners (SSB exactly 0): once fish
+  mature, the population runs on its own. The real transient is the build-up from an empty
+  stock, which differs by species. It is measured, not assumed: a run started 20 years earlier
+  (`--start-year 1954` with the reproductive-volume series extended, gate open) shows the year
+  from which both start dates agree within seed spread.
 
 ## Findings
 
-Model results come from the private configuration, so they live in `figures/findings_private.md` (ignored) until the authors decide what to publish.
+Model results come from the private configuration, so they live in the private data repository
+(`data/private`, `publication/baltic_spatial/`: `findings.md`, `figures/`, `analysis/`) until the
+authors decide what to publish. Figures drawn here locally go to `figures/`, which git ignores.
 
 ## Decisions needed
 
