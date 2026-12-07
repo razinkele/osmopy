@@ -32,7 +32,6 @@ from osmose.java_staging import (  # noqa: F401  (re-exported: existing importer
 )
 from osmose.live_movement import (
     STAGE_LABELS,
-    format_progress_label,
     make_run_observer,
     make_step_observer,
 )
@@ -65,8 +64,13 @@ from ui.pages.run_helpers import (  # noqa: F401  (moved for UI analysis M3; imp
     start_year_block_reason,
     validation_log,
 )
+from ui.pages.run_views import (
+    engine_capability_view,
+    live_status_view,
+    run_console_view,
+    run_progress_view,
+)
 from ui.state import AppState, get_theme_mode
-from ui.styles import STYLE_CONSOLE
 
 _log = setup_logging("osmose.run")
 
@@ -678,14 +682,7 @@ def run_server(input, output, session, state: AppState):
         snap = _live_snapshot.get()
         if not status_v:
             return ui.div()
-        prog = f"step {snap.step + 1}/{snap.n_steps}" if snap is not None else ""
-        extra = ""
-        if snap is not None and snap.truncated:
-            extra = f" — showing {snap.sp_id.size} of {snap.n_total} schools"
-        note = _live_note.get()
-        suffix = f" · {note}" if note else ""
-        date = f" · {snap.date_label}" if snap is not None and snap.date_label else ""
-        return ui.p(f"{status_v}{date} {prog}{extra}{suffix}".strip())
+        return live_status_view(status_v, snap, _live_note.get())
 
     @reactive.effect
     async def _render_live_map():
@@ -787,25 +784,13 @@ def run_server(input, output, session, state: AppState):
     def engine_capability():
         config = state.config.get()
         if not config:
-            return ui.p("Load a configuration to see engine capabilities.", class_="text-muted")
+            return engine_capability_view(None)
         from osmose.config.aliases import target_version_for_jar
 
         cap = describe_engine(
             state.engine_mode.get(), config, target_version_for_jar(Path(state.jar_path.get()))
         )
-        if not cap.can_run:
-            return ui.div(
-                ui.tags.strong("This engine can't run this configuration. "),
-                cap.block_reason or "",
-                class_="alert alert-warning",
-            )
-        populated = ", ".join(cap.pages_populated) or "—"
-        empty = ", ".join(cap.pages_empty) or "—"
-        return ui.div(
-            ui.p(ui.tags.strong("Will populate: "), populated),
-            ui.p(ui.tags.strong("Won't populate (this engine): "), empty, class_="text-muted"),
-            ui.p(cap.notable_outputs, class_="small text-muted"),
-        )
+        return engine_capability_view(cap)
 
     @render.text
     def run_status():
@@ -821,36 +806,11 @@ def run_server(input, output, session, state: AppState):
             ndt = int(float(state.config.get().get("simulation.time.ndtperyear", "0") or "0"))
         except (TypeError, ValueError):
             ndt = 0
-        label = format_progress_label(done, n, ndt)
-        pct = round(done / n * 100) if n else 0
-        # The label must be a SIBLING of the .progress track, not a child: Bootstrap 5
-        # .progress is display:flex; overflow:hidden, so a nested <small> gets clipped.
-        return ui.div(
-            ui.div(
-                ui.div(
-                    f"{pct}%",
-                    class_="progress-bar",
-                    role="progressbar",
-                    style=f"width: {pct}%",
-                ),
-                class_="progress mb-1",
-            ),
-            ui.tags.small(label, class_="text-muted"),
-        )
+        return run_progress_view(done, n, ndt)
 
     @render.ui
     def run_console():
-        lines = run_log.get()
-        prog = _progress.get()
-        text = "\n".join(lines[-200:]) if lines else ""
-        if prog is not None:
-            done, n, _elapsed = prog
-            pct = round(done / n * 100) if n else 0
-            prog_line = f"running · step {done}/{n} ({pct}%)"
-            text = f"{text}\n{prog_line}" if text else prog_line
-        if not text:
-            text = "No output yet. Click 'Start Run' to begin."
-        return ui.tags.pre(text, style=STYLE_CONSOLE)
+        return run_console_view(run_log.get(), _progress.get())
 
     @reactive.effect
     @reactive.event(input.restart_upload)

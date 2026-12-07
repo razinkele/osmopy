@@ -191,6 +191,12 @@ legend said "0+ yr" for every map and the Map viewer showed no ages. Both now sh
 format, which keeps fractional ages ("0.5-2 yr") and reads a negative initial age as 0.
 `tests/test_ui_config_keys_lowercase.py` now fails on any camelCase config key in `ui/` or
 `app.py`.
+*2026-12-07 (tenth step, Run page panels):* the live-map status line, the engine capability
+panel, the progress bar and the console are pure views in `ui/pages/run_views.py`; the
+renderers keep their reactive reads, their order and their early exits (the engine gate before
+any status read, no config read before a progress exists). The rendered HTML is identical to the
+old renderers' on 66 cases, among them escaping, an empty step count and more than 200 log
+lines; `tests/test_run_views.py` is mutation-checked. `run.py` 1,025 → 985 lines.
 
 **M4. One global busy state locks everything.** ✔ `state.busy` drives the busy pill and makes every
 config tab `inert` (`app.py:772-790`), even for a quick load. *Fix:* `ui.busy_indicators.use()`

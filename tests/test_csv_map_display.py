@@ -508,7 +508,7 @@ class TestMovementAgeRanges:
         ("0", "1", "0-1 yr"),
         ("4", "26", "4-26 yr"),
         ("0.5", "2.0", "0.5-2 yr"),  # fractions kept, ".0" dropped
-        ("-0.25", "1.0", "0-1 yr"),  # negative initial age means "from hatching"
+        ("-0.25", "1.0", "0-1 yr"),  # a negative initial age is shown as 0
         ("3", None, "3+ yr"),
         (None, None, "0+ yr"),
         ("x", "1", ""),

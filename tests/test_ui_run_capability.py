@@ -57,7 +57,7 @@ def test_run_page_has_progress_machinery():
     assert "make_run_observer" in text
     assert "_progress_q" in text  # discriminating: NOT matched by existing "on_progress"
     assert "_progress.set(" in text  # the new reactive value, not the Java on_progress fn
-    assert "format_progress_label" in text
+    assert "run_progress_view(" in text  # the bar and its label: tests/test_run_views.py
 
 
 def test_live_view_uses_expand_gate_not_switch():
