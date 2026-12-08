@@ -85,6 +85,15 @@ _ALLOWLIST_PY_HONORED: frozenset[str] = frozenset(
         "fisheries.movement.years.map{idx}",
         "fisheries.movement.initialyear.map{idx}",
         "fisheries.movement.lastyear.map{idx}",
+        # The catchability matrix, single or by year and step: read in osmose/engine/fisheries.py
+        # (catchability_files / catchability_schedule, 2026-12-08), where the AST walk of
+        # config.py does not look.
+        "fisheries.catchability.file",
+        "fisheries.catchability.file.cat{idx}",
+        "fisheries.catchability.years.cat{idx}",
+        "fisheries.catchability.initialyear.cat{idx}",
+        "fisheries.catchability.lastyear.cat{idx}",
+        "fisheries.catchability.steps.cat{idx}",
         "output.cutoff.enabled",  # #123: honoured since 2026-11-24 (Java semantics)
         "predation.accessibility.stage.structure",  # #123: "age" honoured, "size" raises
         "evolution.trait.{name}.envvar.sp{idx}",

@@ -11,6 +11,7 @@ import json
 import os
 import subprocess
 import sys
+import types
 from pathlib import Path
 
 import numpy as np
@@ -399,6 +400,11 @@ def _recipes(c: EngineConfig) -> dict:
         "genetics": (R(c, genetics_enabled=True), {}),
         # any non-None FisheryModel takes the per-fishery path (osmose/engine/fisheries.py)
         "per_fishery_fishing": (R(c, fishery_model=object()), {}),
+        # a model whose matrices in force differ (fisheries.catchability.file.cat*)
+        "catchability_schedule": (
+            R(c, fishery_model=types.SimpleNamespace(catchability_varies=True)),
+            {},
+        ),
         "restart": (R(c, restart_file="x.nc"), {}),
         "economics": (R(c, economics_enabled=True), {}),
         "java_compat_rng": (R(c, java_compat_rng=True), {}),
@@ -439,12 +445,18 @@ def test_every_feature_but_core_has_a_positive_case(demos):
     assert set(_recipes(config)) == set(cap.load_catalog()) - {"core"}
 
 
+# Features that cannot be in use without another: a catchability that varies always takes the
+# per-fishery path (osmose.engine.fisheries.is_species_reducible).
+_IMPLIES = {"catchability_schedule": {"per_fishery_fishing"}}
+
+
 @pytest.mark.parametrize("feature", [f for f in cap.load_catalog() if f != "core"])
 def test_turning_on_one_feature_adds_exactly_that_feature(demos, feature):
     config, raw = demos[("eec_full", True)]
     assert cap.required_features(config, raw) == ["core"]
     changed, overrides = _recipes(config)[feature]
-    assert set(cap.required_features(changed, raw | overrides)) == {"core", feature}
+    expected = {"core", feature} | _IMPLIES.get(feature, set())
+    assert set(cap.required_features(changed, raw | overrides)) == expected
 
 
 # --------------------------------------------------------------------------- one source for both engines
