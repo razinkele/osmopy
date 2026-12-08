@@ -125,6 +125,11 @@ DETECTORS: dict[str, Any] = {
     # catchability other than 1, per-fishery or scheduled maps): the bundle's fishing.fishery
     # tables (contract 3) and StepPreparation.Rates' per-fishery sum (spec 2026-11-24).
     "per_fishery_fishing": lambda c, raw: getattr(c, "fishery_model", None) is not None,
+    # In use, not merely written with the .cat keys: a schedule whose matrices all hold the same
+    # numbers is the one matrix the bundle carries.
+    "catchability_schedule": lambda c, raw: bool(
+        getattr(getattr(c, "fishery_model", None), "catchability_varies", False)
+    ),
     # starting from a restart or initialisation file (writing snapshots needs no feature)
     "restart": lambda c, raw: bool(
         getattr(c, "restart_file", "") or getattr(c, "population_init_file", "")
@@ -318,6 +323,10 @@ KEY_RULES: tuple[tuple[str, str], ...] = (
         "phase1",
     ),
     (r"fishing\.(rate|selectivity\.l50|selectivity\.l75)\.sp\{idx\}", "phase1"),
+    (
+        r"fisheries\.catchability\.(file|years|initialyear|lastyear|steps)\.cat.+",
+        "catchability_schedule",
+    ),
     (r"fisheries\..+|module\.multispecies\.fisheries\.enabled", "phase1"),
     (
         (

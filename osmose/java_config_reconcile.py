@@ -136,6 +136,26 @@ def _resolve(stage_dir: Path, master_cfg: dict[str, str], key: str, default: str
     return p if p.exists() else None
 
 
+def _catchability_paths(stage_dir: Path, master_cfg: dict[str, str]) -> list[Path]:
+    """The staged catchability matrices Java will read, each once: the single file, or, when
+    that key is unset, every ``fisheries.catchability.file.cat<i>`` (Java's
+    ``AccessibilityManager``; osmose.engine.fisheries.catchability_schedule). Keys are matched
+    without regard to case, as Java reads them."""
+    from osmose.engine.fisheries import catchability_files
+
+    lowered = {k.lower(): v for k, v in master_cfg.items()}
+    named = catchability_files(lowered)
+    if not named:  # neither form in the master: the standard file name, as before
+        path = _resolve(stage_dir, {}, "fisheries.catchability.file", "fishery-catchability.csv")
+        return [path] if path is not None else []
+    paths: list[Path] = []
+    for rel in named.values():
+        path = stage_dir / rel
+        if path.exists() and path not in paths:
+            paths.append(path)
+    return paths
+
+
 def reconcile_config_for_java(
     stage_dir: Path, master_name: str = "osm_all-parameters.csv"
 ) -> dict[str, int]:
@@ -163,12 +183,15 @@ def reconcile_config_for_java(
         prey_universe = _reconcile_accessibility(acc_path)
         summary["accessibility"] = 1
 
-    cat_path = _resolve(stage_dir, cfg, "fisheries.catchability.file", "fishery-catchability.csv")
-    if cat_path is not None and prey_universe:
+    cat_paths = _catchability_paths(stage_dir, cfg)
+    if cat_paths and prey_universe:
         species = _species_universe(prey_universe)  # fishery matrices are per species, not stage
-        fisheries_header = [sanitize_java_name(c.strip()) for c in _read_matrix(cat_path, ",")[0]]
-        _reconcile_fishery_matrix(cat_path, fisheries_header, species)
-        summary["catchability"] = 1
+        fisheries_header = [
+            sanitize_java_name(c.strip()) for c in _read_matrix(cat_paths[0], ",")[0]
+        ]
+        for cat_path in cat_paths:
+            _reconcile_fishery_matrix(cat_path, fisheries_header, species)
+        summary["catchability"] = len(cat_paths)
         disc_path = _resolve(stage_dir, cfg, "fisheries.discards.file", "fishery-discards.csv")
         if disc_path is not None:
             _reconcile_fishery_matrix(disc_path, fisheries_header, species)
