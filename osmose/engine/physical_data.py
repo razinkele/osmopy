@@ -2,10 +2,41 @@
 
 from __future__ import annotations
 
+import warnings
 from pathlib import Path
 
 import numpy as np
 from numpy.typing import NDArray
+
+
+def check_frames_by_year(label: str, path: object, n_frames: int, raw_config: dict) -> None:
+    """A gridded forcing file (oxygen, temperature) must hold a whole number of years.
+
+    ``PhysicalData`` reads frame ``step % n_frames``. With ``k * ndtperyear`` frames that is the
+    file read year by year (k = 1: the same year every year), as Java's ``ForcingFile.update``
+    reads it (``record = (step / (ndt / nsteps.year)) % records`` with ``nsteps.year = ndt``). Any
+    other count would shift the calendar a little more every year, so it is refused. A file of
+    more than one year but fewer than the run's starts again from its first year, as in Java;
+    that warns once.
+    """
+    n_dt_per_year = int(raw_config.get("simulation.time.ndtperyear", "24"))
+    if n_frames % n_dt_per_year != 0:
+        raise ValueError(
+            f"{label} forcing {path} has {n_frames} frame(s), but "
+            f"simulation.time.ndtperyear={n_dt_per_year}: it must hold a whole number of years, a "
+            f"multiple of {n_dt_per_year} frames. PhysicalData indexes step % frame_count, so any "
+            "other count shifts the month-to-step mapping further every year. Regenerate the "
+            f"forcing with {n_dt_per_year} frames per year (or fix simulation.time.ndtperyear)."
+        )
+    k = n_frames // n_dt_per_year
+    n_year = int(raw_config.get("simulation.time.nyear", "0") or 0)
+    if 1 < k < n_year:
+        warnings.warn(
+            f"{label} forcing {path} holds {k} years of frames for a {n_year}-year run: from "
+            f"year {k + 1} on it is read again from its first year (as Java does).",
+            UserWarning,
+            stacklevel=3,
+        )
 
 
 class PhysicalData:
@@ -95,8 +126,9 @@ class PhysicalData:
 
     def _frame(self, step: int, layer: int) -> NDArray[np.float64]:
         """Return the (ny, nx) grid for `step` (cycled modulo the loaded frame count)
-        at `layer`. `step % frame_count` -- NOT `_nsteps_year`, which is metadata only
-        (see `_load_temperature_data`/`_load_oxygen_data` in simulate.py)."""
+        at `layer`. `step % frame_count` -- NOT `_nsteps_year`: a file of k x ndtperyear
+        frames is read year by year (`check_frames_by_year`, which the oxygen and
+        temperature loaders in simulate.py apply)."""
         assert self._data is not None
         t_idx = step % self._data.shape[0]
         if self._data.ndim == 3:
