@@ -128,6 +128,22 @@ def test_the_same_file_twice_is_one_matrix():
     assert s.index.tolist() == [0] * 16
 
 
+def test_keys_set_in_code_are_read_whatever_their_case():
+    # Java lowercases every key it reads. The config reader does too, but an override put
+    # straight into the dict (a script's --set, a test) keeps the case it was typed in, and a
+    # camelCase year key that matched nothing would leave both matrices on every year.
+    cfg = {
+        f"{P}.file": "null",
+        f"{P}.file.cat0": "a.csv",
+        f"{P}.lastYear.cat0": "1",
+        f"{P}.File.Cat1": "b.csv",
+        f"{P}.initialYear.cat1": "2",
+    }
+    s = _sched(cfg)
+    assert s.files == ["a.csv", "b.csv"]
+    assert s.index.tolist() == [0] * 8 + [1] * 8
+
+
 def test_a_matrix_index_must_be_a_number():
     with pytest.raises(ValueError, match="catx"):
         _sched({f"{P}.file.catx": "a.csv"})

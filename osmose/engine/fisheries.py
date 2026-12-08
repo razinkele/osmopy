@@ -119,10 +119,18 @@ def _is_null(cfg: dict[str, str], key: str) -> bool:
     return value is None or str(value).strip().lower() in ("", "null")
 
 
+def _q_keys(cfg: dict[str, str]) -> dict[str, str]:
+    """The ``fisheries.catchability.*`` entries, keys lowercased. Java lowercases every key it
+    reads and so does the config reader, but an override put straight into the dict (a script's
+    ``--set``) keeps the case it was typed in: ``lastYear.cat0`` must not be a dead key."""
+    return {k.lower(): v for k, v in cfg.items() if k.lower().startswith(f"{_Q}.")}
+
+
 def catchability_files(cfg: dict[str, str]) -> dict[str, str]:
     """Config key -> file of every catchability matrix a config names, in Java's precedence:
     ``fisheries.catchability.file`` alone when it is set, else the ``.file.cat<i>`` matrices in
-    index order. Empty when the config names none."""
+    index order. Empty when the config names none. Keys are matched whatever their case."""
+    cfg = _q_keys(cfg)
     if not _is_null(cfg, f"{_Q}.file"):
         return {f"{_Q}.file": str(cfg[f"{_Q}.file"]).strip()}
     prefix = f"{_Q}.file.cat"
@@ -161,6 +169,7 @@ def catchability_schedule(
     HashMap iterates last, which is not a result to reproduce. The same file under two indices is
     one matrix (``eliminateTwinAccess``).
     """
+    cfg = _q_keys(cfg)
     named = catchability_files(cfg)
     if not named:
         return None
