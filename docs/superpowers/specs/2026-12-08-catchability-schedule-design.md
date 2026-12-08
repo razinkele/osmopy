@@ -77,13 +77,53 @@ override typed as `lastYear.cat0` in a script works like the lowercase key the r
   calibration (`species_scale.make_species_evaluator`) refuses a scheduled config, because it
   would overwrite the schedule. `fmsy_sweep` already raises when the single file is unset.
 
+## Building a history: `osmose.fishing_history`
+
+Nobody writes seventy matrices by hand, so the matrices and their keys are generated
+(`scripts/build_catchability_history.py` is the command line).
+
+- `write_catchability_history(base_file, factors, out_dir, n_year=...)`: `factors` has one row
+  per model year and one column per species to change. Each year's matrix is the base matrix
+  with each named species' whole row multiplied by its factor, so a species' split between fleets
+  is kept and only its level moves. Years with the same factors share one matrix.
+- `factors_from_rates(rates, reference=..., start_year=..., n_year=..., before=..., after=...)`:
+  factors from rates by calendar year (assessed F). A factor is the rate over the species' mean
+  rate in the reference years, the years the base matrix stands for; only ratios are used, so a
+  series in relative units works. `before` and `after` say what to do in the years outside each
+  series (`hold` the first or last factor, or `one` for the base matrix). Neither has a default.
+
+What keeps a history honest:
+
+- A period in which nothing changes is the base file copied byte for byte, and the rows of
+  unchanged species are copied verbatim in every other matrix. The engine parses the same text as
+  in the unscheduled run, so nothing differs where nothing was asked to. (Writing numbers back
+  out would not guarantee that: pandas' default number parser is not exactly reversible.)
+- Refused before anything is written: a species that is not in the matrix; a factor on a species
+  no fleet catches (it would change nothing and look applied); negative or non-finite factors; a
+  table that does not give exactly the run's years; an earlier history in the output folder.
+- After writing, every matrix is read back the way the engine reads it and compared with base
+  times factor, and the keys are passed through the engine's own resolver.
+- The folder also gets `catchability_schedule.csv` (config lines that REPLACE the single-file
+  line: Java keeps the first definition of a duplicated key), `catchability_overrides.json` (the
+  keys, for a script) and `catchability_manifest.json` (input hash, periods, factor ranges and
+  row sums, so a tenfold factor is seen).
+
+Matrices can be named by absolute path or relative to the config folder. A config that is copied,
+or staged for Java, needs the relative form.
+
+The generator knows nothing about any stock. Which assessment stands for which model species,
+the reference years, and the years before a series starts are decisions of the study that uses
+it, and they are not made here.
+
 ## Not included
 
 - Scheduled discards (`fisheries.discards.file.dis<i>`): Java has them, Python does not.
-- A generator of the yearly matrices from an assessed F series.
 - Porting the schedule to the C# engine.
 
 ## Evidence
+
+`tests/test_fishing_history.py` covers the generator (34 tests; 18 deliberate mutations of it
+are each caught), including a history that changes nothing giving the plain EEC run bit for bit.
 
 `tests/test_fisheries_catchability_schedule.py`:
 

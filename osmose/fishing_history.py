@@ -1,0 +1,377 @@
+"""A species' fishing history on a fleet model: one catchability matrix per period.
+
+When fleets catch several species, a species' fishing mortality lives in its row of the
+species x fishery catchability matrix (the fleets' base rates stay fixed), and the engines can
+change that matrix over the run: ``fisheries.catchability.file.cat<i>`` with
+``.initialyear/.lastyear.cat<i>`` (Java's ``AccessibilityManager``;
+:func:`osmose.engine.fisheries.catchability_schedule`). This module writes those matrices and
+their keys:
+
+* :func:`write_catchability_history` takes the base matrix and a table of FACTORS by model year
+  and species. Each year's matrix is the base matrix with each named species' whole row
+  multiplied by its factor, so the species' split between fleets is kept and only its level
+  moves. Years with the same factors share one matrix.
+* :func:`factors_from_rates` makes that table from rates by calendar year (assessed fishing
+  mortality): a species' factor is its rate over its mean rate in a reference window, the years
+  the base matrix was tuned to. What happens before and after each series is the caller's
+  explicit choice.
+
+A period in which no factor differs from 1 is the base file copied byte for byte, and in every
+other matrix the rows of the species that do not change are copied verbatim. The engine then
+parses the same text as in the unscheduled run, so nothing can differ where nothing was asked
+to. Scaled cells are written with ``repr``, the shortest text that reads back as the same number.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import math
+from collections.abc import Mapping
+from dataclasses import dataclass
+from pathlib import Path
+from typing import Literal
+
+import numpy as np
+import pandas as pd
+
+_Q = "fisheries.catchability"
+_PATTERN = "catchability_y*-*.csv"
+_SIDECARS = (
+    "catchability_schedule.csv",
+    "catchability_overrides.json",
+    "catchability_manifest.json",
+)
+
+
+@dataclass(frozen=True)
+class Period:
+    """Model years ``first_year..last_year`` (from 0, inclusive) fished with one matrix."""
+
+    first_year: int
+    last_year: int
+    factors: dict[str, float]  # species, as the factor table names them -> factor
+
+
+@dataclass(frozen=True)
+class CatchabilityHistory:
+    periods: list[Period]
+    files: list[Path]  # the matrix of each period
+    keys: dict[str, str]  # the config keys that put the history in force
+
+
+@dataclass(frozen=True)
+class _Base:
+    text: str
+    header: str
+    rows: list[tuple[str, list[str], str]]  # (label as written, cell texts, the whole line)
+
+    def row_sums(self) -> dict[str, float]:
+        return {label.strip(): sum(float(c) for c in cells) for label, cells, _ in self.rows}
+
+
+def _read_base(path: Path) -> _Base:
+    text = Path(path).read_bytes().decode()
+    lines = text.splitlines(keepends=True)
+    if not lines or "," not in lines[0]:
+        raise ValueError(
+            f"{path}: expected a comma-separated species x fishery matrix with a header line "
+            "(the engines read the catchability matrix that way)"
+        )
+    width = len(lines[0].rstrip("\r\n").split(","))
+    rows = []
+    for line in lines[1:]:
+        if not line.strip():
+            continue
+        cells = line.rstrip("\r\n").split(",")
+        if len(cells) != width:
+            raise ValueError(
+                f"{path}: row {cells[0]!r} has {len(cells) - 1} values for {width - 1} fisheries"
+            )
+        try:
+            [float(c) for c in cells[1:]]
+        except ValueError as exc:
+            raise ValueError(
+                f"{path}: row {cells[0]!r} holds a value that is not a number"
+            ) from exc
+        rows.append((cells[0], cells[1:], line))
+    if not rows:
+        raise ValueError(f"{path}: the matrix has no species rows")
+    return _Base(text, lines[0], rows)
+
+
+def _key(name: object) -> str:
+    return str(name).strip().lower()  # as the engine matches a matrix row to a species name
+
+
+def _checked(factors: pd.DataFrame, n_year: int, base: _Base) -> pd.DataFrame:
+    """The table sorted by year, after every refusal: nothing is written if any applies."""
+    try:
+        years = [int(y) for y in factors.index]
+    except (TypeError, ValueError) as exc:
+        raise ValueError("the factor table must be indexed by model year (0, 1, 2, ...)") from exc
+    if any(float(y) != int(y) for y in factors.index):
+        raise ValueError("the factor table must be indexed by whole model years")
+    wanted = range(n_year)
+    extra = sorted(y for y in set(years) if y not in wanted)
+    if extra:
+        raise ValueError(
+            f"the factor table has model year(s) {extra} the run does not have "
+            f"(a run of {n_year} years has model years 0 to {n_year - 1})"
+        )
+    missing = sorted(set(wanted) - set(years))
+    if missing:
+        raise ValueError(
+            f"the factor table has no row for model year(s) {missing}: it must give every year "
+            f"of the run (0 to {n_year - 1}); use 1 for a year fished with the base matrix"
+        )
+    if len(set(years)) != len(years):
+        raise ValueError("the factor table gives a model year more than once")
+    rows = {_key(label): cells for label, cells, _ in base.rows}
+    out = factors.copy()
+    out.index = pd.Index(years, name="year")
+    out = out.sort_index()
+    for species in out.columns:
+        if _key(species) not in rows:
+            raise ValueError(
+                f"{species!r} is not a row of the catchability matrix "
+                f"(rows: {[label.strip() for label, _, _ in base.rows]})"
+            )
+        try:
+            values = out[species].to_numpy(dtype=np.float64)
+        except (TypeError, ValueError) as exc:
+            raise ValueError(f"{species}: every factor must be a number") from exc
+        bad = [
+            (int(y), v)
+            for y, v in zip(out.index, values, strict=True)
+            if not (math.isfinite(v) and v >= 0)
+        ]
+        if bad:
+            raise ValueError(
+                f"{species}: a factor must be a finite number not below 0, got {bad[0][1]} in "
+                f"model year {bad[0][0]}"
+            )
+        if any(v != 1.0 for v in values) and all(float(c) == 0.0 for c in rows[_key(species)]):
+            raise ValueError(
+                f"{species}: no fishery catches it in the base matrix (its row is all zeros), so "
+                "a factor would change nothing. Give it a catchability in the base matrix first."
+            )
+    if len({_key(s) for s in out.columns}) != len(out.columns):
+        raise ValueError("the factor table names a species more than once")
+    return out.astype(np.float64)
+
+
+def _scaled_text(base: _Base, factors: Mapping[str, float]) -> str:
+    """The base file's text with each named species' row multiplied; every other line verbatim."""
+    by_key = {_key(s): float(f) for s, f in factors.items()}
+    if all(f == 1.0 for f in by_key.values()):
+        return base.text
+    out = [base.header]
+    for label, cells, line in base.rows:
+        factor = by_key.get(_key(label), 1.0)
+        if factor == 1.0:
+            out.append(line if line.endswith(("\n", "\r")) else line + "\n")
+        else:
+            eol = line[len(line.rstrip("\r\n")) :] or "\n"
+            out.append(",".join([label, *(repr(float(c) * factor) for c in cells)]) + eol)
+    return "".join(out)
+
+
+def _read_back(base_file: Path, base: _Base, files: list[Path], periods: list[Period]) -> None:
+    """Read every matrix as the engine does and compare it with base x factors."""
+    expected = pd.read_csv(base_file, index_col=0)
+    for file, period in zip(files, periods, strict=True):
+        got = pd.read_csv(file, index_col=0)
+        if list(got.index) != list(expected.index) or list(got.columns) != list(expected.columns):
+            raise RuntimeError(f"{file}: labels differ from the base matrix after writing")
+        by_key = {_key(s): f for s, f in period.factors.items()}
+        for i, label in enumerate(expected.index):
+            factor = by_key.get(_key(label), 1.0)
+            want = expected.iloc[i].to_numpy(dtype=np.float64)
+            have = got.iloc[i].to_numpy(dtype=np.float64)
+            same = (
+                np.array_equal(have, want)
+                if factor == 1.0
+                else np.allclose(have, want * factor, rtol=1e-12, atol=0.0)
+            )
+            if not same:
+                raise RuntimeError(f"{file}: row {label!r} did not read back as base x {factor}")
+
+
+def write_catchability_history(
+    base_file: Path,
+    factors: pd.DataFrame,
+    out_dir: Path,
+    *,
+    n_year: int,
+    relative_to: Path | None = None,
+    overwrite: bool = False,
+) -> CatchabilityHistory:
+    """Write one catchability matrix per period and the keys that put them in force.
+
+    ``factors``: one row per MODEL year ``0..n_year-1`` (the index), one column per species to
+    change; the value multiplies that species' whole row of ``base_file`` in that year (1 = as
+    in the base matrix, 0 = not fished). A species the table does not name is never changed.
+    Consecutive years with the same factors share a matrix.
+
+    Refused, before anything is written: a species that is not a row of the matrix; a factor
+    other than 1 on a species no fishery catches; a factor that is negative or not finite; a
+    table that does not give exactly the run's years.
+
+    The keys name the matrices by absolute path, or relative to ``relative_to`` (the config
+    folder; ``out_dir`` must be inside it), which a config that is copied or staged for Java
+    needs. ``out_dir`` also receives ``catchability_schedule.csv`` (the keys as config lines),
+    ``catchability_overrides.json`` (the keys, for a script) and ``catchability_manifest.json``
+    (inputs, periods, factor ranges and row sums). An earlier history in ``out_dir`` is refused
+    unless ``overwrite`` is set, which removes its matrices first.
+    """
+    base_file, out_dir = Path(base_file), Path(out_dir)
+    base = _read_base(base_file)
+    table = _checked(factors, n_year, base)
+
+    periods: list[Period] = []
+    for year, row in zip(table.index, table.to_numpy(), strict=True):
+        current = dict(zip(map(str, table.columns), map(float, row), strict=True))
+        if periods and periods[-1].factors == current:
+            periods[-1] = Period(periods[-1].first_year, int(year), current)
+        else:
+            periods.append(Period(int(year), int(year), current))
+
+    width = max(3, len(str(n_year - 1)))
+    names = [f"catchability_y{p.first_year:0{width}d}-{p.last_year:0{width}d}.csv" for p in periods]
+    files = [(out_dir / name).resolve() for name in names]
+    if relative_to is not None:
+        root = Path(relative_to).resolve()
+        if not all(f.is_relative_to(root) for f in files):
+            raise ValueError(
+                f"the output folder {out_dir} must be inside {relative_to} for its matrices to "
+                "be named relative to it"
+            )
+        values = [f.relative_to(root).as_posix() for f in files]
+    else:
+        values = [str(f) for f in files]
+    old = sorted(out_dir.glob(_PATTERN)) if out_dir.is_dir() else []
+    if old and not overwrite:
+        raise ValueError(
+            f"{out_dir} already holds a history ({len(old)} matrices, e.g. {old[0].name}); "
+            "choose another folder or ask to overwrite it"
+        )
+
+    keys = {f"{_Q}.file": "null"}
+    for i, (period, value) in enumerate(zip(periods, values, strict=True)):
+        keys[f"{_Q}.file.cat{i}"] = value
+        keys[f"{_Q}.initialyear.cat{i}"] = str(period.first_year)
+        keys[f"{_Q}.lastyear.cat{i}"] = str(period.last_year)
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for stale in old:
+        stale.unlink()
+    for file, period in zip(files, periods, strict=True):
+        file.write_bytes(_scaled_text(base, period.factors).encode())
+    _read_back(base_file, base, files, periods)
+
+    # the engine's own resolver must put each year on its period's matrix
+    from osmose.engine.fisheries import catchability_schedule
+
+    resolved = catchability_schedule(keys, 1, n_year)
+    assert resolved is not None
+    by_year = [resolved.files[int(i)] for i in resolved.index]
+    wanted = [
+        values[i] for i, p in enumerate(periods) for _ in range(p.first_year, p.last_year + 1)
+    ]
+    if by_year != wanted:
+        raise RuntimeError("the keys do not resolve to the periods that were written")
+
+    base_sums = base.row_sums()
+    sums = {_key(k): v for k, v in base_sums.items()}
+    manifest = {
+        "base_file": str(base_file),
+        "base_sha256": hashlib.sha256(base.text.encode()).hexdigest(),
+        "n_year": n_year,
+        "factor_range": {
+            str(s): [float(v.min()), float(v.max())]
+            for s, v in ((s, table[s].to_numpy(dtype=np.float64)) for s in table.columns)
+        },
+        "base_row_sum": base_sums,
+        "periods": [
+            {
+                "years": [p.first_year, p.last_year],
+                "file": name,
+                "factors": {s: f for s, f in p.factors.items() if f != 1.0},
+                "row_sum": {s: sums[_key(s)] * f for s, f in p.factors.items()},
+            }
+            for p, name in zip(periods, names, strict=True)
+        ],
+    }
+    (out_dir / _SIDECARS[2]).write_text(json.dumps(manifest, indent=2) + "\n")
+    (out_dir / _SIDECARS[1]).write_text(json.dumps(keys, indent=2) + "\n")
+    lines = [
+        "# Catchability by period (osmose.fishing_history). These lines REPLACE the config's",
+        f"# {_Q}.file line: Java keeps the first definition of a key it meets twice.",
+        "# Years are model years from 0.",
+        *(f"{k};{v}" for k, v in keys.items()),
+    ]
+    (out_dir / _SIDECARS[0]).write_text("\n".join(lines) + "\n")
+    return CatchabilityHistory(periods, files, keys)
+
+
+Outside = Literal["hold", "one"]
+
+
+def factors_from_rates(
+    rates: pd.DataFrame,
+    *,
+    reference: tuple[int, int],
+    start_year: int,
+    n_year: int,
+    before: Outside,
+    after: Outside,
+) -> pd.DataFrame:
+    """Factors by model year from rates by CALENDAR year (assessed fishing mortality).
+
+    ``rates``: index calendar year, one column per species, NaN where a series has no value. A
+    species' factor in a year is its rate over its mean rate in ``reference`` (calendar years,
+    inclusive): the years whose fishing the base matrix stands for, so the base matrix is the
+    history's level there. Only ratios are used, so a series in relative units works.
+
+    Model year 0 is calendar year ``start_year``. For the years of the run outside a species'
+    own series, ``before`` and ``after`` say what to do, and neither has a default: ``"hold"``
+    keeps the series' first (or last) factor, ``"one"`` uses the base matrix. A gap inside a
+    series is refused, and so is a species with no rate in the reference years.
+    """
+    for name, rule in (("before", before), ("after", after)):
+        if rule not in ("hold", "one"):
+            raise ValueError(f"{name} must be 'hold' or 'one', got {rule!r}")
+    first_ref, last_ref = reference
+    calendar = [start_year + m for m in range(n_year)]
+    years = [int(y) for y in rates.index]
+    out: dict[str, list[float]] = {}
+    for species in rates.columns:
+        values = rates[species].to_numpy(dtype=np.float64)
+        series = {y: float(v) for y, v in zip(years, values, strict=True) if not math.isnan(v)}
+        if not series:
+            raise ValueError(f"{species}: the series has no rate at all")
+        first, last = min(series), max(series)
+        gaps = [y for y in range(first, last + 1) if y not in series]
+        if gaps:
+            raise ValueError(
+                f"{species}: no rate for {gaps} inside its series ({first}-{last}); fill the "
+                "gap in the input rather than have it guessed"
+            )
+        ref = [v for y, v in series.items() if first_ref <= y <= last_ref]
+        level = sum(ref) / len(ref) if ref else 0.0
+        if not level > 0:
+            raise ValueError(
+                f"{species}: no positive rate in the reference years {first_ref}-{last_ref} "
+                f"(its series runs {first}-{last})"
+            )
+        column = []
+        for year in calendar:
+            if year < first:
+                column.append(series[first] / level if before == "hold" else 1.0)
+            elif year > last:
+                column.append(series[last] / level if after == "hold" else 1.0)
+            else:
+                column.append(series[year] / level)
+        out[str(species)] = column
+    return pd.DataFrame(out, index=pd.Index(range(n_year), name="year"))
