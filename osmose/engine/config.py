@@ -499,6 +499,43 @@ class MPAZone:
             raise ValueError(f"MPAZone.start_year must be non-negative, got {self.start_year}")
 
 
+def _catchability_frame(cfg: dict[str, str]) -> pd.DataFrame | None:
+    """The species x fishery table the per-species loaders read, or None if a config names none.
+
+    ``fisheries.catchability.file`` as it is. For matrices that change over the run
+    (``fisheries.catchability.file.cat*``, osmose.engine.fisheries.catchability_schedule) the
+    cell-wise maximum over the matrices IN FORCE during the run, rows matched by name and
+    columns by position as these loaders read them: a species then belongs to the first fishery
+    that ever catches it in the run. A matrix the config names but the run never reaches (it
+    starts after the last year) is left out, as ``build_fishery_model`` leaves it out: when one
+    matrix covers the whole run, this is that matrix unchanged and the config is the
+    single-file config bit for bit, whatever the later matrices hold.
+    """
+    from osmose.engine.fisheries import catchability_files, catchability_schedule
+
+    n_dt = int(float(cfg.get("simulation.time.ndtperyear", 0) or 0))
+    n_yr = int(float(cfg.get("simulation.time.nyear", 0) or 0))
+    if n_dt > 0 and n_yr > 0:
+        schedule = catchability_schedule(cfg, n_dt, n_yr * n_dt)
+        named = dict(zip(schedule.keys, schedule.files, strict=True)) if schedule else {}
+    else:
+        # A loader called on its own, with a config that does not give the run's length (only
+        # tests do this): every matrix the config names. EngineConfig.from_dict always has both
+        # keys, so a real run reads the matrices in force.
+        named = catchability_files(cfg)
+    frames = [
+        pd.read_csv(_require_file(file, _cfg_dir(cfg), key), index_col=0)
+        for key, file in named.items()
+    ]
+    if len(frames) <= 1:
+        return frames[0] if frames else None
+    by_name = [
+        f.set_axis(range(f.shape[1]), axis=1).rename(index=lambda label: str(label).strip())
+        for f in frames
+    ]
+    return pd.DataFrame(pd.concat(by_name).groupby(level=0, sort=False).max())
+
+
 def _parse_fisheries(
     cfg: dict[str, str], species_names: list[str], n_species: int
 ) -> tuple[
@@ -536,15 +573,13 @@ def _parse_fisheries(
     # Read catchability CSV to map species -> fishery.
     # With n_fisheries > 0, the catchability file is required — empty or missing
     # is a config error, not a silent "no fishing" signal. (Deep review v3 C-3)
-    catch_file = cfg.get("fisheries.catchability.file", "")
-    if not catch_file:
+    catch_df = _catchability_frame(cfg)
+    if catch_df is None:
         raise ValueError(
             f"simulation.nfisheries={n_fisheries} but fisheries.catchability.file "
-            "is not set. Either set the catchability file or set nfisheries=0."
+            "is not set (nor any fisheries.catchability.file.cat* matrix). Either set the "
+            "catchability file or set nfisheries=0."
         )
-    catch_path = _require_file(catch_file, _cfg_dir(cfg), "fisheries.catchability.file")
-
-    catch_df = pd.read_csv(catch_path, index_col=0)
     # Row labels = species names, column labels = fishery names
     # Build species_name -> fishery_index mapping
     species_to_fishery: dict[str, int] = {}
@@ -610,10 +645,11 @@ def _load_fishing_seasonality(
 
     # Build fishery-to-species mapping for v4 fisheries
     fsh_to_sp: dict[int, int] = {}
-    catch_file = cfg.get("fisheries.catchability.file", "")
-    if catch_file and species_names:
-        catch_path = _require_file(catch_file, _cfg_dir(cfg), "fisheries.catchability.file")
-        catch_df = pd.read_csv(catch_path, index_col=0)
+    # Only with fisheries: at simulation.nfisheries = 0 nothing below uses the mapping, and
+    # matrices left in such a config must not be resolved (an incomplete schedule would raise).
+    n_fisheries = int(cfg.get("simulation.nfisheries", "0"))
+    catch_df = _catchability_frame(cfg) if species_names and n_fisheries > 0 else None
+    if catch_df is not None and species_names:
         for row_idx in range(len(catch_df)):
             row_name = str(catch_df.index[row_idx]).strip().lower()
             for col_idx in range(len(catch_df.columns)):
@@ -643,7 +679,6 @@ def _load_fishing_seasonality(
         _set_season(i, df.iloc[:, 1].values.astype(np.float64))
 
     # Try v4 per-fishery keys (file or inline)
-    n_fisheries = int(cfg.get("simulation.nfisheries", "0"))
     for fsh in range(n_fisheries):
         sp_idx = fsh_to_sp.get(fsh)
         if sp_idx is None:
@@ -3032,7 +3067,9 @@ class EngineConfig:
             raise ValueError(
                 "mortality.fishing.rate.byyear.file.sp* (a per-species rate) cannot be combined with "
                 "per-fishery fishing (several fisheries per species, catchability other than 1, or "
-                "per-fishery/scheduled maps); give the fisheries' rates instead"
+                "per-fishery/scheduled maps). To change a species' fishing over the years on such a "
+                "model, give one catchability matrix per period (fisheries.catchability.file.cat* "
+                "with .years.cat* or .initialyear/.lastyear.cat*), as the Java engine reads it"
             )
         # F1 spec §2b: a by-year series shorter than the run would silently fall
         # back to the base rate mid-run (fishing.py / mortality.py guard on

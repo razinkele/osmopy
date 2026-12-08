@@ -39,6 +39,16 @@ def make_species_evaluator(
     Each run gets its own temporary catchability CSV (absolute path in
     ``fisheries.catchability.file``), removed afterwards; every other key is ``base_cfg``.
     """
+    from osmose.engine.fisheries import catchability_files
+
+    scheduled = [k for k in catchability_files(dict(base_cfg)) if k.rpartition(".")[2] != "file"]
+    if scheduled:
+        raise ValueError(
+            f"the base config gives its catchability by period ({', '.join(scheduled)}: "
+            "fisheries.catchability.file.cat*). This tool writes ONE scaled matrix to "
+            "fisheries.catchability.file, which would replace every scheduled matrix. "
+            "Calibrate on the single-matrix config, then build the schedule from the result."
+        )
     seeds = list(seeds)
 
     def evaluate(scale: float) -> float:

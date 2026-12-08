@@ -19,6 +19,18 @@ negative/NaN cell all fish nothing, as in Java. Deliberate divergence: a fishery
 at all fishes everywhere (factor 1, the per-species path's behaviour) instead of Java's
 "never scheduled -> never fishes". Maps are used raw; Java's mean-1 normalisation (G5) is a
 separate, owner-approved follow-up.
+
+Catchability over time (Java ``AccessibilityManager("fisheries.catchability", "cat")``, read by
+``MortalityProcess`` at the start of every step): ``fisheries.catchability.file`` is one matrix
+for the whole run. When that key is unset (missing, empty or ``null``), the matrices are
+``fisheries.catchability.file.cat<i>``, each in force on ``.steps.cat<i>`` (default every step of
+the year) of ``.years.cat<i>`` or ``.initialyear/.lastyear.cat<i>`` (default every year); see
+:func:`catchability_schedule`. This is how a species' fishing history is given when a fleet
+catches several species: one matrix per period, with that species' row scaled. Two deliberate
+differences from Java, both errors instead of an undefined result: two different matrices on one
+step are refused (Java keeps the one its HashMap happens to read last), and the single file set
+together with ``.cat`` keys warns (Java ignores the schedule without a word). Discards have the
+same mechanism in Java (``fisheries.discards.file.dis<i>``); it is NOT implemented here.
 """
 
 from __future__ import annotations
@@ -43,16 +55,36 @@ class FisheryModel:
     sel_a50: NDArray[np.float64]  # (F,)
     sel_l50: NDArray[np.float64]  # (F,)
     sel_slope: NDArray[np.float64]  # (F,)
-    catchability: NDArray[np.float64]  # (n_species, F)
+    catchability: NDArray[np.float64]  # (n_species, F); with a schedule, the matrix of step 0
     discard: NDArray[np.float64]  # (n_species, F)
     season: NDArray[np.float64] | None  # (F, ndt) weights summing to 1, or None (uniform)
     maps: list[NDArray[np.float64] | None]  # raw maps (row-flipped like every spatial CSV)
     map_files: list[str | None]  # config value of each map's file (None = no file)
     map_index: NDArray[np.int32]  # (F, n_steps): index into maps, OFF, or NO_MAP
+    # Catchability by step (fisheries.catchability.file.cat*): the matrices in force over the run
+    # and, per step, which one. None = ``catchability`` at every step. Read it through
+    # ``catchability_at``; ``catchability`` alone is only the first step's matrix.
+    catchability_set: tuple[NDArray[np.float64], ...] | None = None
+    catchability_index: NDArray[np.int32] | None = None  # (n_steps,) index into the set
 
     @property
     def n_fisheries(self) -> int:
         return len(self.names)
+
+    def catchability_at(self, step: int) -> NDArray[np.float64]:
+        """The (n_species, F) matrix in force at ``step`` (past the run: the last step's)."""
+        if self.catchability_set is None or self.catchability_index is None:
+            return self.catchability
+        t = min(max(step, 0), len(self.catchability_index) - 1)
+        return self.catchability_set[int(self.catchability_index[t])]
+
+    @property
+    def catchability_varies(self) -> bool:
+        """True when the matrices in force over the run do not all hold the same numbers."""
+        if self.catchability_set is None or self.catchability_index is None:
+            return False
+        first = self.catchability_set[0]
+        return any(not np.array_equal(first, m) for m in self.catchability_set[1:])
 
 
 def _clean_name(name: str) -> str:
@@ -74,8 +106,159 @@ def _matrix(path: Path, species_names: list[str], n_fisheries: int) -> NDArray[n
     return out
 
 
+def _same_fishery_columns(paths: list[Path], keys: list[str]) -> None:
+    """Scheduled matrices must list the same fisheries in the same order. ``_matrix`` takes the
+    columns by position and Java by name, so a file with another column order would fish
+    differently here than in Java, and nothing would say so."""
+    headers = [
+        [str(c).strip() for c in pd.read_csv(path, index_col=0, nrows=0).columns] for path in paths
+    ]
+    for key, header in zip(keys[1:], headers[1:], strict=True):
+        if header != headers[0]:
+            raise ValueError(
+                f"{key}: its fishery columns {header} are not those of {keys[0]} "
+                f"({headers[0]}). Scheduled catchability matrices must name the same fisheries "
+                "in the same order."
+            )
+
+
 def _ints(raw: str) -> list[int]:
     return [int(float(v)) for v in str(raw).replace(",", ";").split(";") if v.strip()]
+
+
+_Q = "fisheries.catchability"
+
+
+def _is_null(cfg: dict[str, str], key: str) -> bool:
+    """Java ``Configuration.isNull``: the key is missing, empty, or the word ``null``."""
+    value = cfg.get(key)
+    return value is None or str(value).strip().lower() in ("", "null")
+
+
+def _q_keys(cfg: dict[str, str]) -> dict[str, str]:
+    """The ``fisheries.catchability.*`` entries, keys lowercased. Java lowercases every key it
+    reads and so does the config reader, but an override put straight into the dict (a script's
+    ``--set``) keeps the case it was typed in: ``lastYear.cat0`` must not be a dead key."""
+    return {k.lower(): v for k, v in cfg.items() if k.lower().startswith(f"{_Q}.")}
+
+
+def catchability_files(cfg: dict[str, str]) -> dict[str, str]:
+    """Config key -> file of every catchability matrix a config names, in Java's precedence:
+    ``fisheries.catchability.file`` alone when it is set, else the ``.file.cat<i>`` matrices in
+    index order. Empty when the config names none. Keys are matched whatever their case."""
+    cfg = _q_keys(cfg)
+    if not _is_null(cfg, f"{_Q}.file"):
+        return {f"{_Q}.file": str(cfg[f"{_Q}.file"]).strip()}
+    prefix = f"{_Q}.file.cat"
+    found: dict[int, str] = {}
+    for key, value in cfg.items():
+        if not key.startswith(prefix) or _is_null(cfg, key):
+            continue
+        suffix = key[len(prefix) :]
+        if not suffix.isdigit():
+            raise ValueError(f"{key}: the matrix index after 'cat' must be a whole number")
+        found[int(suffix)] = str(value).strip()
+    return {f"{prefix}{i}": found[i] for i in sorted(found)}
+
+
+@dataclass(frozen=True)
+class CatchabilitySchedule:
+    """Which catchability matrix is in force at each step of the run."""
+
+    keys: list[str]  # the config key naming each file
+    files: list[str]  # the distinct matrix files in force, as the config gives them
+    index: NDArray[np.int32]  # (n_steps,) index into ``files``
+
+
+def catchability_schedule(
+    cfg: dict[str, str], n_dt_per_year: int, n_steps: int
+) -> CatchabilitySchedule | None:
+    """Java ``AccessibilityManager("fisheries.catchability", "cat")``; None without any matrix.
+
+    ``fisheries.catchability.file`` set: that matrix at every step, and any ``.cat`` key is
+    ignored (Java never reads them then) with a warning. Otherwise matrix ``i`` is in force on
+    ``.steps.cat<i>`` (default all steps of the year) of ``.years.cat<i>``, or of
+    ``.initialyear.cat<i>`` (default 0) to ``.lastyear.cat<i>`` (default the last year); years
+    and steps past the run are dropped, as in ``YearParameters``/``StepParameters``. Years are
+    model years from 0. A step no matrix covers is an error (Java: "Missing accessibility
+    indexation"). So is a step two matrices with DIFFERENT files claim: Java keeps whichever its
+    HashMap iterates last, which is not a result to reproduce. The same file under two indices is
+    one matrix (``eliminateTwinAccess``).
+    """
+    cfg = _q_keys(cfg)
+    named = catchability_files(cfg)
+    if not named:
+        return None
+    if list(named) == [f"{_Q}.file"]:
+        ignored = sorted(k for k in cfg if k.startswith(f"{_Q}.file.cat") and not _is_null(cfg, k))
+        if ignored:
+            warnings.warn(
+                f"{_Q}.file is set, so the scheduled matrices ({', '.join(ignored)}) are ignored, "
+                f"as in Java. To use them, unset {_Q}.file (remove it or set it to null).",
+                stacklevel=2,
+            )
+        return CatchabilitySchedule(
+            list(named), list(named.values()), np.zeros(n_steps, dtype=np.int32)
+        )
+    n_year = max(1, int(np.ceil(n_steps / n_dt_per_year)))
+    keys = list(named)
+    owner = np.full((n_year, n_dt_per_year), -1, dtype=np.int64)  # position in ``keys``
+    for pos, key in enumerate(keys):
+        cat = key[len(f"{_Q}.file.") :]
+        if not _is_null(cfg, f"{_Q}.years.{cat}"):
+            years = _ints(cfg[f"{_Q}.years.{cat}"])
+        else:
+            first = (
+                0
+                if _is_null(cfg, f"{_Q}.initialyear.{cat}")
+                else int(float(cfg[f"{_Q}.initialyear.{cat}"]))
+            )
+            last = (
+                n_year - 1
+                if _is_null(cfg, f"{_Q}.lastyear.{cat}")
+                else int(float(cfg[f"{_Q}.lastyear.{cat}"]))
+            )
+            years = list(range(first, last + 1))
+        steps = (
+            list(range(n_dt_per_year))
+            if _is_null(cfg, f"{_Q}.steps.{cat}")
+            else _ints(cfg[f"{_Q}.steps.{cat}"])
+        )
+        negative = [v for v in (*years, *steps) if v < 0]
+        if negative:
+            raise ValueError(f"{_Q}.*.{cat}: years and steps count from 0, got {negative[0]}")
+        for y in years:
+            if y >= n_year:
+                continue
+            for s in steps:
+                if s >= n_dt_per_year:
+                    continue
+                prev = int(owner[y, s])
+                if prev >= 0 and named[keys[prev]] != named[key]:
+                    raise ValueError(
+                        f"{keys[prev]} and {key} are both in force in year {y} at step {s} of the "
+                        "year, with different files. Java would keep one of them in no defined "
+                        "order; give each step of each year one matrix."
+                    )
+                owner[y, s] = pos
+    missing = np.argwhere(owner < 0)
+    if len(missing):
+        y, s = (int(v) for v in missing[0])
+        raise ValueError(
+            f"{_Q}: no matrix is in force in year {y} at step {s} of the year (Java: 'Missing "
+            f"accessibility indexation'). The {_Q}.file.cat* matrices must cover every step of "
+            "every year."
+        )
+    files: list[str] = []
+    file_keys: list[str] = []
+    index = np.zeros(n_steps, dtype=np.int32)
+    for t in range(n_steps):
+        key = keys[int(owner[t // n_dt_per_year, t % n_dt_per_year])]
+        if named[key] not in files:
+            files.append(named[key])
+            file_keys.append(key)
+        index[t] = files.index(named[key])
+    return CatchabilitySchedule(file_keys, files, index)
 
 
 def _season_row(cfg: dict[str, str], f: int, ndt: int, require_file) -> NDArray[np.float64] | None:
@@ -117,15 +300,17 @@ def build_fishery_model(
     reducible config through the per-fishery path this way).
     """
     n_f = int(cfg.get("simulation.nfisheries", "0") or 0)
-    if n_f <= 0 or not cfg.get("fisheries.catchability.file"):
+    schedule = catchability_schedule(cfg, n_dt_per_year, n_steps) if n_f > 0 else None
+    if schedule is None:
         return None
     n_sp = len(species_names)
     names = [cfg.get(f"fisheries.name.fsh{f}", f"fishery{f}") for f in range(n_f)]
-    q = _matrix(
-        require_file(cfg["fisheries.catchability.file"], "fisheries.catchability.file"),
-        species_names,
-        n_f,
-    )
+    q_paths = [
+        require_file(file, key) for key, file in zip(schedule.keys, schedule.files, strict=True)
+    ]
+    _same_fishery_columns(q_paths, schedule.keys)
+    q_set = tuple(_matrix(path, species_names, n_f) for path in q_paths)
+    q = q_set[int(schedule.index[0])] if n_steps > 0 else q_set[0]
     discard = (
         _matrix(
             require_file(cfg["fisheries.discards.file"], "fisheries.discards.file"),
@@ -217,22 +402,46 @@ def build_fishery_model(
         maps=maps,
         map_files=files,
         map_index=map_index,
+        catchability_set=q_set if len(q_set) > 1 else None,
+        catchability_index=schedule.index if len(q_set) > 1 else None,
     )
     return None if reduce and is_species_reducible(model, cfg) else model
 
 
 def is_mixed_fleet(cfg: dict[str, str]) -> bool:
     """True when a v4 fisheries config is not one-fleet-per-species: some species is caught by
-    more than one fishery, or some catchability is neither 0 nor 1. Tools that read a fleet's
-    base rate as one species' F must refuse such configs."""
+    more than one fishery, some catchability is neither 0 nor 1, or the catchability matrix
+    changes over the run (fisheries.catchability.file.cat*). Tools that read a fleet's base rate
+    as one species' F must refuse such configs."""
     n_f = int(float(cfg.get("simulation.nfisheries", "0") or 0))
-    q_file = cfg.get("fisheries.catchability.file", "")
-    if n_f <= 0 or not q_file:
+    q_files = list(catchability_files(cfg).values())
+    if n_f <= 0 or not q_files:
         return False
-    path = Path(q_file)
-    if not path.is_absolute():
-        path = Path(cfg.get("_osmose.config.dir", "")) / path
-    q = pd.read_csv(path, index_col=0).to_numpy(dtype=np.float64)[:, :n_f]
+    frames = []
+    for q_file in q_files:
+        path = Path(q_file)
+        if not path.is_absolute():
+            path = Path(cfg.get("_osmose.config.dir", "")) / path
+        frames.append(pd.read_csv(path, index_col=0))
+
+    def named(frame: pd.DataFrame) -> tuple[list[str], dict[str, NDArray[np.float64]]]:
+        # as the engine reads a matrix: rows by species name, fishery columns in file order
+        values = frame.to_numpy(dtype=np.float64)[:, :n_f]
+        return (
+            [str(c).strip() for c in frame.columns[:n_f]],
+            {str(label).strip().lower(): values[i] for i, label in enumerate(frame.index)},
+        )
+
+    header, rows = named(frames[0])
+    for other in frames[1:]:
+        o_header, o_rows = named(other)
+        if (
+            o_header != header
+            or o_rows.keys() != rows.keys()
+            or any(not np.array_equal(o_rows[name], rows[name]) for name in rows)
+        ):
+            return True  # catchability changes over the run: no fleet's rate is one species' F
+    q = frames[0].to_numpy(dtype=np.float64)[:, :n_f]
     caught = q > 0
     return bool((caught.sum(axis=1) > 1).any() or not np.all(q[caught] == 1.0))
 
@@ -244,6 +453,8 @@ def is_species_reducible(model: FisheryModel, cfg: dict[str, str]) -> bool:
     fishery's seasonality to one species, and applies ``fisheries.movement.file.map0`` to every
     species at every step. So the model reduces iff, over the fisheries actually used:
     """
+    if model.catchability_varies:
+        return False  # the per-species path has one fishery and one rate per species, for good
     caught = model.catchability > 0
     if (caught.sum(axis=1) > 1).any():
         return False  # G1: a species in more than one fishery
@@ -298,8 +509,9 @@ def per_fishery_terms(
     step_in_year = step % n_dt_per_year
     t = min(step, model.map_index.shape[1] - 1)
     every = np.ones(n, dtype=bool)
+    catchability = model.catchability_at(step)
     for f in range(model.n_fisheries):
-        q = np.where(focal, model.catchability[sp, f], 0.0)
+        q = np.where(focal, catchability[sp, f], 0.0)
         if not (q > 0).any() or model.rate[f] <= 0:
             continue
         mi = int(model.map_index[f, t])
