@@ -108,6 +108,14 @@ What keeps a history honest:
   keys, for a script) and `catchability_manifest.json` (input hash, periods, factor ranges and
   row sums, so a tenfold factor is seen).
 
+- A series that covers only part of the reference window takes its level from the years it
+  has. That is warned about, printed by the script, and kept in the manifest with the rest of
+  how the factors were made (reference window, start year, both outside-series rules, the hash of
+  the rates file).
+- An engine without this change does not fall back to the base matrix on a generated history:
+  the keys unset the single file, and the old loader stops on `null` (checked on master,
+  2026-12-08).
+
 Matrices can be named by absolute path or relative to the config folder. A config that is copied,
 or staged for Java, needs the relative form.
 
@@ -122,7 +130,7 @@ it, and they are not made here.
 
 ## Evidence
 
-`tests/test_fishing_history.py` covers the generator (34 tests; 18 deliberate mutations of it
+`tests/test_fishing_history.py` covers the generator (39 tests; 18 deliberate mutations of it
 are each caught), including a history that changes nothing giving the plain EEC run bit for bit.
 
 `tests/test_fisheries_catchability_schedule.py`:

@@ -27,10 +27,16 @@ Run:
 from __future__ import annotations
 
 import argparse
+import hashlib
 import sys
+import warnings
 from pathlib import Path
 
 import pandas as pd
+
+
+def _sha256(path: Path) -> str:
+    return hashlib.sha256(Path(path).read_bytes()).hexdigest()
 
 
 def _table(path: Path) -> pd.DataFrame:
@@ -69,18 +75,26 @@ def main(argv: list[str] | None = None) -> int:
             absent = [name for name, value in needed.items() if value is None]
             if absent:
                 ap.error(f"--rates needs {', '.join(absent)}")
-            factors = factors_from_rates(
-                _table(args.rates),
-                reference=(args.reference[0], args.reference[1]),
-                start_year=args.start_year,
-                n_year=args.years,
-                before=args.before,
-                after=args.after,
-            )
+            with warnings.catch_warnings():
+                warnings.simplefilter("ignore")  # partly covered windows are printed below
+                factors = factors_from_rates(
+                    _table(args.rates),
+                    reference=(args.reference[0], args.reference[1]),
+                    start_year=args.start_year,
+                    n_year=args.years,
+                    before=args.before,
+                    after=args.after,
+                )
+            source = {"rates_file": str(args.rates), "rates_sha256": _sha256(args.rates)}
         else:
             factors = _table(args.factors)
             if args.start_year is not None:
                 factors.index = pd.Index([int(y) - args.start_year for y in factors.index])
+            source = {
+                "factors_file": str(args.factors),
+                "factors_sha256": _sha256(args.factors),
+                "start_year": args.start_year,
+            }
         history = write_catchability_history(
             args.catchability,
             factors,
@@ -88,20 +102,26 @@ def main(argv: list[str] | None = None) -> int:
             n_year=args.years,
             relative_to=args.relative_to,
             overwrite=args.overwrite,
+            provenance=source,
         )
     except ValueError as exc:
         print(f"error: {exc}", file=sys.stderr)
         return 2
 
-    base = pd.read_csv(args.catchability, index_col=0)
-    row_sum = {str(label).strip(): float(v) for label, v in base.sum(axis=1).items()}
     first = args.start_year
+    made = factors.attrs.get("from_rates")
+    if made:
+        a, b = made["reference"]
+        print(f"reference years {a}-{b}; the years of them each series has:")
+        for species, years in made["reference_years_used"].items():
+            partial = "" if len(years) == b - a + 1 else "   <- NOT the whole window"
+            print(f"  {species}: {years}{partial}")
     print(f"{len(history.periods)} matrices in {args.out} for a run of {args.years} years")
     print("species: factor range; row sum (all fleets) in the base matrix -> range in the history")
     for species in factors.columns:
         column = factors[species].to_numpy(dtype=float)
         lo, hi = float(column.min()), float(column.max())
-        total = row_sum[str(species).strip()]
+        total = history.base_row_sum[str(species)]
         print(
             f"  {species}: x{lo:.4g} to x{hi:.4g}; {total:.4g} -> {total * lo:.4g} to {total * hi:.4g}"
         )

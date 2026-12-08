@@ -274,6 +274,49 @@ def test_a_species_without_a_rate_in_the_reference_years_is_refused():
         )
 
 
+def test_a_reference_window_a_series_only_partly_covers_is_said_not_hidden():
+    # cod's series ends in 1976: its level is the mean of 1975-76, not of the four years asked
+    rates = pd.DataFrame(
+        {"cod": [0.4, 0.2, 0.6, np.nan, np.nan], "sprat": [0.3, 0.3, 0.3, 0.3, 0.6]},
+        index=pd.Index(range(1974, 1979), name="year"),
+    )
+    kw = {"reference": (1975, 1978), "start_year": 1974, "n_year": 5, "before": "one"}
+    with pytest.warns(UserWarning, match=r"cod.*\[1975, 1976\]"):
+        f = factors_from_rates(rates, after="hold", **kw)
+    assert f["cod"].tolist() == pytest.approx([1.0, 0.5, 1.5, 1.5, 1.5])
+    used = f.attrs["from_rates"]["reference_years_used"]
+    assert used == {"cod": [1975, 1976], "sprat": [1975, 1976, 1977, 1978]}
+
+
+def test_a_fully_covered_reference_window_gives_no_warning():
+    with warnings.catch_warnings():
+        warnings.simplefilter("error")
+        f = factors_from_rates(
+            _rates(), reference=(1977, 1978), start_year=1974, n_year=5, before="hold", after="hold"
+        )
+    assert f.attrs["from_rates"] == {
+        "reference": [1977, 1978],
+        "reference_years_used": {"cod": [1977, 1978]},
+        "series_years": {"cod": [1974, 1978]},
+        "start_year": 1974,
+        "before": "hold",
+        "after": "hold",
+    }
+
+
+def test_how_the_factors_were_made_is_kept_with_the_history(tmp_path):
+    f = factors_from_rates(
+        _rates(), reference=(1977, 1978), start_year=1974, n_year=5, before="hold", after="hold"
+    )
+    write_catchability_history(
+        _base(tmp_path), f, tmp_path / "history", n_year=5, provenance={"rates_file": "r.csv"}
+    )
+    manifest = json.loads((tmp_path / "history" / "catchability_manifest.json").read_text())
+    assert manifest["provenance"]["rates_file"] == "r.csv"
+    assert manifest["provenance"]["from_rates"]["reference"] == [1977, 1978]
+    assert manifest["provenance"]["from_rates"]["before"] == "hold"
+
+
 def test_a_gap_inside_a_series_is_refused():
     rates = _rates()
     rates.loc[1976, "cod"] = np.nan
@@ -433,6 +476,36 @@ def test_the_script_reads_a_factor_table_by_calendar_year_when_given_the_start_y
     keys = json.loads((out / "catchability_overrides.json").read_text())
     assert keys[f"{P}.lastyear.cat0"] == "1" and keys[f"{P}.initialyear.cat1"] == "2"
     assert "1992-1992" in run.stdout  # the periods are also printed in calendar years
+
+
+def test_the_script_matches_species_the_way_the_engine_does(tmp_path):
+    # the engine matches a matrix row to a species ignoring case and blanks: so must the summary
+    base = _base(tmp_path)
+    factors = tmp_path / "factors.csv"
+    factors.write_text("year, Sprat\n0,1\n1,0.5\n")
+    out = tmp_path / "history"
+    run = _cli(
+        "--catchability", str(base), "--factors", str(factors), "--years", "2", "--out", str(out)
+    )  # fmt: skip
+    assert run.returncode == 0, run.stderr
+    assert "0.44 -> 0.22 to 0.44" in run.stdout
+
+
+def test_the_script_records_the_rates_file_and_the_reference_years_used(tmp_path):
+    base = _base(tmp_path)
+    rates = tmp_path / "rates.csv"
+    rates.write_text("year,cod\n1974,0.8\n1975,0.6\n1976,0.4\n")
+    out = tmp_path / "history"
+    run = _cli(
+        "--catchability", str(base), "--rates", str(rates), "--reference", "1975", "1980",
+        "--start-year", "1974", "--years", "4", "--before", "one", "--after", "hold",
+        "--out", str(out),
+    )  # fmt: skip
+    assert run.returncode == 0, run.stderr
+    assert "[1975, 1976]" in run.stdout  # the reference years cod really has
+    provenance = json.loads((out / "catchability_manifest.json").read_text())["provenance"]
+    assert provenance["rates_sha256"] == hashlib.sha256(rates.read_bytes()).hexdigest()
+    assert provenance["from_rates"]["reference_years_used"] == {"cod": [1975, 1976]}
 
 
 def test_the_script_says_what_is_wrong_and_writes_nothing(tmp_path):

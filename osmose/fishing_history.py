@@ -27,6 +27,7 @@ from __future__ import annotations
 import hashlib
 import json
 import math
+import warnings
 from collections.abc import Mapping
 from dataclasses import dataclass
 from pathlib import Path
@@ -58,6 +59,7 @@ class CatchabilityHistory:
     periods: list[Period]
     files: list[Path]  # the matrix of each period
     keys: dict[str, str]  # the config keys that put the history in force
+    base_row_sum: dict[str, float]  # each species of the table -> its row sum in the base matrix
 
 
 @dataclass(frozen=True)
@@ -206,6 +208,7 @@ def write_catchability_history(
     n_year: int,
     relative_to: Path | None = None,
     overwrite: bool = False,
+    provenance: Mapping[str, object] | None = None,
 ) -> CatchabilityHistory:
     """Write one catchability matrix per period and the keys that put them in force.
 
@@ -222,8 +225,9 @@ def write_catchability_history(
     folder; ``out_dir`` must be inside it), which a config that is copied or staged for Java
     needs. ``out_dir`` also receives ``catchability_schedule.csv`` (the keys as config lines),
     ``catchability_overrides.json`` (the keys, for a script) and ``catchability_manifest.json``
-    (inputs, periods, factor ranges and row sums). An earlier history in ``out_dir`` is refused
-    unless ``overwrite`` is set, which removes its matrices first.
+    (inputs, periods, factor ranges and row sums, plus ``provenance``: whatever the caller
+    passes, and how :func:`factors_from_rates` made the table when it did). An earlier history
+    in ``out_dir`` is refused unless ``overwrite`` is set, which removes its matrices first.
     """
     base_file, out_dir = Path(base_file), Path(out_dir)
     base = _read_base(base_file)
@@ -293,6 +297,12 @@ def write_catchability_history(
             for s, v in ((s, table[s].to_numpy(dtype=np.float64)) for s in table.columns)
         },
         "base_row_sum": base_sums,
+        "provenance": {
+            **dict(provenance or {}),
+            **(
+                {"from_rates": factors.attrs["from_rates"]} if "from_rates" in factors.attrs else {}
+            ),
+        },
         "periods": [
             {
                 "years": [p.first_year, p.last_year],
@@ -312,7 +322,7 @@ def write_catchability_history(
         *(f"{k};{v}" for k, v in keys.items()),
     ]
     (out_dir / _SIDECARS[0]).write_text("\n".join(lines) + "\n")
-    return CatchabilityHistory(periods, files, keys)
+    return CatchabilityHistory(periods, files, keys, {str(s): sums[_key(s)] for s in table.columns})
 
 
 Outside = Literal["hold", "one"]
@@ -338,6 +348,12 @@ def factors_from_rates(
     own series, ``before`` and ``after`` say what to do, and neither has a default: ``"hold"``
     keeps the series' first (or last) factor, ``"one"`` uses the base matrix. A gap inside a
     series is refused, and so is a species with no rate in the reference years.
+
+    A series that covers only part of the reference window takes its level from the years it
+    has, with a warning naming them. The returned table carries how it was made in
+    ``.attrs["from_rates"]`` (the reference years each species really used, each series' first
+    and last year, and the arguments), which :func:`write_catchability_history` keeps in the
+    history's manifest.
     """
     for name, rule in (("before", before), ("after", after)):
         if rule not in ("hold", "one"):
@@ -346,6 +362,8 @@ def factors_from_rates(
     calendar = [start_year + m for m in range(n_year)]
     years = [int(y) for y in rates.index]
     out: dict[str, list[float]] = {}
+    used: dict[str, list[int]] = {}
+    span: dict[str, list[int]] = {}
     for species in rates.columns:
         values = rates[species].to_numpy(dtype=np.float64)
         series = {y: float(v) for y, v in zip(years, values, strict=True) if not math.isnan(v)}
@@ -358,7 +376,8 @@ def factors_from_rates(
                 f"{species}: no rate for {gaps} inside its series ({first}-{last}); fill the "
                 "gap in the input rather than have it guessed"
             )
-        ref = [v for y, v in series.items() if first_ref <= y <= last_ref]
+        ref_years = sorted(y for y in series if first_ref <= y <= last_ref)
+        ref = [series[y] for y in ref_years]
         level = sum(ref) / len(ref) if ref else 0.0
         if not level > 0:
             raise ValueError(
@@ -374,4 +393,20 @@ def factors_from_rates(
             else:
                 column.append(series[year] / level)
         out[str(species)] = column
-    return pd.DataFrame(out, index=pd.Index(range(n_year), name="year"))
+        used[str(species)], span[str(species)] = ref_years, [first, last]
+        if len(ref_years) < last_ref - first_ref + 1:
+            warnings.warn(
+                f"{species}: of the reference years {first_ref}-{last_ref} its series has only "
+                f"{ref_years}; its reference level is the mean over those",
+                stacklevel=2,
+            )
+    table = pd.DataFrame(out, index=pd.Index(range(n_year), name="year"))
+    table.attrs["from_rates"] = {
+        "reference": [first_ref, last_ref],
+        "reference_years_used": used,
+        "series_years": span,
+        "start_year": start_year,
+        "before": before,
+        "after": after,
+    }
+    return table
