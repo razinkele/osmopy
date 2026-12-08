@@ -511,15 +511,21 @@ def _catchability_frame(cfg: dict[str, str]) -> pd.DataFrame | None:
     matrix covers the whole run, this is that matrix unchanged and the config is the
     single-file config bit for bit, whatever the later matrices hold.
     """
-    from osmose.engine.fisheries import catchability_schedule
+    from osmose.engine.fisheries import catchability_files, catchability_schedule
 
-    n_dt = int(_get(cfg, "simulation.time.ndtperyear"))
-    schedule = catchability_schedule(cfg, n_dt, int(_get(cfg, "simulation.time.nyear")) * n_dt)
-    if schedule is None:
-        return None
+    n_dt = int(float(cfg.get("simulation.time.ndtperyear", 0) or 0))
+    n_yr = int(float(cfg.get("simulation.time.nyear", 0) or 0))
+    if n_dt > 0 and n_yr > 0:
+        schedule = catchability_schedule(cfg, n_dt, n_yr * n_dt)
+        named = dict(zip(schedule.keys, schedule.files, strict=True)) if schedule else {}
+    else:
+        # A loader called on its own, with a config that does not give the run's length (only
+        # tests do this): every matrix the config names. EngineConfig.from_dict always has both
+        # keys, so a real run reads the matrices in force.
+        named = catchability_files(cfg)
     frames = [
         pd.read_csv(_require_file(file, _cfg_dir(cfg), key), index_col=0)
-        for key, file in zip(schedule.keys, schedule.files, strict=True)
+        for key, file in named.items()
     ]
     if len(frames) <= 1:
         return frames[0] if frames else None
