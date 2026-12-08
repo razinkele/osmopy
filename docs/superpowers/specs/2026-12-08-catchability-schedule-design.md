@@ -61,7 +61,9 @@ Deliberate differences from Java, each an error or warning in place of an undefi
 | Negative year or step | array index error | `ValueError` naming the key |
 
 Unchanged, and still different from Java: the Python reader matches a matrix's fishery columns
-by position, Java by name.
+by position, Java by name. Scheduled matrices must therefore list the same fisheries in the same
+order; a file that does not is refused. Keys are read whatever their case, as in Java, so an
+override typed as `lastYear.cat0` in a script works like the lowercase key the reader produces.
 
 ## Other engines and tools
 
@@ -92,6 +94,16 @@ by position, Java by name.
 - a schedule of one matrix gives an identical `EngineConfig`;
 - with `OSMOSE_JAR` set to the 4.4.1 jar: Java closes the fishery in the same year, closes the
   same steps of the year under `.steps`, and ignores the schedule when the single file is set.
+
+Old code against new code, 3-year runs with the same seed, one record per step
+(2026-12-08): `eec_full` and the Baltic gear-fleet model give identical biomass, abundance,
+catch and SSB on master and on this branch. On the gear-fleet model a switch between two files
+with the same numbers is also identical to master's run, and halving one species' row from model
+year 1 leaves every output equal before that year and gives 0.504 of that species' catch on its
+first steps with catch.
+
+Years in the schedule are model years: with a run that starts in calendar year Y0, calendar year
+Y is model year Y - Y0. Unlike the recruitment gate series, the schedule has no offset key.
 
 The Java source read for the rules is the local `~/osmose-reference/osmose-master`, which
 predates 4.4.0. The 4.4.1 jar was checked to carry the same class and key strings, and the three

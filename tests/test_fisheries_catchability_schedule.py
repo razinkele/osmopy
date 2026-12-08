@@ -349,6 +349,30 @@ def test_a_history_takes_the_per_fishery_path_with_both_matrices(tmp_path):
     np.testing.assert_array_equal(m.catchability_at(0)[other], m.catchability_at(ndt)[other])
 
 
+def test_scheduled_matrices_must_list_the_same_fisheries_in_the_same_order(tmp_path):
+    # this reader takes a matrix's fishery columns by position, Java by name: a second file with
+    # its columns in another order would fish differently in the two engines, without a word
+    swapped = _matrix()
+    cols = list(swapped.columns)
+    swapped = swapped[[cols[1], cols[0], *cols[2:]]]
+    base = _write_matrix(tmp_path, "q_base.csv", _matrix())
+    other = _write_matrix(tmp_path, "q_swapped.csv", swapped)
+    cfg = _with_schedule(
+        tmp_path,
+        [
+            f"{P}.file;null",
+            f"{P}.file.cat0;{base}",
+            f"{P}.lastYear.cat0;0",
+            f"{P}.file.cat1;{other}",
+            f"{P}.initialYear.cat1;1",
+        ],
+    )
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        with pytest.raises(ValueError, match="same fisheries in the same order"):
+            EngineConfig.from_dict(cfg)
+
+
 def test_a_species_fished_only_later_is_a_fished_species_to_the_per_species_arrays(tmp_path):
     # those arrays are not what fishes on this path, but capability checks and warnings read
     # them: a species no fleet catches at first is still a fished species

@@ -106,6 +106,22 @@ def _matrix(path: Path, species_names: list[str], n_fisheries: int) -> NDArray[n
     return out
 
 
+def _same_fishery_columns(paths: list[Path], keys: list[str]) -> None:
+    """Scheduled matrices must list the same fisheries in the same order. ``_matrix`` takes the
+    columns by position and Java by name, so a file with another column order would fish
+    differently here than in Java, and nothing would say so."""
+    headers = [
+        [str(c).strip() for c in pd.read_csv(path, index_col=0, nrows=0).columns] for path in paths
+    ]
+    for key, header in zip(keys[1:], headers[1:], strict=True):
+        if header != headers[0]:
+            raise ValueError(
+                f"{key}: its fishery columns {header} are not those of {keys[0]} "
+                f"({headers[0]}). Scheduled catchability matrices must name the same fisheries "
+                "in the same order."
+            )
+
+
 def _ints(raw: str) -> list[int]:
     return [int(float(v)) for v in str(raw).replace(",", ";").split(";") if v.strip()]
 
@@ -289,10 +305,11 @@ def build_fishery_model(
         return None
     n_sp = len(species_names)
     names = [cfg.get(f"fisheries.name.fsh{f}", f"fishery{f}") for f in range(n_f)]
-    q_set = tuple(
-        _matrix(require_file(file, key), species_names, n_f)
-        for key, file in zip(schedule.keys, schedule.files, strict=True)
-    )
+    q_paths = [
+        require_file(file, key) for key, file in zip(schedule.keys, schedule.files, strict=True)
+    ]
+    _same_fishery_columns(q_paths, schedule.keys)
+    q_set = tuple(_matrix(path, species_names, n_f) for path in q_paths)
     q = q_set[int(schedule.index[0])] if n_steps > 0 else q_set[0]
     discard = (
         _matrix(
