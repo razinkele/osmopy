@@ -24,7 +24,8 @@ repairing the matrix inconsistencies the disaggregation left behind (which Pytho
      Python engine, which silently applies a zero discard rate to any species absent from the
      discards file.
 
-Staged-copy only — operates in place on ``stage_dir``; never reads or writes ``data/``. General,
+Staged-copy only — operates in place on ``stage_dir``; never reads or writes ``data/``, and
+refuses a matrix whose path leaves the staged copy (``_staged``). General,
 not Baltic-specific: a no-op on a config that already has alphanumeric names and consistent
 matrices. Intended to run AFTER ``write_temp_config`` + ``stage_background_for_java``.
 """
@@ -129,11 +130,26 @@ def _species_universe(prey_rows: list[str]) -> list[str]:
     return out
 
 
+def _staged(stage_dir: Path, rel: str, key: str) -> Path | None:
+    """The staged file a master key names, or None if it is not there.
+
+    Every matrix found here is REWRITTEN in place. A value that leaves the staged copy (an
+    absolute path, or one climbing out with ``..``) names the user's own file, so it is refused
+    rather than rewritten. Symlinks are followed: staging copies files, it does not link them.
+    """
+    path = stage_dir / rel
+    if not path.resolve().is_relative_to(stage_dir.resolve()):
+        raise ValueError(
+            f"{key} names {rel!r}, which is outside the staged copy ({stage_dir}). The Java "
+            "staging rewrites this matrix in place and will not touch a file of yours: put it "
+            "in the config folder and name it by a relative path."
+        )
+    return path if path.exists() else None
+
+
 def _resolve(stage_dir: Path, master_cfg: dict[str, str], key: str, default: str) -> Path | None:
     """Resolve a staged matrix path from a master file-key (falls back to the standard name)."""
-    rel = master_cfg.get(key, default).strip()
-    p = stage_dir / rel
-    return p if p.exists() else None
+    return _staged(stage_dir, master_cfg.get(key, default).strip(), key)
 
 
 def _catchability_paths(stage_dir: Path, master_cfg: dict[str, str]) -> list[Path]:
@@ -149,9 +165,9 @@ def _catchability_paths(stage_dir: Path, master_cfg: dict[str, str]) -> list[Pat
         path = _resolve(stage_dir, {}, "fisheries.catchability.file", "fishery-catchability.csv")
         return [path] if path is not None else []
     paths: list[Path] = []
-    for rel in named.values():
-        path = stage_dir / rel
-        if path.exists() and path not in paths:
+    for key, rel in named.items():
+        path = _staged(stage_dir, rel, key)
+        if path is not None and path not in paths:
             paths.append(path)
     return paths
 

@@ -535,6 +535,35 @@ def test_java_staging_reconciles_every_scheduled_matrix(tmp_path):
     ]
 
 
+def _stage_naming(tmp_path: Path, key: str, value: str) -> Path:
+    stage = tmp_path / "stage"
+    stage.mkdir()
+    (stage / "predation-accessibility.csv").write_text(
+        ";cod_west;sprat\ncod_west;0;0\nsprat;0.5;0\n"
+    )
+    (stage / "osm_all-parameters.csv").write_text(
+        f"predation.accessibility.file ; predation-accessibility.csv\n{key} ; {value}\n"
+    )
+    return stage
+
+
+@pytest.mark.parametrize("key", ["fisheries.catchability.file.cat0", "fisheries.catchability.file"])
+@pytest.mark.parametrize("how", ["absolute", "parent"])
+def test_java_staging_never_rewrites_a_matrix_outside_the_staged_copy(tmp_path, key, how):
+    """The reconcile rewrites matrices in place. A matrix named by an absolute path, or by one
+    that climbs out of the stage, is the user's own file: it must be refused, not rewritten."""
+    from osmose.java_config_reconcile import reconcile_config_for_java
+
+    source = tmp_path / "my_matrix.csv"
+    original = ",trawl_a,nets\ncod_west,1,0\nsprat,0,1\n"
+    source.write_text(original)
+    value = str(source) if how == "absolute" else "../my_matrix.csv"
+    stage = _stage_naming(tmp_path, key, value)
+    with pytest.raises(ValueError, match="outside the staged"):
+        reconcile_config_for_java(stage)
+    assert source.read_text() == original
+
+
 _JAR = os.environ.get("OSMOSE_JAR")
 
 
