@@ -4,6 +4,31 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.61.0] - 2026-12-08
+
+### Features
+
+- generate a fishing history as one catchability matrix per period (ce1998e)
+- **engine:** catchability by year and season on the fleet path (a574b88)
+
+### Bug Fixes
+
+- second review round on the catchability schedule and its generator (877209f)
+- **engine:** the fishery loaders work again without the run's length (029816d)
+- review findings on the catchability schedule and its generator (f11b05a)
+- **fishing-history:** say which reference years were used; keep provenance (0b1f68f)
+- **engine:** refuse scheduled matrices whose fleet columns differ (afe24cb)
+- **engine:** read the catchability schedule keys whatever their case (bb9b8b2)
+- **java-staging:** never rewrite a matrix outside the staged copy (1f739a7)
+
+### Other
+
+- Merge pull request #509 from razinkele/feat/fishery-catchability-schedule (acf78ba)
+
+### Tests
+
+- the frozen key list names the catchability keys (12329af)
+
 ## [1.60.0] - 2026-12-07
 
 ### Features
