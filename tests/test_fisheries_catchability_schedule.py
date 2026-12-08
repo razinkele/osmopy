@@ -440,6 +440,23 @@ def test_the_same_numbers_under_other_species_is_a_changed_matrix(tmp_path):
     assert not is_mixed_fleet(same)
 
 
+def test_a_config_without_fisheries_does_not_read_its_catchability_matrices():
+    # with simulation.nfisheries = 0 nothing fishes by fleet, so matrices left in the config
+    # (here a schedule that does not even cover the run) must not stop the load
+    from osmose.engine.config import _load_fishing_seasonality
+
+    cfg = {
+        "simulation.nfisheries": "0",
+        "simulation.time.ndtperyear": "4",
+        "simulation.time.nyear": "3",
+        f"{P}.file.cat0": "does_not_exist.csv",
+        f"{P}.lastyear.cat0": "0",
+    }
+    assert _load_fishing_seasonality(cfg, 1, 4, ["cod"]) is None
+    with pytest.raises(ValueError, match="no matrix is in force"):  # it does matter with fleets
+        _load_fishing_seasonality({**cfg, "simulation.nfisheries": "1"}, 1, 4, ["cod"])
+
+
 def test_a_rate_by_year_file_on_a_fleet_model_points_to_the_schedule(tmp_path):
     cfg = _history(tmp_path, "mackerel", 0.5, from_year=1)
     cfg["simulation.time.nyear"] = "2"

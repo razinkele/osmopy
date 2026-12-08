@@ -233,6 +233,35 @@ def test_a_history_that_fails_its_own_check_leaves_the_earlier_one_in_place(tmp_
     assert after == before and len(first.files) == 3
 
 
+def test_the_sidecars_are_made_before_the_folder_is_touched(tmp_path, monkeypatch):
+    # everything that can fail is done first: a manifest that cannot be written must not leave
+    # new matrices beside the earlier history's keys
+    import osmose.fishing_history as fh
+
+    _write(tmp_path)
+    before = {f.name: f.read_bytes() for f in (tmp_path / "history").iterdir()}
+
+    def broken(*args, **kwargs):
+        raise TypeError("not JSON serializable")
+
+    monkeypatch.setattr(fh.json, "dumps", broken)
+    with pytest.raises(TypeError):
+        _write(tmp_path, by_year=[{}, {"cod": 0.5}], overwrite=True)
+    assert {f.name: f.read_bytes() for f in (tmp_path / "history").iterdir()} == before
+
+
+def test_a_path_given_as_provenance_is_written_as_text(tmp_path):
+    write_catchability_history(
+        _base(tmp_path),
+        _factors(HISTORY),
+        tmp_path / "history",
+        n_year=5,
+        provenance={"rates_file": Path("rates.csv")},
+    )
+    manifest = json.loads((tmp_path / "history" / "catchability_manifest.json").read_text())
+    assert manifest["provenance"]["rates_file"] == "rates.csv"
+
+
 def test_scaled_cells_are_the_engines_reading_of_the_base_times_the_factor(tmp_path):
     # the engine reads the base matrix with pandas; a cell with many digits must be scaled from
     # that reading, so the written matrix is exactly what the check compares it with

@@ -645,7 +645,10 @@ def _load_fishing_seasonality(
 
     # Build fishery-to-species mapping for v4 fisheries
     fsh_to_sp: dict[int, int] = {}
-    catch_df = _catchability_frame(cfg) if species_names else None
+    # Only with fisheries: at simulation.nfisheries = 0 nothing below uses the mapping, and
+    # matrices left in such a config must not be resolved (an incomplete schedule would raise).
+    n_fisheries = int(cfg.get("simulation.nfisheries", "0"))
+    catch_df = _catchability_frame(cfg) if species_names and n_fisheries > 0 else None
     if catch_df is not None and species_names:
         for row_idx in range(len(catch_df)):
             row_name = str(catch_df.index[row_idx]).strip().lower()
@@ -676,7 +679,6 @@ def _load_fishing_seasonality(
         _set_season(i, df.iloc[:, 1].values.astype(np.float64))
 
     # Try v4 per-fishery keys (file or inline)
-    n_fisheries = int(cfg.get("simulation.nfisheries", "0"))
     for fsh in range(n_fisheries):
         sp_idx = fsh_to_sp.get(fsh)
         if sp_idx is None:

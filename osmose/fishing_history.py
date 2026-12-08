@@ -307,12 +307,6 @@ def write_catchability_history(
     if by_year != wanted:
         raise RuntimeError("the keys do not resolve to the periods of the table")
 
-    out_dir.mkdir(parents=True, exist_ok=True)
-    for stale in old:
-        stale.unlink()
-    for file, text in zip(files, texts, strict=True):
-        file.write_bytes(text.encode())
-
     base_sums = base.row_sums()
     sums = {_key(k): v for k, v in base_sums.items()}
     manifest = {
@@ -340,16 +334,29 @@ def write_catchability_history(
             for p, name in zip(periods, names, strict=True)
         ],
     }
-    # UTF-8 whatever the locale: the config reader reads UTF-8, and a path may hold any letter
-    (out_dir / _SIDECARS[2]).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
-    (out_dir / _SIDECARS[1]).write_text(json.dumps(keys, indent=2) + "\n", encoding="utf-8")
     lines = [
         "# Catchability by period (osmose.fishing_history). These lines REPLACE the config's",
         f"# {_Q}.file line: Java keeps the first definition of a key it meets twice.",
         "# Years are model years from 0.",
         *(f"{k};{v}" for k, v in keys.items()),
     ]
-    (out_dir / _SIDECARS[0]).write_text("\n".join(lines) + "\n", encoding="utf-8")
+    # Every text is made before the folder is touched: what cannot be written (a provenance
+    # value JSON has no form for, beyond the paths ``default=str`` turns into text) fails here,
+    # with the earlier history still whole.
+    sidecars = {
+        _SIDECARS[0]: "\n".join(lines) + "\n",
+        _SIDECARS[1]: json.dumps(keys, indent=2) + "\n",
+        _SIDECARS[2]: json.dumps(manifest, indent=2, default=str) + "\n",
+    }
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for stale in old:
+        stale.unlink()
+    for file, text in zip(files, texts, strict=True):
+        file.write_bytes(text.encode())
+    # UTF-8 whatever the locale: the config reader reads UTF-8, and a path may hold any letter
+    for name, text in sidecars.items():
+        (out_dir / name).write_text(text, encoding="utf-8")
     return CatchabilityHistory(periods, files, keys, {str(s): sums[_key(s)] for s in table.columns})
 
 
