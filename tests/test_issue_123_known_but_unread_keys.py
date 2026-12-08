@@ -29,9 +29,18 @@ from osmose.engine.config_validation import (
 # Plus the four time-varying mortality file keys of issue #297, added the same day: the engine
 # builds them from a variant inside an f-string, so the AST walk never saw these spellings.
 # Plus the twelve economics fleet keys, read in economics/fleet.py and never listed.
+# Plus the catchability matrix keys (2026-12-08): the single file, read through
+# fisheries.catchability_files since then (the AST walk of config.py no longer sees it), and the
+# five keys of the matrices by year and step (fisheries.catchability.*.cat{idx}).
 # NOT derived from the source frozensets — that would be circular.
 FROZEN_ALLOWLIST_SNAPSHOT = frozenset(
     [
+        "fisheries.catchability.file",
+        "fisheries.catchability.file.cat{idx}",
+        "fisheries.catchability.years.cat{idx}",
+        "fisheries.catchability.initialyear.cat{idx}",
+        "fisheries.catchability.lastyear.cat{idx}",
+        "fisheries.catchability.steps.cat{idx}",
         "simulation.restart.spinup.nstep",
         "population.initialization.file",
         "output.diet.stage.structure.sp{idx}",
