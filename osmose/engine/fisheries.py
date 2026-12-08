@@ -417,15 +417,31 @@ def is_mixed_fleet(cfg: dict[str, str]) -> bool:
     q_files = list(catchability_files(cfg).values())
     if n_f <= 0 or not q_files:
         return False
-    matrices = []
+    frames = []
     for q_file in q_files:
         path = Path(q_file)
         if not path.is_absolute():
             path = Path(cfg.get("_osmose.config.dir", "")) / path
-        matrices.append(pd.read_csv(path, index_col=0).to_numpy(dtype=np.float64)[:, :n_f])
-    q = matrices[0]
-    if any(m.shape != q.shape or not np.array_equal(m, q) for m in matrices[1:]):
-        return True  # catchability changes over the run: no fleet's rate is one species' F
+        frames.append(pd.read_csv(path, index_col=0))
+
+    def named(frame: pd.DataFrame) -> tuple[list[str], dict[str, NDArray[np.float64]]]:
+        # as the engine reads a matrix: rows by species name, fishery columns in file order
+        values = frame.to_numpy(dtype=np.float64)[:, :n_f]
+        return (
+            [str(c).strip() for c in frame.columns[:n_f]],
+            {str(label).strip().lower(): values[i] for i, label in enumerate(frame.index)},
+        )
+
+    header, rows = named(frames[0])
+    for other in frames[1:]:
+        o_header, o_rows = named(other)
+        if (
+            o_header != header
+            or o_rows.keys() != rows.keys()
+            or any(not np.array_equal(o_rows[name], rows[name]) for name in rows)
+        ):
+            return True  # catchability changes over the run: no fleet's rate is one species' F
+    q = frames[0].to_numpy(dtype=np.float64)[:, :n_f]
     caught = q > 0
     return bool((caught.sum(axis=1) > 1).any() or not np.all(q[caught] == 1.0))
 

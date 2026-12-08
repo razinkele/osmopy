@@ -215,6 +215,36 @@ def test_an_earlier_history_in_the_folder_is_not_mixed_with_a_new_one(tmp_path):
     assert sorted((tmp_path / "history").glob("catchability_y*.csv")) == sorted(h.files)
 
 
+def test_a_history_that_fails_its_own_check_leaves_the_earlier_one_in_place(tmp_path, monkeypatch):
+    # the check runs before anything in the folder is replaced: a failure must not cost the
+    # history that was there
+    import osmose.fishing_history as fh
+
+    first = _write(tmp_path)
+    before = {f.name: f.read_bytes() for f in (tmp_path / "history").iterdir()}
+
+    def broken(*args, **kwargs):
+        raise RuntimeError("did not read back")
+
+    monkeypatch.setattr(fh, "_read_back", broken)
+    with pytest.raises(RuntimeError, match="did not read back"):
+        _write(tmp_path, by_year=[{}, {"cod": 0.5}], overwrite=True)
+    after = {f.name: f.read_bytes() for f in (tmp_path / "history").iterdir()}
+    assert after == before and len(first.files) == 3
+
+
+def test_scaled_cells_are_the_engines_reading_of_the_base_times_the_factor(tmp_path):
+    # the engine reads the base matrix with pandas; a cell with many digits must be scaled from
+    # that reading, so the written matrix is exactly what the check compares it with
+    path = tmp_path / "q.csv"
+    path.write_text(",trawl\ncod,0.00001234567890123456\nsprat,0.3\n")
+    h = write_catchability_history(
+        path, _factors([{}, {"cod": 0.5}]), tmp_path / "history", n_year=2
+    )
+    read = float(pd.read_csv(path, index_col=0).loc["cod", "trawl"])
+    assert h.files[1].read_text().splitlines()[1] == f"cod,{read * 0.5!r}"
+
+
 def test_a_refused_table_leaves_the_folder_as_it_was(tmp_path):
     with pytest.raises(ValueError):
         _write(tmp_path, by_year=[{}, {"perch": 2.0}])
@@ -315,6 +345,33 @@ def test_how_the_factors_were_made_is_kept_with_the_history(tmp_path):
     assert manifest["provenance"]["rates_file"] == "r.csv"
     assert manifest["provenance"]["from_rates"]["reference"] == [1977, 1978]
     assert manifest["provenance"]["from_rates"]["before"] == "hold"
+
+
+def test_a_calendar_year_given_twice_is_refused():
+    rates = pd.DataFrame({"cod": [0.2, 0.8, 0.4]}, index=pd.Index([1974, 1974, 1975], name="year"))
+    with pytest.raises(ValueError, match="1974"):
+        factors_from_rates(
+            rates, reference=(1974, 1975), start_year=1974, n_year=2, before="one", after="one"
+        )
+
+
+@pytest.mark.parametrize("bad", [float("inf"), -0.1])
+def test_a_rate_must_be_a_finite_number_not_below_zero(bad):
+    # NaN means "no value that year"; an infinite or negative rate is a broken input, and an
+    # infinite one in the reference years would turn every other year into a closure
+    rates = pd.DataFrame({"cod": [0.2, bad]}, index=pd.Index([2000, 2001], name="year"))
+    with pytest.raises(ValueError, match="cod"):
+        factors_from_rates(
+            rates, reference=(2000, 2001), start_year=2000, n_year=2, before="one", after="one"
+        )
+
+
+def test_a_year_that_is_not_whole_is_refused():
+    rates = pd.DataFrame({"cod": [0.2, 0.4]}, index=pd.Index([1990.5, 1991.5], name="year"))
+    with pytest.raises(ValueError, match="whole"):
+        factors_from_rates(
+            rates, reference=(1990, 1991), start_year=1990, n_year=2, before="one", after="one"
+        )
 
 
 def test_a_gap_inside_a_series_is_refused():
@@ -506,6 +563,19 @@ def test_the_script_records_the_rates_file_and_the_reference_years_used(tmp_path
     provenance = json.loads((out / "catchability_manifest.json").read_text())["provenance"]
     assert provenance["rates_sha256"] == hashlib.sha256(rates.read_bytes()).hexdigest()
     assert provenance["from_rates"]["reference_years_used"] == {"cod": [1975, 1976]}
+
+
+def test_the_script_refuses_a_factor_table_whose_calendar_years_are_not_whole(tmp_path):
+    base = _base(tmp_path)
+    factors = tmp_path / "factors.csv"
+    factors.write_text("year,cod\n1990.5,1\n1991.5,0.5\n")
+    out = tmp_path / "history"
+    run = _cli(
+        "--catchability", str(base), "--factors", str(factors), "--start-year", "1990",
+        "--years", "2", "--out", str(out),
+    )  # fmt: skip
+    assert run.returncode != 0 and "whole" in run.stderr
+    assert not list(out.glob("*.csv"))
 
 
 def test_the_script_says_what_is_wrong_and_writes_nothing(tmp_path):

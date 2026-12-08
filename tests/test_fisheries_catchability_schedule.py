@@ -387,6 +387,59 @@ def test_a_species_fished_only_later_is_a_fished_species_to_the_per_species_arra
     assert ec.fishing_selectivity_type[sp] == plain.fishing_selectivity_type[sp]
 
 
+def test_a_matrix_that_starts_after_the_run_ends_changes_nothing(tmp_path):
+    # A one-year run of a config whose second matrix starts in year 1 and moves mackerel to
+    # another fleet. That matrix is never in force, so the run is the single-file run: the same
+    # per-species path with the same rates. (Taking the per-species arrays from every NAMED
+    # matrix gave mackerel the other fleet's rate here.)
+    moved = _matrix()
+    own = moved.columns[int(np.flatnonzero(moved.loc["mackerel"].to_numpy() > 0)[0])]
+    other = moved.columns[0] if moved.columns[0] != own else moved.columns[1]
+    moved.loc["mackerel", own], moved.loc["mackerel", other] = 0.0, 1.0
+    base = _write_matrix(tmp_path, "q_base.csv", _matrix())
+    later = _write_matrix(tmp_path, "q_later.csv", moved)
+    cfg = _with_schedule(
+        tmp_path,
+        [
+            f"{P}.file;null",
+            f"{P}.file.cat0;{base}",
+            f"{P}.lastYear.cat0;0",
+            f"{P}.file.cat1;{later}",
+            f"{P}.initialYear.cat1;1",
+        ],
+    )
+    plain = _eec()
+    cfg["simulation.time.nyear"] = plain["simulation.time.nyear"] = "1"
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        a, b = EngineConfig.from_dict(plain), EngineConfig.from_dict(cfg)
+    assert b.fishery_model is None
+    sp = a.species_names.index("mackerel")
+    assert b.fishing_rate[sp] == a.fishing_rate[sp] > 0
+    assert _differing_fields(a, b) == []
+
+
+def test_the_same_numbers_under_other_species_is_a_changed_matrix(tmp_path):
+    # two matrices whose arrays are equal but whose rows name the species the other way round:
+    # each species changes fleet, so a tool that reads a fleet's rate as one species' F must refuse
+    work = _work(tmp_path)
+    (work / "a.csv").write_text(",trawl,nets\ncod,1,0\nsprat,0,1\n")
+    (work / "b.csv").write_text(",trawl,nets\nsprat,1,0\ncod,0,1\n")
+    cfg = {
+        "simulation.nfisheries": "2",
+        "_osmose.config.dir": str(work),
+        f"{P}.file.cat0": "a.csv",
+        f"{P}.lastyear.cat0": "0",
+        f"{P}.file.cat1": "b.csv",
+        f"{P}.initialyear.cat1": "1",
+    }
+    assert is_mixed_fleet(cfg)
+    same = dict(cfg)
+    (work / "c.csv").write_text(",trawl,nets\nsprat,0,1\ncod,1,0\n")  # a.csv, rows reordered
+    same[f"{P}.file.cat1"] = "c.csv"
+    assert not is_mixed_fleet(same)
+
+
 def test_a_rate_by_year_file_on_a_fleet_model_points_to_the_schedule(tmp_path):
     cfg = _history(tmp_path, "mackerel", 0.5, from_year=1)
     cfg["simulation.time.nyear"] = "2"

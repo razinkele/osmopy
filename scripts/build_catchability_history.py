@@ -66,7 +66,11 @@ def main(argv: list[str] | None = None) -> int:
     ap.add_argument("--overwrite", action="store_true", help="replace a history already in --out")
     args = ap.parse_args(argv)
 
-    from osmose.fishing_history import factors_from_rates, write_catchability_history
+    from osmose.fishing_history import (
+        factors_from_rates,
+        whole_years,
+        write_catchability_history,
+    )
 
     try:
         if args.rates is not None:
@@ -89,7 +93,8 @@ def main(argv: list[str] | None = None) -> int:
         else:
             factors = _table(args.factors)
             if args.start_year is not None:
-                factors.index = pd.Index([int(y) - args.start_year for y in factors.index])
+                years = whole_years(factors.index, "the factor table")
+                factors.index = pd.Index([y - args.start_year for y in years])
             source = {
                 "factors_file": str(args.factors),
                 "factors_sha256": _sha256(args.factors),

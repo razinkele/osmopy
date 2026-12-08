@@ -504,15 +504,22 @@ def _catchability_frame(cfg: dict[str, str]) -> pd.DataFrame | None:
 
     ``fisheries.catchability.file`` as it is. For matrices that change over the run
     (``fisheries.catchability.file.cat*``, osmose.engine.fisheries.catchability_schedule) the
-    cell-wise maximum over them, rows matched by name and columns by position as these loaders
-    read them: a species then belongs to the first fishery that EVER catches it. A schedule of
-    one matrix is that matrix unchanged, so it stays the single-file config bit for bit.
+    cell-wise maximum over the matrices IN FORCE during the run, rows matched by name and
+    columns by position as these loaders read them: a species then belongs to the first fishery
+    that ever catches it in the run. A matrix the config names but the run never reaches (it
+    starts after the last year) is left out, as ``build_fishery_model`` leaves it out: when one
+    matrix covers the whole run, this is that matrix unchanged and the config is the
+    single-file config bit for bit, whatever the later matrices hold.
     """
-    from osmose.engine.fisheries import catchability_files
+    from osmose.engine.fisheries import catchability_schedule
 
+    n_dt = int(_get(cfg, "simulation.time.ndtperyear"))
+    schedule = catchability_schedule(cfg, n_dt, int(_get(cfg, "simulation.time.nyear")) * n_dt)
+    if schedule is None:
+        return None
     frames = [
         pd.read_csv(_require_file(file, _cfg_dir(cfg), key), index_col=0)
-        for key, file in catchability_files(cfg).items()
+        for key, file in zip(schedule.keys, schedule.files, strict=True)
     ]
     if len(frames) <= 1:
         return frames[0] if frames else None

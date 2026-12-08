@@ -19,12 +19,16 @@ their keys:
 A period in which no factor differs from 1 is the base file copied byte for byte, and in every
 other matrix the rows of the species that do not change are copied verbatim. The engine then
 parses the same text as in the unscheduled run, so nothing can differ where nothing was asked
-to. Scaled cells are written with ``repr``, the shortest text that reads back as the same number.
+to. A scaled cell is the ENGINE's reading of the base cell (pandas, as ``fisheries._matrix``
+reads it) times the factor, written with ``repr``, the shortest text that reads back as the
+same number. Every matrix is read back and compared before the output folder is touched, so a
+failed check costs nothing that was there.
 """
 
 from __future__ import annotations
 
 import hashlib
+import io
 import json
 import math
 import warnings
@@ -163,29 +167,47 @@ def _checked(factors: pd.DataFrame, n_year: int, base: _Base) -> pd.DataFrame:
     return out.astype(np.float64)
 
 
-def _scaled_text(base: _Base, factors: Mapping[str, float]) -> str:
-    """The base file's text with each named species' row multiplied; every other line verbatim."""
+def _engine_reading(base_file: Path, base: _Base) -> pd.DataFrame:
+    """The base matrix as the engine reads it (pandas), checked to list the rows of ``base``."""
+    parsed = pd.read_csv(base_file, index_col=0)
+    labels = [str(label).strip() for label in parsed.index]
+    if labels != [label.strip() for label, _, _ in base.rows] or parsed.shape[1] != len(
+        base.rows[0][1]
+    ):
+        raise ValueError(
+            f"{base_file}: pandas reads other rows or columns than the plain text holds "
+            "(quoted labels or cells?); the matrix must be a plain comma-separated table"
+        )
+    return parsed
+
+
+def _scaled_text(base: _Base, parsed: pd.DataFrame, factors: Mapping[str, float]) -> str:
+    """The base file's text with each named species' row multiplied; every other line verbatim.
+
+    A scaled cell is the engine's reading of the base cell times the factor."""
     by_key = {_key(s): float(f) for s, f in factors.items()}
     if all(f == 1.0 for f in by_key.values()):
         return base.text
     out = [base.header]
-    for label, cells, line in base.rows:
+    for i, (label, _, line) in enumerate(base.rows):
         factor = by_key.get(_key(label), 1.0)
         if factor == 1.0:
             out.append(line if line.endswith(("\n", "\r")) else line + "\n")
         else:
             eol = line[len(line.rstrip("\r\n")) :] or "\n"
+            cells = parsed.iloc[i].to_numpy(dtype=np.float64)
             out.append(",".join([label, *(repr(float(c) * factor) for c in cells)]) + eol)
     return "".join(out)
 
 
-def _read_back(base_file: Path, base: _Base, files: list[Path], periods: list[Period]) -> None:
-    """Read every matrix as the engine does and compare it with base x factors."""
-    expected = pd.read_csv(base_file, index_col=0)
-    for file, period in zip(files, periods, strict=True):
-        got = pd.read_csv(file, index_col=0)
+def _read_back(
+    expected: pd.DataFrame, texts: list[str], names: list[str], periods: list[Period]
+) -> None:
+    """Read every matrix text as the engine would and compare it with base x factors."""
+    for text, file, period in zip(texts, names, periods, strict=True):
+        got = pd.read_csv(io.StringIO(text), index_col=0)
         if list(got.index) != list(expected.index) or list(got.columns) != list(expected.columns):
-            raise RuntimeError(f"{file}: labels differ from the base matrix after writing")
+            raise RuntimeError(f"{file}: labels differ from the base matrix")
         by_key = {_key(s): f for s, f in period.factors.items()}
         for i, label in enumerate(expected.index):
             factor = by_key.get(_key(label), 1.0)
@@ -267,12 +289,11 @@ def write_catchability_history(
         keys[f"{_Q}.initialyear.cat{i}"] = str(period.first_year)
         keys[f"{_Q}.lastyear.cat{i}"] = str(period.last_year)
 
-    out_dir.mkdir(parents=True, exist_ok=True)
-    for stale in old:
-        stale.unlink()
-    for file, period in zip(files, periods, strict=True):
-        file.write_bytes(_scaled_text(base, period.factors).encode())
-    _read_back(base_file, base, files, periods)
+    # Everything is checked on the texts, before the folder is touched: a failure here leaves
+    # an earlier history as it was.
+    parsed = _engine_reading(base_file, base)
+    texts = [_scaled_text(base, parsed, period.factors) for period in periods]
+    _read_back(parsed, texts, names, periods)
 
     # the engine's own resolver must put each year on its period's matrix
     from osmose.engine.fisheries import catchability_schedule
@@ -284,7 +305,13 @@ def write_catchability_history(
         values[i] for i, p in enumerate(periods) for _ in range(p.first_year, p.last_year + 1)
     ]
     if by_year != wanted:
-        raise RuntimeError("the keys do not resolve to the periods that were written")
+        raise RuntimeError("the keys do not resolve to the periods of the table")
+
+    out_dir.mkdir(parents=True, exist_ok=True)
+    for stale in old:
+        stale.unlink()
+    for file, text in zip(files, texts, strict=True):
+        file.write_bytes(text.encode())
 
     base_sums = base.row_sums()
     sums = {_key(k): v for k, v in base_sums.items()}
@@ -313,19 +340,32 @@ def write_catchability_history(
             for p, name in zip(periods, names, strict=True)
         ],
     }
-    (out_dir / _SIDECARS[2]).write_text(json.dumps(manifest, indent=2) + "\n")
-    (out_dir / _SIDECARS[1]).write_text(json.dumps(keys, indent=2) + "\n")
+    # UTF-8 whatever the locale: the config reader reads UTF-8, and a path may hold any letter
+    (out_dir / _SIDECARS[2]).write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")
+    (out_dir / _SIDECARS[1]).write_text(json.dumps(keys, indent=2) + "\n", encoding="utf-8")
     lines = [
         "# Catchability by period (osmose.fishing_history). These lines REPLACE the config's",
         f"# {_Q}.file line: Java keeps the first definition of a key it meets twice.",
         "# Years are model years from 0.",
         *(f"{k};{v}" for k, v in keys.items()),
     ]
-    (out_dir / _SIDECARS[0]).write_text("\n".join(lines) + "\n")
+    (out_dir / _SIDECARS[0]).write_text("\n".join(lines) + "\n", encoding="utf-8")
     return CatchabilityHistory(periods, files, keys, {str(s): sums[_key(s)] for s in table.columns})
 
 
 Outside = Literal["hold", "one"]
+
+
+def whole_years(index: pd.Index, what: str) -> list[int]:
+    """The years of a table's index as integers. A year that is not whole is refused: 1990.5
+    must not quietly become 1990."""
+    try:
+        values = [float(y) for y in index]
+    except (TypeError, ValueError) as exc:
+        raise ValueError(f"{what} must be indexed by whole calendar years") from exc
+    if any(not math.isfinite(v) or v != int(v) for v in values):
+        raise ValueError(f"{what} must be indexed by whole calendar years, got {values[:4]}")
+    return [int(v) for v in values]
 
 
 def factors_from_rates(
@@ -347,7 +387,9 @@ def factors_from_rates(
     Model year 0 is calendar year ``start_year``. For the years of the run outside a species'
     own series, ``before`` and ``after`` say what to do, and neither has a default: ``"hold"``
     keeps the series' first (or last) factor, ``"one"`` uses the base matrix. A gap inside a
-    series is refused, and so is a species with no rate in the reference years.
+    series is refused, and so is a species with no rate in the reference years. So are a year
+    that is not whole or is given twice, and a rate that is negative or infinite (NaN is the
+    only way to say "no value").
 
     A series that covers only part of the reference window takes its level from the years it
     has, with a warning naming them. The returned table carries how it was made in
@@ -360,12 +402,25 @@ def factors_from_rates(
             raise ValueError(f"{name} must be 'hold' or 'one', got {rule!r}")
     first_ref, last_ref = reference
     calendar = [start_year + m for m in range(n_year)]
-    years = [int(y) for y in rates.index]
+    years = whole_years(rates.index, "the rates table")
+    twice = sorted({y for y in years if years.count(y) > 1})
+    if twice:
+        raise ValueError(f"the rates table gives calendar year(s) {twice} more than once")
     out: dict[str, list[float]] = {}
     used: dict[str, list[int]] = {}
     span: dict[str, list[int]] = {}
     for species in rates.columns:
         values = rates[species].to_numpy(dtype=np.float64)
+        bad = [
+            (y, float(v))
+            for y, v in zip(years, values, strict=True)
+            if not math.isnan(v) and not (math.isfinite(v) and v >= 0)
+        ]
+        if bad:
+            raise ValueError(
+                f"{species}: a rate must be a finite number not below 0 (leave a year without a "
+                f"value empty), got {bad[0][1]} in {bad[0][0]}"
+            )
         series = {y: float(v) for y, v in zip(years, values, strict=True) if not math.isnan(v)}
         if not series:
             raise ValueError(f"{species}: the series has no rate at all")
@@ -379,7 +434,7 @@ def factors_from_rates(
         ref_years = sorted(y for y in series if first_ref <= y <= last_ref)
         ref = [series[y] for y in ref_years]
         level = sum(ref) / len(ref) if ref else 0.0
-        if not level > 0:
+        if not (math.isfinite(level) and level > 0):
             raise ValueError(
                 f"{species}: no positive rate in the reference years {first_ref}-{last_ref} "
                 f"(its series runs {first}-{last})"
