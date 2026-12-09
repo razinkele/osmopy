@@ -324,3 +324,141 @@ def test_csharp_bundle_carries_a_two_year_plankton_file_by_year(tmp_path):
     fbs = b.get("resources.frame_by_step")
     assert b.get("resources.forcing").shape[1] == 2 * NDT
     assert fbs[:, 0].tolist() == [s % (2 * NDT) for s in range(int(config.n_steps))]
+
+
+# ------------------------------------------------------------------ background species
+# A background species' biomass file of k x its declared steps per year (k >= 2) is k years,
+# read by year, as Java reads a background biomass series (ForcingTimeSeries, value i % have).
+# Its declared steps per year are its own species.biomass.nsteps.year.spN, else the global
+# simulation.nsteps.year, else ndtperyear. Any other file is one year, read as before.
+
+EEC_BKG = "eec_backgroundspecies_biomass.nc"
+EEC_BKG_VAR = "backgroundSpecies"
+EEC_BKG_SP = 55
+
+
+def _eec_bkg(d: Path) -> dict[str, str]:
+    """The EEC configuration with its background species switched on (the master leaves its
+    include commented out): the keys of eec_param-background.csv added to _eec's."""
+    raw = _eec(d)
+    path = Path(raw["_osmose.config.dir"]) / "eec_param-background.csv"
+    bkg = {k: v for k, v in OsmoseConfigReader().read(path).items() if not k.startswith("_")}
+    assert bkg[f"species.file.sp{EEC_BKG_SP}"].strip() == EEC_BKG
+    return raw | bkg
+
+
+def _bkg_file(d: Path, n_frames: int, *, second: float | None = None) -> Path:
+    """The EEC background file with ``n_frames`` frames: frame k holds k + 1 everywhere, or (with
+    ``second``) the original 24 frames followed by the same scaled by ``second``."""
+    raw = _eec(d)
+    with xr.open_dataset(Path(raw["_osmose.config.dir"]) / EEC_BKG) as ds:
+        arr = ds[EEC_BKG_VAR].values.astype(np.float64)
+    if second is None:
+        data = np.broadcast_to(
+            np.arange(1.0, n_frames + 1.0)[:, None, None], (n_frames, *arr.shape[1:])
+        ).copy()
+    else:
+        assert n_frames == 2 * arr.shape[0]
+        data = np.concatenate([arr, arr * second])
+    path = d / f"bkg_{n_frames}_{second}.nc"
+    xr.Dataset({EEC_BKG_VAR: (["time", "latitude", "longitude"], data)}).to_netcdf(path)
+    return path
+
+
+def _background(d: Path, n_frames: int, *, declared: str | None = None, nyear: int = 2):
+    from osmose.engine.background import BackgroundState
+
+    raw = _eec_bkg(d) | {
+        "simulation.time.nyear": str(nyear),
+        f"species.file.sp{EEC_BKG_SP}": str(_bkg_file(d, n_frames)),
+    }
+    raw.pop(f"species.biomass.nsteps.year.sp{EEC_BKG_SP}", None)
+    assert "simulation.nsteps.year" not in raw  # so nothing declared means ndtperyear
+    if declared is not None:
+        raw[f"species.biomass.nsteps.year.sp{EEC_BKG_SP}"] = declared
+    config, grid, *_ = PythonEngine()._prepare_run(raw, 0)
+    return raw, BackgroundState(config=config.raw_config, grid=grid, engine_config=config)
+
+
+def _old_rule(step: int, declared: int, n_frames: int) -> int:
+    """The mapping before forcing by year: step within the year, at the declared resolution."""
+    return min(int((step % NDT) * declared / NDT), n_frames - 1)
+
+
+@pytest.mark.parametrize(
+    ("n_frames", "declared"), [(NDT, None), (NDT, "24"), (12, "12"), (1, None), (12, None)]
+)
+def test_background_one_year_file_reads_as_before(tmp_path, n_frames, declared):
+    with warnings.catch_warnings(record=True) as record:
+        warnings.simplefilter("always")
+        _, bs = _background(tmp_path, n_frames, declared=declared)
+    assert not [w for w in record if "Background forcing" in str(w.message)]
+    d = int(declared) if declared else NDT
+    assert [bs.forcing_index(0, s) for s in range(3 * NDT)] == [
+        _old_rule(s, d, n_frames) for s in range(3 * NDT)
+    ]
+
+
+@pytest.mark.parametrize("declared", [None, "24"])
+def test_background_two_year_file_is_read_by_year(tmp_path, declared):
+    _, bs = _background(tmp_path, 2 * NDT, declared=declared)
+    assert [bs.forcing_index(0, s) for s in range(2 * NDT)] == list(range(2 * NDT))
+    # and the schools carry that frame: frame k holds k + 1 in every cell, split 0.3 / 0.7
+    schools = bs.get_schools(30)
+    bkg = schools.species_id == bs._n_focal
+    np.testing.assert_allclose(np.unique(schools.biomass[bkg]), [31.0 * 0.3, 31.0 * 0.7])
+
+
+def test_background_file_of_three_years_at_twelve_steps_a_year_is_read_by_year(tmp_path):
+    _, bs = _background(tmp_path, 36, declared="12", nyear=3)
+    assert [bs.forcing_index(0, s) for s in range(3 * NDT)] == [s // 2 for s in range(3 * NDT)]
+
+
+def test_background_frames_not_a_whole_number_of_years_read_as_before_and_warn(tmp_path):
+    with pytest.warns(UserWarning, match=r"30 frames.*24 steps a year.*not a whole number"):
+        _, bs = _background(tmp_path, 30, declared="24")
+    assert [bs.forcing_index(0, s) for s in range(2 * NDT)] == [
+        _old_rule(s, 24, 30) for s in range(2 * NDT)
+    ]
+
+
+def test_background_two_year_file_in_a_longer_run_warns_once(tmp_path):
+    with pytest.warns(UserWarning, match=r"2 years.*5-year run.*first year") as record:
+        _, bs = _background(tmp_path, 2 * NDT, nyear=5)
+    assert len([w for w in record if "first year" in str(w.message)]) == 1
+    assert bs.forcing_index(0, 2 * NDT) == 0 and bs.forcing_index(0, 2 * NDT + 5) == 5
+
+
+def test_two_year_background_file_reaches_the_fish_by_year(tmp_path):
+    raw = _eec_bkg(tmp_path)
+    key = f"species.file.sp{EEC_BKG_SP}"
+    one = _bkg_file(tmp_path, 2 * NDT, second=1.0)  # year 2 = year 1
+    two = _bkg_file(tmp_path, 2 * NDT, second=0.05)  # year 2: the background predator nearly gone
+    _assert_year_one_same_year_two_differs(raw | {key: str(one)}, raw | {key: str(two)})
+
+
+def test_two_year_background_file_with_two_equal_years_is_the_one_year_file(tmp_path):
+    """The identity gate in miniature: a file that repeats its one year is the one-year file."""
+    raw = _eec_bkg(tmp_path)
+    key = f"species.file.sp{EEC_BKG_SP}"
+    with xr.open_dataset(Path(raw["_osmose.config.dir"]) / EEC_BKG) as ds:
+        arr = ds[EEC_BKG_VAR].values.astype(np.float64)
+    one = _write(tmp_path / "bkg_one.nc", EEC_BKG_VAR, arr)
+    two = _bkg_file(tmp_path, 2 * NDT, second=1.0)
+    y1_one, y2_one = _years(raw | {key: str(one)})
+    y1_two, y2_two = _years(raw | {key: str(two)})
+    np.testing.assert_array_equal(y1_two, y1_one)
+    np.testing.assert_array_equal(y2_two, y2_one)
+
+
+def test_csharp_bundle_carries_a_two_year_background_file_by_year(tmp_path):
+    raw, bs = _background(tmp_path, 2 * NDT)
+    config, b = _bundle(raw)
+    n_steps = int(config.n_steps)
+    assert b.get("background.base").shape[0] == 2 * NDT  # EEC has one background species
+    assert b.get("background.frame_by_step")[:, 0].tolist() == [
+        s % (2 * NDT) for s in range(n_steps)
+    ]
+    assert [bs.forcing_index(0, s) for s in range(n_steps)] == [
+        s % (2 * NDT) for s in range(n_steps)
+    ]
