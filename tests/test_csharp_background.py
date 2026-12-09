@@ -164,6 +164,31 @@ def test_injected_schools_follow_a_forcing_that_varies_in_time_and_space(tmp_pat
     assert len(np.unique(first.abundance[seal])) > 100  # and so do cells
 
 
+def test_injected_schools_follow_a_two_year_forcing_by_year(tmp_path):
+    """A seal file of two years (48 frames, 24 a year: nothing declared, so ndtperyear) is read by
+    year: in year 2 the C# engine injects the schools of the second year's frames, as get_schools
+    does, from a base table twice the one-year length; and year 2's schools are not year 1's."""
+    import xarray as xr
+
+    _need_engine()
+    nc = tmp_path / "seal_two_years.nc"
+    data = np.random.default_rng(11).uniform(0.5, 9.0, (48, 20, 25))
+    ds = xr.Dataset({"GreySeal": (["time", "latitude", "longitude"], data)})
+    ds.to_netcdf(nc)
+    ds.close()
+    case = _baltic(tmp_path, extra={"species.file.sp15": str(nc)})
+    assert "species.biomass.nsteps.year.sp15" not in case["raw"]
+    b = build_bundle(case["config"], case["raw"], case["grid"], seed=1)
+    assert b.get("background.frame_by_step")[:, 0].tolist() == list(range(48))
+    _assert_schools_equal(case, tmp_path, (0, 23, 24, 30, 47))
+    state = BackgroundState(
+        config=case["config"].raw_config, grid=case["grid"], engine_config=case["config"]
+    )
+    year1, year2 = state.get_schools(6), state.get_schools(30)  # same step within the year
+    seal = year1.species_id == case["config"].n_species
+    assert year1.abundance[seal].tobytes() != year2.abundance[seal].tobytes()
+
+
 def test_injected_schools_equal_get_schools_with_uniform_biomass_and_a_proportion_series(tmp_path):
     """What Baltic does not use: a uniform total (the seal, sp15) and a proportion time series
     of three rows on a 48-step run (the cormorant, sp16), which is clamped at its last row."""

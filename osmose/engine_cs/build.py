@@ -794,7 +794,7 @@ def _background(b: Bundle, config: Any, grid: Any) -> None:
     species = state._species
     if len(species) != n_bkg:
         raise BundleBuildError(f"background: {len(species)} species parsed, config has {n_bkg}")
-    n_steps, ndt = int(config.n_steps), int(config.n_dt_per_year)
+    n_steps = int(config.n_steps)
     ocean = (state._ocean_ys.astype(np.int64) * grid.nx + state._ocean_xs).astype(np.int32)
     n_ocean = len(ocean)
     offsets = np.zeros(n_bkg + 1, dtype=np.int32)
@@ -826,9 +826,8 @@ def _background(b: Bundle, config: Any, grid: Any) -> None:
         if forcing is not None:
             n_forcing = int(state._forcing_nsteps[k])
             frames.extend(forcing[f][state._ocean_ys, state._ocean_xs] for f in range(n_forcing))
-            for step in range(n_steps):  # get_schools' step-to-frame mapping, with its int()
-                idx = min(int((step % ndt) * sp.forcing_nsteps_year / ndt), n_forcing - 1)
-                frame_by_step[step, k] = first + idx
+            for step in range(n_steps):  # get_schools' own step-to-frame mapping (by year or not)
+                frame_by_step[step, k] = first + state.forcing_index(k, step)
         elif state._per_cell_biomass[k] < 0:
             raise BundleBuildError(
                 f"background species {sp.name!r}: no species.biomass.total and no species.file"
