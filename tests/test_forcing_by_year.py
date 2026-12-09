@@ -218,3 +218,109 @@ def test_csharp_bundle_carries_a_two_year_salinity_file_by_year(tmp_path):
     assert b.get("movement.salinity.frame_by_step").tolist() == [
         s % (2 * NDT) for s in range(n_steps)
     ]
+
+
+# ------------------------------------------------------------------ plankton (LTL)
+#
+# The declared species.biomass.nsteps.year decides, as in Java: a file of k x declared frames
+# (k >= 2) is k years, read by year. A file of the declared count, or any file when nothing is
+# declared, is one year at the file's resolution, as before.
+
+EEC_LTL = "eec_ltlbiomassTons.nc"
+
+
+def _ltl_file(
+    d: Path, src: Path, n_frames: int, marked: bool = True, second: float | None = None
+) -> Path:
+    """The EEC plankton file with ``n_frames`` frames: frame k holds k + 1 everywhere (``marked``),
+    or the original 24 frames followed by the same scaled by ``second``."""
+    with xr.open_dataset(src) as ds:
+        ds = ds.load()
+    tdim = next(
+        d for d in ds.dims if d not in ("latitude", "longitude", "lat", "lon", "x", "y", "nx", "ny")
+    )
+    out = {}
+    for v in ds.data_vars:
+        if tdim not in ds[v].dims:
+            continue
+        arr = ds[v].values
+        if marked:
+            data = np.broadcast_to(
+                np.arange(1.0, n_frames + 1.0)[:, None, None], (n_frames, *arr.shape[1:])
+            ).copy()
+        else:
+            assert second is not None and n_frames == 2 * arr.shape[0]
+            data = np.concatenate([arr, arr * second])
+        out[v] = ([tdim, *ds[v].dims[1:]], data)
+    path = d / f"ltl_{n_frames}_{'marked' if marked else second}.nc"
+    xr.Dataset(out).to_netcdf(path)
+    return path
+
+
+def _resources(d: Path, n_frames: int, *, declared: str | None = "24", nyear: int = 2, **ltl):
+    from osmose.engine.resources import ResourceState
+
+    raw = _eec(d) | {"simulation.time.nyear": str(nyear)}
+    src = Path(raw["_osmose.config.dir"]) / EEC_LTL
+    f = _ltl_file(d, src, n_frames, **ltl)
+    raw |= {k: str(f) for k in raw if k.startswith("species.file.sp") and raw[k] == EEC_LTL}
+    raw.pop("species.biomass.nsteps.year", None)
+    if declared is not None:
+        raw["species.biomass.nsteps.year"] = declared
+    config, grid, *_ = PythonEngine()._prepare_run(raw, 0)
+    return raw, ResourceState(config=config.raw_config, grid=grid)
+
+
+def test_ltl_one_year_file_reads_as_before(tmp_path):
+    _, rs = _resources(tmp_path, NDT)
+    assert [rs.forcing_index(s) for s in range(3 * NDT)] == [s % NDT for s in range(3 * NDT)]
+
+
+def test_ltl_monthly_one_year_file_reads_as_before(tmp_path):
+    _, rs = _resources(tmp_path, 12, declared="12")
+    assert [rs.forcing_index(s) for s in range(2 * NDT)] == [(s % NDT) // 2 for s in range(2 * NDT)]
+
+
+def test_ltl_two_year_file_with_its_steps_per_year_declared_is_read_by_year(tmp_path):
+    _, rs = _resources(tmp_path, 2 * NDT, declared="24")
+    assert [rs.forcing_index(s) for s in range(2 * NDT)] == list(range(2 * NDT))
+
+
+def test_ltl_long_file_with_nothing_declared_is_one_finer_year_as_before(tmp_path):
+    _, rs = _resources(tmp_path, 2 * NDT, declared=None)
+    assert [rs.forcing_index(s) for s in range(2 * NDT)] == [2 * (s % NDT) for s in range(2 * NDT)]
+
+
+def test_ltl_frame_count_disagreeing_with_the_declared_value_reads_as_before_and_warns(tmp_path):
+    with pytest.warns(UserWarning, match=r"species.biomass.nsteps.year = 24.*30 frames.*one year"):
+        _, rs = _resources(tmp_path, 30, declared="24")
+    assert [rs.forcing_index(s) for s in range(NDT)] == [
+        min(int(s * 30 / NDT), 29) for s in range(NDT)
+    ]
+
+
+def test_ltl_two_year_file_in_a_longer_run_warns_once(tmp_path):
+    with pytest.warns(UserWarning, match=r"2 years.*5-year run.*first year") as record:
+        _, rs = _resources(tmp_path, 2 * NDT, declared="24", nyear=5)
+    assert len([w for w in record if "first year" in str(w.message)]) == 1
+    assert rs.forcing_index(2 * NDT) == 0
+
+
+def test_two_year_plankton_file_reaches_the_fish_by_year(tmp_path):
+    raw = _eec(tmp_path)
+    src = Path(raw["_osmose.config.dir"]) / EEC_LTL
+    one = _ltl_file(tmp_path, src, NDT * 2, marked=False, second=1.0)  # year 2 = year 1
+    two = _ltl_file(tmp_path, src, NDT * 2, marked=False, second=0.3)  # year 2 much poorer
+    keys = [k for k in raw if k.startswith("species.file.sp") and raw[k] == EEC_LTL]
+    assert raw.get("species.biomass.nsteps.year") == "24"
+    _assert_year_one_same_year_two_differs(
+        raw | {k: str(one) for k in keys}, raw | {k: str(two) for k in keys}
+    )
+
+
+def test_csharp_bundle_carries_a_two_year_plankton_file_by_year(tmp_path):
+    raw, _ = _resources(tmp_path, 2 * NDT, declared="24")
+    config, b = _bundle(raw)
+    fbs = b.get("resources.frame_by_step")
+    assert b.get("resources.forcing").shape[1] == 2 * NDT
+    assert fbs[:, 0].tolist() == [s % (2 * NDT) for s in range(int(config.n_steps))]

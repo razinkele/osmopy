@@ -577,7 +577,6 @@ def _resources(b: Bundle, config: Any, grid: Any) -> None:
         oxygen = _load_oxygen_data(raw_config, Path(config_dir) if config_dir else None)
     rs = ResourceState(config=raw_config, grid=grid, oxygen=oxygen)
     n_rsc, n_cells, n_steps = rs.n_resources, grid.ny * grid.nx, int(config.n_steps)
-    ndt = int(config.raw_config.get("simulation.time.ndtperyear", "24"))
     b.set_int("resources.n", n_rsc)
     # ResourceState is the single source of truth for the resources' names and number;
     # simulate() publishes them on the config for the diet's prey axis (#146), and so must
@@ -603,11 +602,8 @@ def _resources(b: Bundle, config: Any, grid: Any) -> None:
                 data = series[f]
                 flat = rs._regrid_to_model(data).flatten() * rsc.multiplier
                 frames[i, f, : len(flat)] = flat[:n_cells]
-            for step in range(n_steps):
-                step_in_year = step % ndt  # update()'s mapping, with its int() truncation
-                frame_by_step[step, i] = min(
-                    int(step_in_year * rs._n_forcing_steps / ndt), rs._n_forcing_steps - 1
-                )
+            for step in range(n_steps):  # update()'s own mapping: one year, or several
+                frame_by_step[step, i] = rs.forcing_index(step)
         elif rs._uniform_biomass[i] > 0:
             frames[i, :, :] = rsc.multiplier * (rs._uniform_biomass[i] + rsc.offset)
         for step in range(n_steps):
