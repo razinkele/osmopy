@@ -28,7 +28,7 @@ from osmose.engine.config import EngineConfig
 from osmose.engine.grid import Grid
 from osmose.engine.incoming_flux import IncomingFluxState
 from osmose.engine.path_resolution import resolve_data_path
-from osmose.engine.physical_data import PhysicalData
+from osmose.engine.physical_data import PhysicalData, check_frames_by_year
 from osmose.engine.processes.maturity import mature_mask
 from osmose.engine.resources import ResourceState
 from osmose.engine.state import MortalityCause, SchoolState
@@ -52,8 +52,9 @@ def _load_oxygen_data(raw_config: dict, config_dir: Path | None) -> PhysicalData
             varname = raw_config.get("oxygen.varname", "oxygen")
             # oxygen.nsteps.year is metadata only: PhysicalData.get_value/get_grid index
             # step % (loaded array's frame count) and never consult `_nsteps_year`. Temporal
-            # alignment is enforced below by comparing the LOADED array's actual frame count
-            # against simulation.time.ndtperyear, not by this declared value.
+            # alignment is enforced below by `check_frames_by_year` on the LOADED array's
+            # actual frame count (a whole number of years, read year by year), not by this
+            # declared value.
             nsteps_year = int(raw_config.get("oxygen.nsteps.year", "12"))
             factor = float(raw_config.get("oxygen.factor", "1.0"))
             offset = float(raw_config.get("oxygen.offset", "0.0"))
@@ -65,16 +66,7 @@ def _load_oxygen_data(raw_config: dict, config_dir: Path | None) -> PhysicalData
                 offset=offset,
             )
             assert data._data is not None  # from_netcdf always sets it (mirrors config.py:1211)
-            n_frames = data._data.shape[0]
-            n_dt_per_year = int(raw_config.get("simulation.time.ndtperyear", "24"))
-            if n_frames != n_dt_per_year:
-                raise ValueError(
-                    f"Oxygen forcing {path} has {n_frames} frame(s), but "
-                    f"simulation.time.ndtperyear={n_dt_per_year}. PhysicalData indexes "
-                    "step % frame_count, so a mismatched frame count silently misaligns the "
-                    "month-to-step mapping from that point on. Regenerate the forcing with "
-                    f"{n_dt_per_year} frames (or fix simulation.time.ndtperyear)."
-                )
+            check_frames_by_year("Oxygen", path, int(data._data.shape[0]), raw_config)
             # Depth-layer guard (Task 7 fix round 2, review Finding 1 follow-up): in Java,
             # oxygen forcing is just as capable of carrying a per-species depth axis as
             # temperature is -- OxygenFunction.java:130-133 resolves
@@ -184,16 +176,7 @@ def _load_temperature_data(raw_config: dict, config_dir: Path | None) -> Physica
         path, varname=varname, nsteps_year=nsteps_year, factor=factor, offset=offset
     )
     assert data._data is not None  # from_netcdf always sets it
-    n_frames = data._data.shape[0]
-    n_dt_per_year = int(raw_config.get("simulation.time.ndtperyear", "24"))
-    if n_frames != n_dt_per_year:
-        raise ValueError(
-            f"Temperature forcing {path} has {n_frames} frame(s), but "
-            f"simulation.time.ndtperyear={n_dt_per_year}. PhysicalData indexes "
-            "step % frame_count, so a mismatched frame count silently misaligns the "
-            "month-to-step mapping from that point on. Regenerate the forcing with "
-            f"{n_dt_per_year} frames (or fix simulation.time.ndtperyear)."
-        )
+    check_frames_by_year("Temperature", path, int(data._data.shape[0]), raw_config)
     return data
 
 
