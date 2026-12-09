@@ -20,11 +20,11 @@ def check_frames_by_year(label: str, path: object, n_frames: int, raw_config: di
     that warns once.
     """
     n_dt_per_year = int(raw_config.get("simulation.time.ndtperyear", "24"))
-    if n_frames % n_dt_per_year != 0:
+    if n_frames <= 0 or n_frames % n_dt_per_year != 0:
         raise ValueError(
             f"{label} forcing {path} has {n_frames} frame(s), but "
-            f"simulation.time.ndtperyear={n_dt_per_year}: it must hold a whole number of years, a "
-            f"multiple of {n_dt_per_year} frames. PhysicalData indexes step % frame_count, so any "
+            f"simulation.time.ndtperyear={n_dt_per_year}: it must hold a whole number of years (at "
+            f"least one), a multiple of {n_dt_per_year} frames. PhysicalData indexes step % frame_count, so any "
             "other count shifts the month-to-step mapping further every year. Regenerate the "
             f"forcing with {n_dt_per_year} frames per year (or fix simulation.time.ndtperyear)."
         )
