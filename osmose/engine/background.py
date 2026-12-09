@@ -10,6 +10,7 @@ from __future__ import annotations
 import logging
 import math
 import re
+import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import TYPE_CHECKING
@@ -53,6 +54,53 @@ def _parse_floats(value: str) -> list[float]:
 def _strip_name(name: str) -> str:
     """Strip underscores and hyphens from a species name."""
     return name.replace("_", "").replace("-", "")
+
+
+def _holds_several_years(
+    name: str, path: object, n_frames: int, declared: int, n_dt_per_year: int, n_year: int
+) -> bool:
+    """Whether a background forcing file of ``n_frames`` frames holds several years.
+
+    ``declared`` is the species' ``species.biomass.nsteps.year`` (its own key, else the global
+    one, else ndtperyear: ``parse_background_species``). A file of k x declared frames (k >= 2,
+    declared dividing ndtperyear) is k years, read by year, as Java reads a background biomass
+    series (``ForcingTimeSeries``: value ``i % have`` at the declared steps per year) and as the
+    oxygen, temperature and plankton forcing are read. Any other file is one year, read as
+    before: frame of the step within the year at the declared resolution, held at the file's
+    last frame. A file longer than the declared year but not a whole number of years warns that
+    its frames past the first year are not read. A multi-year file shorter than the run starts
+    again from its first year (as Java does) and warns once.
+    """
+    if declared <= 0 or n_frames <= declared:
+        return False
+    if n_frames % declared == 0 and n_dt_per_year % declared == 0:
+        k = n_frames // declared
+        if 1 < k < n_year:
+            warnings.warn(
+                f"Background forcing {path} for {name!r} holds {k} years of frames for a "
+                f"{n_year}-year run: from year {k + 1} on it is read again from its first year "
+                "(as Java does).",
+                UserWarning,
+                stacklevel=4,
+            )
+        return True
+    if n_frames % declared == 0:  # whole years, but at a step ndtperyear cannot follow
+        why = (
+            f"{n_frames // declared} years of {declared} steps (species.biomass.nsteps.year), but "
+            f"{declared} does not divide simulation.time.ndtperyear={n_dt_per_year}"
+        )
+    else:
+        why = (
+            f"more than its {declared} steps a year (species.biomass.nsteps.year) but not a "
+            "whole number of years"
+        )
+    warnings.warn(
+        f"Background forcing {path} for {name!r} has {n_frames} frames, {why}: it is read as "
+        f"one year, as before, and frames past the first {declared} are not read.",
+        UserWarning,
+        stacklevel=4,
+    )
+    return False
 
 
 @dataclass
@@ -317,6 +365,9 @@ class BackgroundState:
         # or None if the species uses uniform mode.
         self._forcing_data: list[NDArray[np.float64] | None] = []
         self._forcing_nsteps: list[int] = []
+        # Per species: whether its forcing file holds several years (_holds_several_years).
+        self._multi_year: list[bool] = []
+        n_year = int(float(config.get("simulation.time.nyear", 0) or 0))
 
         # Load proportion time-series CSVs when referenced in config
         for sp in self._species:
@@ -347,6 +398,7 @@ class BackgroundState:
                 self._per_cell_biomass.append(per_cell)
                 self._forcing_data.append(None)
                 self._forcing_nsteps.append(0)
+                self._multi_year.append(False)
             else:
                 per_cell = -1.0  # NetCDF mode
                 self._per_cell_biomass.append(per_cell)
@@ -389,6 +441,16 @@ class BackgroundState:
                         raw = BackgroundState._regrid(raw, target_ny, target_nx)
                     self._forcing_data.append(raw)
                     self._forcing_nsteps.append(raw.shape[0])
+                    self._multi_year.append(
+                        _holds_several_years(
+                            sp.name,
+                            nc_path,
+                            raw.shape[0],
+                            sp.forcing_nsteps_year,
+                            n_dt_per_year,
+                            n_year,
+                        )
+                    )
                 else:
                     logger.warning(
                         "Species %s is in NetCDF mode but no 'species.file.sp%d' found in config",
@@ -397,6 +459,22 @@ class BackgroundState:
                     )
                     self._forcing_data.append(None)
                     self._forcing_nsteps.append(0)
+                    self._multi_year.append(False)
+
+    def forcing_index(self, bkg_idx: int, step: int) -> int:
+        """The forcing frame background species ``bkg_idx`` reads at simulation ``step`` (also
+        used by the C# bundle builder, so both engines map steps to frames the same way).
+
+        Several years (``_holds_several_years``): Java's rule, ``(step / (ndt / nsteps.year)) %
+        frames``. One year: the frame of the step within the year at the declared resolution,
+        held at the file's last frame (as before).
+        """
+        n_forcing = self._forcing_nsteps[bkg_idx]
+        n_declared = self._species[bkg_idx].forcing_nsteps_year
+        n_dt = self._n_dt_per_year
+        if self._multi_year[bkg_idx]:
+            return (step // (n_dt // n_declared)) % n_forcing
+        return min(int((step % n_dt) * n_declared / n_dt), n_forcing - 1)
 
     def get_schools(self, step: int) -> SchoolState:
         """Return a SchoolState with one school per species per class per ocean cell.
@@ -435,18 +513,9 @@ class BackgroundState:
 
             # Determine per-cell biomass array for this species at this step
             if forcing is not None:
-                # NetCDF mode: map simulation step to forcing index.
-                # step_in_year uses the simulation n_dt_per_year; ratio then
-                # maps into the declared forcing resolution (forcing_nsteps_year).
-                n_forcing = self._forcing_nsteps[bkg_idx]
-                sim_n_dt = self._n_dt_per_year
-                step_in_year = step % sim_n_dt
-                # Java mapping: use declared forcing_nsteps_year as temporal resolution
-                n_declared = sp.forcing_nsteps_year
-                forcing_idx = min(
-                    int(step_in_year * n_declared / sim_n_dt),
-                    n_forcing - 1,
-                )
+                # NetCDF mode: map simulation step to forcing frame at the declared
+                # resolution (forcing_nsteps_year), one year or several (forcing_index).
+                forcing_idx = self.forcing_index(bkg_idx, step)
                 # Extract spatial slice at ocean cells: shape (n_ocean,)
                 ocean_y = self._ocean_ys
                 ocean_x = self._ocean_xs

@@ -6,6 +6,7 @@ from external forcing (NetCDF or uniform) and regenerates each timestep.
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -114,6 +115,11 @@ class ResourceState:
         )
         self._forcing_data: xr.Dataset | None = None
         self._n_forcing_steps: int = 0
+        # Time mapping of the forcing file (_set_time_mapping): one year unless the declared
+        # steps per year say the file holds several.
+        self._declared_nsteps_year: int | None = None
+        self._records_per_year: int = 0
+        self._multi_year: bool = False
         self._forcing_var_names: list[str] = []
         self._varname_keys: list[str] = []
         self._uniform_biomass: NDArray[np.float64] = np.zeros(
@@ -185,7 +191,8 @@ class ResourceState:
             )
             self._forcing_var_names.append(name)
 
-        # Load NetCDF forcing
+        # Load NetCDF forcing (the declared steps per year decide whether it holds several years)
+        self._declared_nsteps_year = self._declared_steps_per_year([])
         self._load_netcdf(cfg.get("ltl.netcdf.file", ""))
 
         # Check for uniform biomass fallback
@@ -262,10 +269,13 @@ class ResourceState:
                     f"species.biomass.file.sp{fi}", ""
                 )
 
-        # Temporal resolution from config
+        # Temporal resolution from config: the global key, else the resources' own keys when they
+        # agree (the 4.4 form, species.biomass.nsteps.year.spN). It decides whether a longer file
+        # holds several years (_set_time_mapping); the file's frame count is set on loading.
         self._n_forcing_steps = int(
             cfg.get("species.biomass.nsteps.year", str(self._n_forcing_steps))
         )
+        self._declared_nsteps_year = self._declared_steps_per_year(resource_indices)
 
         # Load NetCDF forcing
         self._load_netcdf(nc_file)
@@ -278,6 +288,42 @@ class ResourceState:
                         f"{key} = {rs.var_name!r} is not a variable of the forcing file "
                         f"(variables: {', '.join(map(str, self._forcing_data.data_vars))})"
                     )
+
+    def _declared_steps_per_year(self, resource_indices: list[int]) -> int | None:
+        """The declared ``species.biomass.nsteps.year``: the global key, else the resources' own
+        ``.spN`` keys (``resource_indices``) when they agree; ``None`` when nothing usable is
+        declared, and the file is then one year at its own resolution, as before. Both loaders
+        (``ltl.*`` and ``species.type``) resolve it, so they read a longer file alike."""
+        cfg = self.config
+        declared = cfg.get("species.biomass.nsteps.year", "").strip()
+        if not declared:
+            own = {
+                cfg[f"species.biomass.nsteps.year.sp{fi}"].strip()
+                for fi in resource_indices
+                if cfg.get(f"species.biomass.nsteps.year.sp{fi}", "").strip()
+            }
+            if len(own) == 1:
+                declared = own.pop()
+            elif len(own) > 1:
+                warnings.warn(
+                    "the resources declare different species.biomass.nsteps.year.spN "
+                    f"({', '.join(sorted(own))}) for one forcing file: each file is read as one "
+                    "year at its own resolution.",
+                    UserWarning,
+                    stacklevel=4,
+                )
+        if not declared:
+            return None
+        value = int(declared)
+        if value <= 0:
+            warnings.warn(
+                f"species.biomass.nsteps.year = {declared} is not a positive number of steps: it "
+                "is not used, and the resource forcing is read as one year at its own resolution.",
+                UserWarning,
+                stacklevel=4,
+            )
+            return None
+        return value
 
     def _resolve_data_file(self, file_key: str) -> Path | None:
         """Resolve a data file path against multiple search directories."""
@@ -296,6 +342,63 @@ class ResourceState:
             self._forcing_data = open_dataset_safe(path)
             first_var = next(iter(self._forcing_data.data_vars))
             self._n_forcing_steps = self._forcing_data[first_var].shape[0]
+            self._set_time_mapping(path)
+
+    def _set_time_mapping(self, path: object) -> None:
+        """Whether the loaded file holds one year or several.
+
+        The declared ``species.biomass.nsteps.year`` decides, as Java's ``ForcingFile`` lets it: a
+        file of k x declared frames (k >= 2, declared dividing ndtperyear) is k years, read by year.
+        A file of the declared count, or any file when nothing is declared, is one year at the
+        file's own resolution, as before. A count that disagrees otherwise is read as before and
+        warns that the declared value is not used. A multi-year file shorter than the run starts
+        again from its first year (as Java does) and warns once.
+        """
+        n_dt = int(self.config.get("simulation.time.ndtperyear", "24"))
+        n, declared = self._n_forcing_steps, self._declared_nsteps_year
+        self._records_per_year = n
+        self._multi_year = False
+        if declared is None or n == declared:
+            return
+        if n > declared and n % declared == 0 and n_dt % declared == 0:
+            self._records_per_year = declared
+            self._multi_year = True
+            k = n // declared
+            n_year = int(self.config.get("simulation.time.nyear", "0") or 0)
+            if 1 < k < n_year:
+                warnings.warn(
+                    f"Resource forcing {path} holds {k} years of frames for a {n_year}-year run: "
+                    f"from year {k + 1} on it is read again from its first year (as Java does).",
+                    UserWarning,
+                    stacklevel=4,
+                )
+            return
+        if n > declared and n % declared == 0:  # whole years, but at a step ndt cannot follow
+            why = (
+                f"{n} frames are {n // declared} years of {declared} steps, but {declared} does "
+                f"not divide simulation.time.ndtperyear={n_dt}"
+            )
+        else:
+            why = f"{n} frames (neither {declared} nor a multiple of it)"
+        warnings.warn(
+            f"species.biomass.nsteps.year = {declared}, but the resource forcing {path} has "
+            f"{why}: it is read as one year of {n} steps, as before, and the declared value is "
+            "not used.",
+            UserWarning,
+            stacklevel=4,
+        )
+
+    def forcing_index(self, step: int) -> int:
+        """The forcing frame read at simulation ``step`` (also used by the C# bundle builder).
+
+        Several years (``_set_time_mapping``): Java's rule, ``(step / (ndt / nsteps.year)) %
+        frames``. One year: the frame of the step within the year at the file's resolution.
+        """
+        n_dt = int(self.config.get("simulation.time.ndtperyear", "24"))
+        n = self._n_forcing_steps
+        if self._multi_year:
+            return (step // (n_dt // self._records_per_year)) % n
+        return min(int((step % n_dt) * n / n_dt), n - 1)
 
     def update(self, step: int) -> None:
         """Set resource biomass for the given simulation timestep toward its carrying capacity K.
@@ -312,7 +415,6 @@ class ResourceState:
         if self.n_resources == 0:
             return
 
-        n_dt_per_year = int(self.config.get("simulation.time.ndtperyear", "24"))
         grid = self.grid
 
         for i in range(self.n_resources):
@@ -328,11 +430,8 @@ class ResourceState:
             # Carrying capacity K for this resource (the value the reset would assign)
             k_row = np.zeros(grid.ny * grid.nx, dtype=np.float64)
             if self._forcing_data is not None and rsc.forcing_var in self._forcing_data:
-                # Map simulation timestep to forcing timestep
-                # Forcing has _n_forcing_steps per year, simulation has n_dt_per_year
-                step_in_year = step % n_dt_per_year
-                forcing_idx = int(step_in_year * self._n_forcing_steps / n_dt_per_year)
-                forcing_idx = min(forcing_idx, self._n_forcing_steps - 1)
+                # Map simulation timestep to forcing frame (one year, or several: forcing_index)
+                forcing_idx = self.forcing_index(step)
 
                 # Get spatial data for this timestep
                 data = self._forcing_data[rsc.forcing_var].isel(time=forcing_idx).values
