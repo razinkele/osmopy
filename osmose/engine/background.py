@@ -84,10 +84,19 @@ def _holds_several_years(
                 stacklevel=4,
             )
         return True
+    if n_frames % declared == 0:  # whole years, but at a step ndtperyear cannot follow
+        why = (
+            f"{n_frames // declared} years of {declared} steps (species.biomass.nsteps.year), but "
+            f"{declared} does not divide simulation.time.ndtperyear={n_dt_per_year}"
+        )
+    else:
+        why = (
+            f"more than its {declared} steps a year (species.biomass.nsteps.year) but not a "
+            "whole number of years"
+        )
     warnings.warn(
-        f"Background forcing {path} for {name!r} has {n_frames} frames, more than its "
-        f"{declared} steps a year (species.biomass.nsteps.year) but not a whole number of years: "
-        f"it is read as one year, as before, and frames past the first {declared} are not read.",
+        f"Background forcing {path} for {name!r} has {n_frames} frames, {why}: it is read as "
+        f"one year, as before, and frames past the first {declared} are not read.",
         UserWarning,
         stacklevel=4,
     )

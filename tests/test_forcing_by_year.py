@@ -81,7 +81,7 @@ def test_two_year_file_is_read_by_year(tmp_path, which):
 
 
 @pytest.mark.parametrize("which", list(LOADERS))
-@pytest.mark.parametrize("n_frames", [12, 36])
+@pytest.mark.parametrize("n_frames", [0, 12, 36])
 def test_frame_count_not_a_whole_number_of_years_is_refused(tmp_path, which, n_frames):
     load, cfg = LOADERS[which]
     with pytest.raises(ValueError, match=rf"{n_frames} frame.*ndtperyear={NDT}.*multiple"):
@@ -299,6 +299,62 @@ def test_ltl_frame_count_disagreeing_with_the_declared_value_reads_as_before_and
     ]
 
 
+def test_ltl_whole_years_at_a_step_ndtperyear_cannot_follow_read_as_before_and_say_why(tmp_path):
+    # 20 frames are two years of 10 steps, but 10 does not divide 24: one year, as before
+    with pytest.warns(
+        UserWarning, match=r"20 frames are 2 years of 10 steps.*does not divide.*=24"
+    ):
+        _, rs = _resources(tmp_path, 20, declared="10")
+    assert [rs.forcing_index(s) for s in range(NDT)] == [int(s * 20 / NDT) for s in range(NDT)]
+
+
+@pytest.mark.parametrize("declared", ["0", "-24"])
+def test_ltl_nonpositive_declaration_is_not_used_and_warns(tmp_path, declared):
+    with pytest.warns(UserWarning, match=rf"nsteps.year = {declared} is not a positive"):
+        _, rs = _resources(tmp_path, 2 * NDT, declared=declared)
+    assert [rs.forcing_index(s) for s in range(NDT)] == [2 * s for s in range(NDT)]  # as before
+
+
+def _legacy_ltl(d: Path, n_frames: int, declared: str | None):
+    """The legacy ``ltl.*`` resource path: one resource, frame k holding k + 1 everywhere."""
+    from osmose.engine.grid import Grid
+    from osmose.engine.resources import ResourceState
+
+    nc = d / f"legacy_{n_frames}.nc"
+    xr.Dataset(
+        {
+            "Plankton": (
+                ["time", "y", "x"],
+                np.broadcast_to(
+                    np.arange(1.0, n_frames + 1.0)[:, None, None], (n_frames, 3, 3)
+                ).copy(),
+            )
+        }
+    ).to_netcdf(nc)
+    cfg = {
+        "simulation.nresource": "1",
+        "simulation.time.ndtperyear": str(NDT),
+        "simulation.time.nyear": "2",
+        "ltl.name.rsc0": "Plankton",
+        "ltl.accessibility2fish.rsc0": "0.5",
+        "ltl.netcdf.file": str(nc),
+    }
+    if declared is not None:
+        cfg["species.biomass.nsteps.year"] = declared
+    return ResourceState(config=cfg, grid=Grid.from_dimensions(ny=3, nx=3))
+
+
+def test_ltl_legacy_keys_read_a_declared_two_year_file_by_year(tmp_path):
+    rs = _legacy_ltl(tmp_path, 2 * NDT, "24")
+    assert [rs.forcing_index(s) for s in range(2 * NDT)] == list(range(2 * NDT))
+    rs.update(step=30)  # year 2, step 6: frame 30 holds 31, times accessibility 0.5
+    np.testing.assert_allclose(rs.biomass[0, 0], 31.0 * 0.5)
+    rs.close()
+    rs = _legacy_ltl(tmp_path, 2 * NDT, None)  # nothing declared: one finer year, as before
+    assert [rs.forcing_index(s) for s in range(NDT)] == [2 * s for s in range(NDT)]
+    rs.close()
+
+
 def test_ltl_two_year_file_in_a_longer_run_warns_once(tmp_path):
     with pytest.warns(UserWarning, match=r"2 years.*5-year run.*first year") as record:
         _, rs = _resources(tmp_path, 2 * NDT, declared="24", nyear=5)
@@ -419,6 +475,14 @@ def test_background_frames_not_a_whole_number_of_years_read_as_before_and_warn(t
         _, bs = _background(tmp_path, 30, declared="24")
     assert [bs.forcing_index(0, s) for s in range(2 * NDT)] == [
         _old_rule(s, 24, 30) for s in range(2 * NDT)
+    ]
+
+
+def test_background_whole_years_at_a_step_ndtperyear_cannot_follow_say_why(tmp_path):
+    with pytest.warns(UserWarning, match=r"20 frames, 2 years of 10 steps.*does not divide.*=24"):
+        _, bs = _background(tmp_path, 20, declared="10")
+    assert [bs.forcing_index(0, s) for s in range(2 * NDT)] == [
+        _old_rule(s, 10, 20) for s in range(2 * NDT)
     ]
 
 

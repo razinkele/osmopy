@@ -191,7 +191,8 @@ class ResourceState:
             )
             self._forcing_var_names.append(name)
 
-        # Load NetCDF forcing
+        # Load NetCDF forcing (the declared steps per year decide whether it holds several years)
+        self._declared_nsteps_year = self._declared_steps_per_year([])
         self._load_netcdf(cfg.get("ltl.netcdf.file", ""))
 
         # Check for uniform biomass fallback
@@ -274,7 +275,27 @@ class ResourceState:
         self._n_forcing_steps = int(
             cfg.get("species.biomass.nsteps.year", str(self._n_forcing_steps))
         )
-        declared = cfg.get("species.biomass.nsteps.year", "")
+        self._declared_nsteps_year = self._declared_steps_per_year(resource_indices)
+
+        # Load NetCDF forcing
+        self._load_netcdf(nc_file)
+        # A variable named by species.biomass.varname must be in the file: Java fails on it
+        # too, and silently falling back to a uniform biomass would hide the typo.
+        if self._forcing_data is not None:
+            for rs, key in zip(self.species, self._varname_keys, strict=True):
+                if rs.var_name and rs.var_name not in self._forcing_data:
+                    raise ValueError(
+                        f"{key} = {rs.var_name!r} is not a variable of the forcing file "
+                        f"(variables: {', '.join(map(str, self._forcing_data.data_vars))})"
+                    )
+
+    def _declared_steps_per_year(self, resource_indices: list[int]) -> int | None:
+        """The declared ``species.biomass.nsteps.year``: the global key, else the resources' own
+        ``.spN`` keys (``resource_indices``) when they agree; ``None`` when nothing usable is
+        declared, and the file is then one year at its own resolution, as before. Both loaders
+        (``ltl.*`` and ``species.type``) resolve it, so they read a longer file alike."""
+        cfg = self.config
+        declared = cfg.get("species.biomass.nsteps.year", "").strip()
         if not declared:
             own = {
                 cfg[f"species.biomass.nsteps.year.sp{fi}"].strip()
@@ -289,21 +310,20 @@ class ResourceState:
                     f"({', '.join(sorted(own))}) for one forcing file: each file is read as one "
                     "year at its own resolution.",
                     UserWarning,
-                    stacklevel=3,
+                    stacklevel=4,
                 )
-        self._declared_nsteps_year = int(declared) if declared else None
-
-        # Load NetCDF forcing
-        self._load_netcdf(nc_file)
-        # A variable named by species.biomass.varname must be in the file: Java fails on it
-        # too, and silently falling back to a uniform biomass would hide the typo.
-        if self._forcing_data is not None:
-            for rs, key in zip(self.species, self._varname_keys, strict=True):
-                if rs.var_name and rs.var_name not in self._forcing_data:
-                    raise ValueError(
-                        f"{key} = {rs.var_name!r} is not a variable of the forcing file "
-                        f"(variables: {', '.join(map(str, self._forcing_data.data_vars))})"
-                    )
+        if not declared:
+            return None
+        value = int(declared)
+        if value <= 0:
+            warnings.warn(
+                f"species.biomass.nsteps.year = {declared} is not a positive number of steps: it "
+                "is not used, and the resource forcing is read as one year at its own resolution.",
+                UserWarning,
+                stacklevel=4,
+            )
+            return None
+        return value
 
     def _resolve_data_file(self, file_key: str) -> Path | None:
         """Resolve a data file path against multiple search directories."""
@@ -353,10 +373,17 @@ class ResourceState:
                     stacklevel=4,
                 )
             return
+        if n > declared and n % declared == 0:  # whole years, but at a step ndt cannot follow
+            why = (
+                f"{n} frames are {n // declared} years of {declared} steps, but {declared} does "
+                f"not divide simulation.time.ndtperyear={n_dt}"
+            )
+        else:
+            why = f"{n} frames (neither {declared} nor a multiple of it)"
         warnings.warn(
-            f"species.biomass.nsteps.year = {declared}, but the resource forcing {path} has {n} "
-            f"frames (neither {declared} nor a multiple of it): it is read as one year of {n} "
-            "steps, as before, and the declared value is not used.",
+            f"species.biomass.nsteps.year = {declared}, but the resource forcing {path} has "
+            f"{why}: it is read as one year of {n} steps, as before, and the declared value is "
+            "not used.",
             UserWarning,
             stacklevel=4,
         )
