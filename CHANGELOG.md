@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.62.0] - 2026-12-09
+
+### Features
+
+- **engine:** background-species biomass read by year (5914143)
+- **engine:** plankton (LTL) forcing read by year when its steps per year are declared (6af0ba8)
+- **engine:** oxygen and temperature forcing read by year (45615de)
+
+### Bug Fixes
+
+- **engine:** review round on forcing by year (empty files, nonpositive declarations, legacy LTL keys, warnings) (8cee043)
+
+### Other
+
+- Merge pull request #511 from razinkele/feat/forcing-by-year (c012d06)
+
 ## [1.61.0] - 2026-12-08
 
 ### Features
