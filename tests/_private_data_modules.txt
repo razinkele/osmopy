@@ -15,6 +15,7 @@ test_baltic_ev_fixture_bioen.py
 test_baltic_fine_config.py
 test_baltic_fishery_matrices.py
 test_baltic_fleet_maps.py
+test_baltic_lagoons_model.py
 test_baltic_ltl_coverage.py
 test_baltic_mixed_fleets_config.py
 test_baltic_movement_maps.py
