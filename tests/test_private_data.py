@@ -27,7 +27,9 @@ def test_list_demos_shows_baltic_models_with_the_data(monkeypatch):
     from osmose import demo, private_data
 
     monkeypatch.setattr(private_data, "baltic_data_available", lambda: True)
-    assert {"baltic", "baltic_2026_11", "baltic_spatial"} <= set(demo.list_demos())
+    assert {"baltic", "baltic_2026_11", "baltic_spatial", "baltic_lagoons"} <= set(
+        demo.list_demos()
+    )
 
 
 def test_dependent_module_list_names_real_test_files():

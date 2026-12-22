@@ -1,6 +1,6 @@
 # Private data (Baltic Sea, Curonian Lagoon)
 
-The inputs of the Baltic models (`data/baltic`, `baltic_2026_11`, `baltic_spatial`, `baltic_ev`,
+The inputs of the Baltic models (`data/baltic`, `baltic_2026_11`, `baltic_spatial`, `baltic_lagoons`, `baltic_ev`,
 `baltic-fine`, `baltic_rv`) and the Curonian Lagoon material are **not public**. They live in a
 private repository and reach a checkout as a git submodule at `data/private`. The old paths
 (`data/baltic` and so on) are symlinks into it, so code and configs keep their paths.

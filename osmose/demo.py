@@ -118,6 +118,7 @@ def list_demos() -> list[str]:
         "eec_full",
         "baltic_2026_11",
         "baltic_spatial",
+        "baltic_lagoons",
         "baltic",
         "bay_of_biscay",
         "eec",
@@ -200,6 +201,18 @@ DEMO_INFO: dict[str, dict[str, str]] = {
         "together. Compare with the November 2026 model, which fishes every species with its own "
         "fleet over its whole range. The info button gives the full description.",
     },
+    "baltic_lagoons": {
+        "title": "Baltic Sea with the Curonian Lagoon (experimental)",
+        "region": "Baltic Sea, ICES SD 22–32, with the Curonian Lagoon",
+        "species": "12 focal species (the 9 Baltic ones + lagoon pikeperch, lagoon perch, bream)",
+        "resources": "6 LTL + 3 background groups (grey seal, cormorant, lagoon forage fish)",
+        "engine": "Python",
+        "summary": "Experimental: the spatial mixed-fleet Baltic model with the Curonian Lagoon "
+        "added as one grid cell, three lagoon fish stocks whose older fish move to the coast in "
+        "summer, and young smelt held in the lagoon in spring. The lagoon stocks are not yet "
+        "fitted, so use it to look at the lagoon's maps and movements, not its numbers. A 71-year "
+        "run (1954–2024) on the Python engine. The info button gives the details.",
+    },
     "minimal": {
         "title": "Minimal",
         "region": "Toy configuration",
@@ -237,6 +250,7 @@ DEMO_DATA_DIR: dict[str, str] = {
     "benguela": "benguela",
     "baltic_2026_11": "baltic_2026_11",
     "baltic_spatial": "baltic_spatial",
+    "baltic_lagoons": "baltic_lagoons",
 }
 
 
@@ -265,6 +279,7 @@ def osmose_demo(scenario: str, output_dir: Path) -> dict:
         "baltic": _generate_baltic,
         "baltic_2026_11": _generate_baltic_2026_11,
         "baltic_spatial": _generate_baltic_spatial,
+        "baltic_lagoons": _generate_baltic_lagoons,
         "bay_of_biscay": _generate_bay_of_biscay,
         "eec": _generate_eec,
         "eec_full": _generate_eec_full,
@@ -306,6 +321,11 @@ def _generate_baltic(output_dir: Path, subdir: str = "baltic") -> dict:
 def _generate_baltic_spatial(output_dir: Path) -> dict:
     """The Baltic with HELCOM fleet geography and mixed gear fleets (data/baltic_spatial)."""
     return _generate_baltic(output_dir, subdir="baltic_spatial")
+
+
+def _generate_baltic_lagoons(output_dir: Path) -> dict:
+    """The spatial Baltic with the Curonian Lagoon, experimental (data/baltic_lagoons)."""
+    return _generate_baltic(output_dir, subdir="baltic_lagoons")
 
 
 def _generate_baltic_2026_11(output_dir: Path) -> dict:
