@@ -27,7 +27,9 @@ def read(folder: Path) -> dict[str, str]:
 
 
 def inputs_outside(folder: Path) -> list[str]:
-    """Every value naming a .nc or .csv file that is absolute or missing from ``folder``."""
+    """Every value naming a .nc or .csv file that is absolute, missing, or resolves outside
+    ``folder`` (a relative path such as ``../x.csv``)."""
+    root = folder.resolve()
     bad = []
     for k, v in read(folder).items():
         if k.startswith("_"):
@@ -36,7 +38,8 @@ def inputs_outside(folder: Path) -> list[str]:
             part = part.strip()
             if part.endswith((".nc", ".csv")):
                 p = Path(part)
-                if p.is_absolute() or not (folder / p).is_file():
+                target = (folder / p).resolve()
+                if p.is_absolute() or not target.is_file() or not target.is_relative_to(root):
                     bad.append(f"{k} = {part}")
     return bad
 
