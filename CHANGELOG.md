@@ -4,6 +4,25 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.63.0] - 2026-12-22
+
+### Features
+
+- **demo:** list the Baltic model with the Curonian Lagoon (baltic_lagoons, experimental) (7bd685e)
+
+### Chores
+
+- **data:** private data pointer for the baltic_lagoons model (d568881)
+
+### Other
+
+- Merge pull request #514 from razinkele/feat/baltic-lagoons-model (54bc2b4)
+- README (1ce020c)
+
+### Tests
+
+- **baltic_lagoons:** an input path that resolves outside the model folder fails the folder test (0f7d2e3)
+
 ## [1.62.0] - 2026-12-09
 
 ### Features
