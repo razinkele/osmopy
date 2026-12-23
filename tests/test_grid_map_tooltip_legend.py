@@ -569,8 +569,9 @@ def test_the_eec_plankton_fields_show_several_colours_on_any_time_step(variable,
 
 
 def test_the_page_builds_its_overlay_and_legend_through_these_functions():
-    # What the page does with them is checked in a browser (test_e2e_grid_tooltip_legend.py),
-    # which CI does not run: this only holds that the page still calls them.
+    # What the page does with them is checked in a browser (test_e2e_grid_tooltip_legend.py), in
+    # CI's browser-tests job, which is advisory and runs only on PRs that touch the app. This
+    # test runs with the unit suite on every PR, and only holds that the page still calls them.
     from ui.pages.grid import grid_server
 
     source = inspect.getsource(grid_server)
