@@ -13,12 +13,16 @@ from shiny_deckgl import (  # type: ignore[import-untyped]
     PALETTE_CHLOROPHYLL,
     PALETTE_OCEAN,
     PALETTE_THERMAL,
-    PALETTE_VIRIDIS,
     color_range,
 )
 
+#: The viridis ramp of the map pages. Not shiny_deckgl's PALETTE_VIRIDIS: that one ends in a
+#: sixth stop 18 RGB units from the fifth, so with seven bins the top two could not be told
+#: apart on the map or in the legend.
+VIRIDIS = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]]
+
 PALETTES: dict[str, list[list[int]]] = {
-    "viridis": PALETTE_VIRIDIS,
+    "viridis": VIRIDIS,
     "ocean": PALETTE_OCEAN,
     "chlorophyll": PALETTE_CHLOROPHYLL,
     "thermal": PALETTE_THERMAL,
@@ -67,7 +71,7 @@ def bin_colors(
     if edges is None:
         edges = bin_edges(np.asarray(values, dtype=float), scale, n_bins)
     k = edges.size - 1
-    colors = [[*c[:3], ALPHA] for c in color_range(k, PALETTES.get(palette, PALETTE_VIRIDIS))]
+    colors = [[*c[:3], ALPHA] for c in color_range(k, PALETTES.get(palette, VIRIDIS))]
     vals = np.asarray(values, dtype=float)
     idx = np.clip(np.searchsorted(edges, vals, side="right") - 1, 0, k - 1)
     idx = np.where(np.isfinite(vals), idx, -1)

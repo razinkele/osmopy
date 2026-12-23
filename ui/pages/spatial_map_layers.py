@@ -9,6 +9,7 @@ from __future__ import annotations
 import numpy as np
 from shiny_deckgl import data_filter_extension, polygon_layer  # type: ignore[import-untyped]
 
+from ui.pages.grid_common import row_col_tip
 from ui.pages.grid_helpers import _zoom_for_span
 from ui.pages.grid_map_layers import DEFAULT_VIEW_STATE
 
@@ -37,8 +38,9 @@ def binned_cells(
 ) -> list[dict]:
     """One square polygon per cell with a bin (``cell_bin >= 0``), on a regular grid.
 
-    ``value`` keeps full precision because the map's GPU filter reads it; ``label`` is for the
-    tooltip.
+    ``value`` keeps full precision because the map's GPU filter reads it; ``tip`` is the
+    tooltip's text. ``row`` and ``col`` index the slice, and a click puts them in the page's cell
+    picker.
     """
     ny, nx = values.shape
     dlat = abs(float(lat[1] - lat[0])) if ny > 1 else 1.0
@@ -62,9 +64,9 @@ def binned_cells(
                     ],
                     "fill": colors[b],
                     "value": v,
-                    "label": f"{v:.4g}",
                     "row": r,
                     "col": c,
+                    "tip": row_col_tip(r, c, v),
                 }
             )
     return cells

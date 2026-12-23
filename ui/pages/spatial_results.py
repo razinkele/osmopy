@@ -25,6 +25,7 @@ from osmose.spatial_series import cell_timeseries_from_dataset, spatial_slice_2d
 from ui.components.collapsible import collapsible_card_header, expand_tab
 from ui.components.live_figure import live_plotly
 from ui.components.renderer_badge import renderer_badge
+from ui.pages.grid_common import CELL_TOOLTIP
 from ui.pages.grid_helpers import (
     make_legend,
     make_spatial_map,
@@ -155,10 +156,7 @@ def spatial_results_ui():
             "bearing": 0,
         },
         style=CARTO_POSITRON,
-        tooltip={
-            "html": "({properties.row}, {properties.col})<br>Value: {properties.label}",
-            "style": {"fontSize": "12px"},
-        },
+        tooltip={"html": CELL_TOOLTIP, "style": {"fontSize": "12px"}},
         controls=[],
     )
 

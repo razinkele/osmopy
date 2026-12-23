@@ -37,7 +37,7 @@ def test_binned_cells_draw_only_binned_cells_as_squares_on_the_grid_spacing():
     assert first["fill"] == [10, 20, 30, 200]
     assert first["value"] == 2.5
     assert cells[1]["value"] == pytest.approx(1.23456)  # full precision for the filter
-    assert cells[1]["label"] == "1.235"
+    assert cells[1]["tip"] == "Row 1, col 0 \u2014 value 1.235"  # four digits for the reader
     assert cells[1]["fill"] == [40, 50, 60, 200]
 
 

@@ -35,6 +35,7 @@ from osmose.maps.builder import (
 )
 from ui.components.collapsible import collapsible_card_header, expand_tab
 from ui.components.renderer_badge import renderer_badge
+from ui.pages.grid_common import CELL_TOOLTIP, value_tip
 from ui.pages.grid_helpers import (
     _find_config_file,
     _zoom_for_span,
@@ -99,12 +100,44 @@ def _polygon_paint_value(mode: str, paint_value: float) -> float:
     return -99.0 if mode == "mask" else paint_value
 
 
+def value_cells(arr: np.ndarray, grid: GridSpec) -> list[dict]:
+    """One cell per painted (non-zero, non-land) cell of ``arr``, coloured by its value.
+
+    Rows count from the grid's upper edge, as on the Domain page, so ``tip`` names a cell as
+    that page does.
+    """
+    rs, cs = np.where((arr != 0) & (arr != -99))
+    if len(rs) == 0:
+        return []
+    vals = arr[rs, cs]
+    vmin, vmax = float(vals.min()), float(vals.max())
+    vrange = vmax - vmin if vmax != vmin else 1.0
+    cells = []
+    for i in range(len(rs)):
+        r, c = int(rs[i]), int(cs[i])
+        v = float(vals[i])
+        t = (v - vmin) / vrange
+        r_ch = int(np.clip(68 + 187 * t * t, 0, 255))
+        g_ch = int(np.clip(1 + 209 * t, 0, 255))
+        b_ch = int(np.clip(84 + 86 * t - 170 * t * t, 0, 255))
+        a_ch = int(np.clip(150 + 80 * t, 0, 255))
+        cells.append(
+            {
+                "polygon": grid.cell_polygon(r, c),
+                "value": v,
+                "fill": [r_ch, g_ch, b_ch, a_ch],
+                "tip": value_tip(r, c, v),
+            }
+        )
+    return cells
+
+
 def map_builder_ui():
     builder_map = MapWidget(
         f"{_MAP_ID}",
         view_state=_DEFAULT_VIEW_STATE,
         style=CARTO_POSITRON,
-        tooltip={"html": "Value: {properties.value}", "style": {"fontSize": "12px"}},
+        tooltip={"html": CELL_TOOLTIP, "style": {"fontSize": "12px"}},
         controls=[],
     )
 
@@ -362,29 +395,9 @@ def map_builder_server(input, output, session, state: AppState):
 
     def _value_cells_layer(mg: MapGrid, grid: GridSpec) -> dict | None:
         """Value-colored cells layer for painted (non-zero, non-land) cells."""
-        arr = mg.array
-        rs, cs = np.where((arr != 0) & (arr != -99))
-        if len(rs) == 0:
+        cells = value_cells(mg.array, grid)
+        if not cells:
             return None
-        vals = arr[rs, cs]
-        vmin, vmax = float(vals.min()), float(vals.max())
-        vrange = vmax - vmin if vmax != vmin else 1.0
-        cells = []
-        for i in range(len(rs)):
-            r, c = int(rs[i]), int(cs[i])
-            v = float(vals[i])
-            t = (v - vmin) / vrange
-            r_ch = int(np.clip(68 + 187 * t * t, 0, 255))
-            g_ch = int(np.clip(1 + 209 * t, 0, 255))
-            b_ch = int(np.clip(84 + 86 * t - 170 * t * t, 0, 255))
-            a_ch = int(np.clip(150 + 80 * t, 0, 255))
-            cells.append(
-                {
-                    "polygon": grid.cell_polygon(r, c),
-                    "value": v,
-                    "fill": [r_ch, g_ch, b_ch, a_ch],
-                }
-            )
         return polygon_layer(
             "mb-value-cells",
             data=cells,

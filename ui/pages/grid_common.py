@@ -13,8 +13,9 @@ from osmose.logging import setup_logging
 _log = setup_logging("osmose.grid.helpers")
 
 
-#: The Domain map's tooltip template. shiny_deckgl fills ``{field}`` from the hovered cell (a
-#: missing field renders as nothing, with no error), so every cell the map draws carries ``tip``.
+#: The tooltip template of every map page (Domain, Spatial Results, Map Viewer, Map Builder).
+#: shiny_deckgl fills ``{field}`` from the hovered cell (a missing field renders as nothing, with
+#: no error), so every cell a map draws carries ``tip``.
 CELL_TOOLTIP = "{tip}"
 
 
@@ -26,6 +27,15 @@ def cell_tip(row: int, col: int, what: str) -> str:
 def value_tip(row: int, col: int, value: float) -> str:
     """The tooltip text of a cell that shows a value (an overlay or movement-map cell)."""
     return cell_tip(row, col, f"value {value:.4g}")
+
+
+def row_col_tip(row: int, col: int, value: float) -> str:
+    """The tooltip text of a cell numbered by its file's own rows and columns.
+
+    For a map whose rows are an output file's latitude index (Spatial Results): that index is
+    not known to be the grid's row, so the text does not call the pair a grid cell.
+    """
+    return f"Row {row}, col {col} \u2014 value {value:.4g}"
 
 
 def position_tip(lat: float, lon: float, value: float) -> str:
