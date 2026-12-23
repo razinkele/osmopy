@@ -222,13 +222,15 @@ def test_a_netcdf_overlay_has_several_colours_and_one_legend_for_all_time_steps(
     assert drawn <= {row["colour"] for row in first}
 
     # Another time step: other values on the map, the same legend.
-    before = page.evaluate(_LAYER_DATA, "grid-overlay")[0]["value"]
+    # The new step is on the map once any cell's value differs: one cell may hold the same
+    # value on both steps.
+    before = [cell["value"] for cell in page.evaluate(_LAYER_DATA, "grid-overlay")]
     page.evaluate("() => Shiny.setInputValue('nc_time_step', 8)")
     page.wait_for_function(
         """(before) => {
             const layers = window.__deckgl_instances['grid_map'].lastLayers;
             const cells = layers.find(l => l.id === 'grid-overlay')?.data;
-            return !!cells && cells[0].value !== before;
+            return !!cells && cells.some((cell, i) => cell.value !== before[i]);
         }""",
         arg=before,
         timeout=_OVERLAY_TIMEOUT,

@@ -355,48 +355,47 @@ def _drawn(data: np.ndarray, ocean_mask: np.ndarray | None) -> np.ndarray:
     return drawn
 
 
-#: How many time steps of a variable its colour classes are worked out from, at most.
-_CLASS_STEPS = 24
-
-
 def nc_overlay_classes(
     file_path: Path, var_name: str | None = None, ocean_mask: np.ndarray | None = None
 ) -> tuple[ValueClass, ...]:
-    """The colour classes of a NetCDF variable, from the values it draws over its time steps.
+    """The colour classes of a NetCDF variable, from the values it draws on all its time steps.
 
     One set of classes for the variable, so that a value keeps its colour from one time step
-    to the next. They come from the cells the map draws (``ocean_mask`` as in
-    ``load_netcdf_overlay``), over up to ``_CLASS_STEPS`` evenly spaced steps: a range taken
-    over the whole file would be set by land cells and by the season of the highest values,
-    and would leave an ordinary step in one colour.
+    to the next. They share out the values of the cells the map draws (``ocean_mask`` as in
+    ``load_netcdf_overlay``): classes spread evenly over the file's range would be set by land
+    cells and by the season of the highest values, and would leave an ordinary step in one
+    colour. Every step counts, so no step holds a value the classes lack.
 
     Worked out once per file, variable and mask: the map is redrawn on every animation step.
-    Empty when the file cannot be read; the overlay then takes its classes from the cells drawn.
+    The read is the one ``load_netcdf_overlay`` makes on each redraw (the whole variable).
+    Empty when the file cannot be read; the overlay then takes its classes from the cells drawn,
+    and the file is read again the next time.
     """
-    if ocean_mask is None:
-        return _nc_overlay_classes(str(file_path), var_name, None, b"")
-    mask = np.ascontiguousarray(ocean_mask, dtype=bool)
-    return _nc_overlay_classes(str(file_path), var_name, mask.shape, mask.tobytes())
+    mask_shape, mask_bytes = None, b""
+    if ocean_mask is not None:
+        mask = np.ascontiguousarray(ocean_mask, dtype=bool)
+        mask_shape, mask_bytes = mask.shape, mask.tobytes()
+    try:
+        return _nc_overlay_classes(str(file_path), var_name, mask_shape, mask_bytes)
+    except (OSError, KeyError, ValueError, IndexError) as exc:
+        _log.warning("Failed to work out the colour classes of %s: %s", file_path, exc)
+        return ()
 
 
 @lru_cache(maxsize=32)
 def _nc_overlay_classes(
     file_path_str: str, var_name: str | None, mask_shape: tuple[int, ...] | None, mask_bytes: bytes
 ) -> tuple[ValueClass, ...]:
+    # Raises where the file cannot be read: lru_cache keeps a result, not an error.
     mask = None
     if mask_shape is not None:
         mask = np.frombuffer(mask_bytes, dtype=bool).reshape(mask_shape)
-    try:
-        with xr.open_dataset(Path(file_path_str)) as ds:
-            frames = _overlay_frames(ds, var_name)
-        if frames is None:
-            return ()
-        steps = np.linspace(0, len(frames) - 1, min(len(frames), _CLASS_STEPS)).astype(int)
-        sample = frames[np.unique(steps)].astype(float)
-        return tuple(value_classes(sample[_drawn(sample, mask)]))
-    except (OSError, KeyError, ValueError, IndexError) as exc:
-        _log.warning("Failed to work out the colour classes of %s: %s", file_path_str, exc)
+    with xr.open_dataset(Path(file_path_str)) as ds:
+        frames = _overlay_frames(ds, var_name)
+    if frames is None:
         return ()
+    values = frames.astype(float)
+    return tuple(value_classes(values[_drawn(values, mask)]))
 
 
 @lru_cache(maxsize=16)

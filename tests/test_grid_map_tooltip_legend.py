@@ -536,6 +536,38 @@ def test_a_netcdf_variables_classes_are_worked_out_once_not_on_every_time_step(t
     assert first and nc_overlay_classes(path, "phyto", ocean.copy()) is first
 
 
+def test_a_file_that_could_not_be_read_is_read_again_the_next_time(tmp_path):
+    # A failed read must not be remembered: the variable would have no classes for the rest of
+    # the session, and each time step would be drawn with classes of its own.
+    from ui.pages.grid_overlays import nc_overlay_classes
+
+    path = tmp_path / "late.nc"
+    assert nc_overlay_classes(path, "phyto") == ()
+    _seasonal(tmp_path, name="late.nc")
+    assert len(nc_overlay_classes(path, "phyto")) == 7
+
+
+def test_a_value_only_one_time_step_holds_has_its_class_on_every_step(tmp_path):
+    # A long file of a few values. Classes taken from some of the steps miss a value that only
+    # another step holds; that step is then drawn with classes of its own, where a value it
+    # shares with the rest (here 2) has another colour.
+    from ui.pages.grid_overlays import nc_overlay_classes
+
+    frames = np.ones((25, NY, NX))
+    frames[:, 0, :] = 2.0
+    frames[23, 1, :] = 3.0
+    path = _nc_overlay(tmp_path, frames)
+    classes = nc_overlay_classes(path, "phyto")
+    colour_of_2 = set()
+    for step in (0, 23):
+        cells = load_netcdf_overlay(path, var_name="phyto", time_step=step)
+        layer, entries = gml.overlay_layer(cells, "Phyto", classes)
+        assert _labels(entries) == ["1", "2", "3"], f"time step {step}"
+        _assert_the_legend_explains_the_map(layer, entries)
+        colour_of_2 |= {tuple(c["fill"]) for c in layer["data"] if c["value"] == 2.0}
+    assert len(colour_of_2) == 1
+
+
 def test_values_the_given_classes_do_not_hold_get_classes_of_their_own():
     from ui.pages.grid_classes import value_classes
 
