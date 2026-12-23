@@ -74,16 +74,28 @@ def test_no_active_movement_maps_give_nothing():
     assert movement_layers({}, frozenset()) == ([], [])
 
 
-def test_overlay_layer_uses_the_cells_own_fill():
-    cells = [{"polygon": [[0, 0], [0, 1], [1, 1]], "fill": [9, 9, 9, 255]}]
-    layer, entry = overlay_layer(cells, "Temperature", [0, 170, 180])
+def test_overlay_layer_colours_by_class_and_leaves_the_loaded_cells_alone():
+    poly = [[0, 0], [0, 1], [1, 1]]
+    cells = [
+        {"polygon": poly, "value": 2.0, "fill": [9, 9, 9, 255]},
+        {"polygon": poly, "value": 5.0, "fill": [9, 9, 9, 255]},
+    ]
+    layer, entries = overlay_layer(cells, "Temperature")
     assert layer["id"] == "grid-overlay"
     assert layer["getFillColor"] == "@@=d.fill"
     assert layer["getPolygon"] == "@@=d.polygon"
     assert layer["pickable"] is True
-    assert entry == {
-        "layer_id": "grid-overlay",
-        "label": "Temperature",
-        "color": [0, 170, 180],
-        "shape": "rect",
-    }
+    low, high = (c["fill"] for c in layer["data"])
+    assert low != high
+    # The loaders' cells are shared (the movement cache keeps them): colour copies, not them.
+    assert [c["fill"] for c in cells] == [[9, 9, 9, 255], [9, 9, 9, 255]]
+    assert entries == [
+        {
+            "layer_id": "grid-overlay",
+            "label": "Temperature",
+            "shape": "gradient",
+            "colors": [low[:3], high[:3]],
+        },
+        {"label": "2", "color": low[:3], "shape": "rect"},
+        {"label": "5", "color": high[:3], "shape": "rect"},
+    ]

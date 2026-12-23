@@ -11,10 +11,13 @@ import pandas as pd
 import xarray as xr
 
 from osmose.logging import setup_logging
+from ui.pages.grid_classes import ValueClass, value_classes
 from ui.pages.grid_common import (
     CellOverlay,
     _compute_half_extents,
     _read_csv_auto_sep,
+    position_tip,
+    value_tip,
 )
 
 _log = setup_logging("osmose.grid.helpers")
@@ -150,6 +153,9 @@ def load_csv_overlay(
                 ],
                 "value": float(valid_vals[i]),
                 "fill": rgba[i].tolist(),
+                "row": int(r_idxs[i]),
+                "col": int(c_idxs[i]),
+                "tip": value_tip(int(r_idxs[i]), int(c_idxs[i]), float(valid_vals[i])),
             }
             for i in range(len(valid_vals))
         ]
@@ -203,28 +209,11 @@ def load_netcdf_overlay(
     """
     try:
         with xr.open_dataset(file_path) as ds:
-            # --- Select variable ---
-            if var_name and var_name in ds.data_vars:
-                sel_var = var_name
-            else:
-                sel_var = next(
-                    (vn for vn in ds.data_vars if len(ds[vn].dims) >= 2),
-                    None,
-                )
-            if not sel_var:
+            # --- Select the variable and its time step (clamped to the steps there are) ---
+            frames = _overlay_frames(ds, var_name)
+            if frames is None or len(frames) == 0:
                 return None
-
-            da = ds[sel_var]
-
-            # --- Slice time dimension if present ---
-            has_time = len(da.dims) > 2 and str(da.dims[0]).lower() in _NC_TIME_DIM_NAMES
-            if has_time:
-                t_idx = max(0, min(time_step, da.shape[0] - 1))
-                data_vals = da.values[t_idx]
-            elif da.values.ndim > 2:
-                data_vals = da.values[0]
-            else:
-                data_vals = da.values
+            data_vals = frames[max(0, min(time_step, len(frames) - 1))]
 
             # --- Resolve lat/lon arrays (try several common names) ---
             _LAT_NAMES = (var_lat, "lat", "latitude", "nav_lat", "LAT", "Latitude")
@@ -261,16 +250,7 @@ def load_netcdf_overlay(
         polys_list = polys.tolist()
 
         # --- Colour scaling (computed only over valid cells to avoid NaN cast warnings) ---
-        valid_mask = ~np.isnan(data_f)
-        if ocean_mask is not None:
-            if ocean_mask.shape == data_f.shape:
-                valid_mask &= ocean_mask.astype(bool)
-            else:
-                _log.warning(
-                    "Overlay mask shape %s does not match NC data shape %s; ignoring mask",
-                    ocean_mask.shape,
-                    data_f.shape,
-                )
+        valid_mask = _drawn(data_f, ocean_mask)
         valid_vals = data_f[valid_mask]
         if len(valid_vals) == 0:
             return None
@@ -289,13 +269,20 @@ def load_netcdf_overlay(
         a_ch = np.where(lo, 120.0 + s_lo * 40, 160.0 + s_hi * 40)
         rgba_valid = np.stack([r_ch, g_ch, b_ch, a_ch], axis=-1).astype(np.uint8)
 
+        # No row or column here: the file's own indices need not be the grid's (a file stored
+        # south-first has its rows mirrored on a grid numbered north-first). The tooltip gives
+        # the position; grid_map_layers.name_by_grid_cell names the grid cell where there is one.
         cells = []
         for i, (r_idx, c_idx) in enumerate(zip(*np.where(valid_mask))):
+            value = float(valid_vals[i])
             cells.append(
                 {
                     "polygon": polys_list[r_idx][c_idx],
-                    "value": float(valid_vals[i]),
+                    "value": value,
                     "fill": rgba_valid[i].tolist(),
+                    "tip": position_tip(
+                        float(lat_2d[r_idx, c_idx]), float(lon_2d[r_idx, c_idx]), value
+                    ),
                 }
             )
         return cells if cells else None
@@ -331,6 +318,85 @@ _NC_COORD_NAMES: frozenset[str] = frozenset(
 _NC_TIME_DIM_NAMES: frozenset[str] = frozenset(
     {"time", "t", "year", "month", "step", "date", "ntime"}
 )
+
+
+def _overlay_frames(ds: xr.Dataset, var_name: str | None) -> np.ndarray | None:
+    """The variable an overlay shows, one map per time step: ``var_name``, else the first map."""
+    if var_name and var_name in ds.data_vars:
+        sel_var = var_name
+    else:
+        sel_var = next((vn for vn in ds.data_vars if len(ds[vn].dims) >= 2), None)
+    if not sel_var:
+        return None
+    da = ds[sel_var]
+    values = da.values
+    if len(da.dims) > 2 and str(da.dims[0]).lower() in _NC_TIME_DIM_NAMES:
+        return values
+    # No time dimension: the one map there is (the first, where a leading dimension is not time)
+    return values[:1] if values.ndim > 2 else values[np.newaxis]
+
+
+def _drawn(data: np.ndarray, ocean_mask: np.ndarray | None) -> np.ndarray:
+    """Which cells the map draws, of one (y, x) map or of each map of a (step, y, x) stack.
+
+    A cell holding NaN is not drawn, nor is a land cell of ``ocean_mask``. A mask of another
+    shape than the maps is ignored, with a warning.
+    """
+    drawn = ~np.isnan(data)
+    if ocean_mask is not None:
+        if ocean_mask.shape == data.shape[-2:]:
+            drawn &= ocean_mask.astype(bool)
+        else:
+            _log.warning(
+                "Overlay mask shape %s does not match NC data shape %s; ignoring mask",
+                ocean_mask.shape,
+                data.shape[-2:],
+            )
+    return drawn
+
+
+#: How many time steps of a variable its colour classes are worked out from, at most.
+_CLASS_STEPS = 24
+
+
+def nc_overlay_classes(
+    file_path: Path, var_name: str | None = None, ocean_mask: np.ndarray | None = None
+) -> tuple[ValueClass, ...]:
+    """The colour classes of a NetCDF variable, from the values it draws over its time steps.
+
+    One set of classes for the variable, so that a value keeps its colour from one time step
+    to the next. They come from the cells the map draws (``ocean_mask`` as in
+    ``load_netcdf_overlay``), over up to ``_CLASS_STEPS`` evenly spaced steps: a range taken
+    over the whole file would be set by land cells and by the season of the highest values,
+    and would leave an ordinary step in one colour.
+
+    Worked out once per file, variable and mask: the map is redrawn on every animation step.
+    Empty when the file cannot be read; the overlay then takes its classes from the cells drawn.
+    """
+    if ocean_mask is None:
+        return _nc_overlay_classes(str(file_path), var_name, None, b"")
+    mask = np.ascontiguousarray(ocean_mask, dtype=bool)
+    return _nc_overlay_classes(str(file_path), var_name, mask.shape, mask.tobytes())
+
+
+@lru_cache(maxsize=32)
+def _nc_overlay_classes(
+    file_path_str: str, var_name: str | None, mask_shape: tuple[int, ...] | None, mask_bytes: bytes
+) -> tuple[ValueClass, ...]:
+    mask = None
+    if mask_shape is not None:
+        mask = np.frombuffer(mask_bytes, dtype=bool).reshape(mask_shape)
+    try:
+        with xr.open_dataset(Path(file_path_str)) as ds:
+            frames = _overlay_frames(ds, var_name)
+        if frames is None:
+            return ()
+        steps = np.linspace(0, len(frames) - 1, min(len(frames), _CLASS_STEPS)).astype(int)
+        sample = frames[np.unique(steps)].astype(float)
+        return tuple(value_classes(sample[_drawn(sample, mask)]))
+    except (OSError, KeyError, ValueError, IndexError) as exc:
+        _log.warning("Failed to work out the colour classes of %s: %s", file_path_str, exc)
+        return ()
 
 
 @lru_cache(maxsize=16)
