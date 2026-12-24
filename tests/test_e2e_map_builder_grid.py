@@ -129,9 +129,10 @@ def test_the_first_opening_jumps_to_the_grid_and_does_not_glide(page: Page, app:
     """The map is on the grid from the moment it exists; no move is under way at any time.
 
     The map is created when the page is first shown, and the page's layout makes it taller a
-    moment later (815 px, then 1025 px after about 0.3 s in this window). A glide to the grid still
-    under way at that resize ended half of the change off the grid's centre, one degree south
-    here, on most openings but not all: so the test holds the cause, not only the outcome.
+    moment later (815 px, then 1025 px in this window; 8 ms to 1.2 s later in six recorded
+    openings). A glide to the grid still under way at that resize ended one degree south of the
+    grid's centre here, on most openings but not all: so the test holds the cause, not only the
+    outcome.
     """
     page.add_init_script(_RECORD)
     _open(page, app)
@@ -175,15 +176,19 @@ def test_a_save_keeps_the_painted_cells_the_grid_and_the_view(page: Page, app: S
 
 
 def test_another_model_replaces_the_grid_and_what_was_painted(page: Page, app: ShinyAppProc):
+    cleared = page.locator(".shiny-notification", has_text="was cleared")
     _open(page, app)
     _load_example(page, "bay_of_biscay")
+    expect(cleared).to_have_count(0)  # nothing was painted: nothing to say
     _open_map_builder(page)
     _wait(page, "the Map Builder drew no grid", "s.ocean > 0")
     _paint_the_middle_cell(page)
     _wait(page, "the click painted nothing", "s.painted === 1")
 
-    # A model whose grid the Map Builder cannot edit (a NetCDF grid): nothing of the old one stays.
+    # A model whose grid the Map Builder cannot edit (a NetCDF grid): nothing of the old one stays,
+    # and the reader is told that the painted map is gone.
     _load_example(page, "eec_full")
+    expect(cleared).to_be_visible(timeout=_TIMEOUT)
     _open_map_builder(page)
     _wait(
         page,

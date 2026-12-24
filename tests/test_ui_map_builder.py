@@ -114,6 +114,31 @@ def test_a_mask_read_as_text_is_no_mask_for_the_editor(tmp_path):
     assert [layer["id"] for layer in layers] == ["grid-extent", "grid-ocean"]
 
 
+def test_the_page_reads_the_mask_file_in_one_place():
+    """Every reader of the mask on the page gets it as numbers: the loader is called once."""
+    import inspect
+
+    import ui.pages.map_builder as page
+
+    assert inspect.getsource(page).count("load_mask(") == 1
+
+
+def test_only_a_map_with_a_painted_cell_holds_work():
+    """Sea and land alone are a blank map: replacing it loses nothing."""
+    import numpy as np
+
+    from osmose.maps.builder import MapGrid
+    from ui.pages.map_builder import holds_work, usable_grid
+
+    grid = usable_grid(_GRID_3X2)
+    assert grid is not None
+    blank = MapGrid.blank(grid, base_mask=np.array([[0.0, 0.0, -99.0], [0.0, 0.0, 0.0]]))
+    assert not holds_work(None)
+    assert not holds_work(blank)
+    blank.apply_cells([(1, 1)], 0.5)
+    assert holds_work(blank)
+
+
 def test_numbers_written_as_text_are_a_mask_for_the_editor():
     """Only a mask that cannot be read as numbers is set aside."""
     import numpy as np

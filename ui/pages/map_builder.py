@@ -175,6 +175,21 @@ def numeric_mask(mask: np.ndarray | None) -> np.ndarray | None:
         return None
 
 
+def read_mask(cfg: dict[str, str], cfg_dir: Path | None) -> np.ndarray | None:
+    """The land mask of ``cfg`` as numbers; None when it names none or it cannot be read so.
+
+    The page's one reader of the mask file: what it keeps as its mask is numbers or nothing.
+    """
+    as_loaded = load_mask(cfg, config_dir=cfg_dir)
+    mask = numeric_mask(as_loaded)
+    if as_loaded is not None and mask is None:
+        _log.warning(
+            "The mask %s is not numbers: the Map Builder draws the grid without it.",
+            cfg.get("grid.mask.file"),
+        )
+    return mask
+
+
 def editing_surface(
     cfg: dict[str, str], cfg_dir: Path | None
 ) -> tuple[GridSpec, np.ndarray | None] | None:
@@ -185,14 +200,14 @@ def editing_surface(
     grid = usable_grid(cfg)
     if grid is None:
         return None
-    as_loaded = load_mask(cfg, config_dir=cfg_dir)
-    mask = numeric_mask(as_loaded)
-    if as_loaded is not None and mask is None:
-        _log.warning(
-            "The mask %s is not numbers: the Map Builder draws the grid without it.",
-            cfg.get("grid.mask.file"),
-        )
-    return grid, mask
+    return grid, read_mask(cfg, cfg_dir)
+
+
+def holds_work(mg: MapGrid | None) -> bool:
+    """Whether a map being edited has a painted cell: one that is neither plain sea nor land."""
+    if mg is None:
+        return False
+    return bool(np.any((mg.array != 0) & (mg.array != -99)))
 
 
 def editor_mask(mask: np.ndarray | None, grid: GridSpec) -> np.ndarray | None:
@@ -318,7 +333,7 @@ def map_builder_server(input, output, session, state: AppState):
         with reactive.isolate():
             cfg = state.config.get()
             cfg_dir = state.config_dir.get()
-        mask = load_mask(cfg, config_dir=cfg_dir)
+        mask = read_mask(cfg or {}, cfg_dir)
         base_mask.set(mask)
         grid_array.set(MapGrid.blank(grid, base_mask=mask))
         staged.set(None)
@@ -447,7 +462,7 @@ def map_builder_server(input, output, session, state: AppState):
             ui.notification_show(f"Failed to load map {rel}: {exc}", type="error")
             return
         # Re-derive base mask so the editor reflects the active config's land cells.
-        base_mask.set(load_mask(cfg, config_dir=cfg_dir))
+        base_mask.set(read_mask(cfg or {}, cfg_dir))
         grid_array.set(mg)
         staged.set(None)
         dirty.set(dirty.get() + 1)
@@ -478,6 +493,13 @@ def map_builder_server(input, output, session, state: AppState):
         surface = editing_surface(cfg, cfg_dir)
         if not same_surface(surface, drawn["surface"]):
             with reactive.isolate():
+                if holds_work(grid_array.get()):
+                    # The painted cells belong to the grid that was shown; say that they go.
+                    ui.notification_show(
+                        "The grid changed: the map being painted in the Map Builder was cleared.",
+                        type="warning",
+                        duration=10,
+                    )
                 staged.set(None)
                 if surface is None:
                     base_mask.set(None)
