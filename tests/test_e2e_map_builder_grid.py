@@ -204,3 +204,93 @@ def test_another_model_replaces_the_grid_and_what_was_painted(page: Page, app: S
     assert shown["ocean"] + shown["land"] == _BOB_CELLS
     assert shown["painted"] == 0
     assert _on_the_grid(shown), shown
+
+
+# Polygons the draw control holds, finished ones only: while a polygon is being drawn the control
+# holds it too, with no corners yet.
+_POLYGONS = """
+(m) => (window.__deckgl_instances?.[m]?.draw?.getAll().features ?? [])
+    .filter(f => (f.geometry?.coordinates?.[0]?.length ?? 0) >= 4).length
+"""
+_DRAW_MODE = "(m) => window.__deckgl_instances?.[m]?.draw?.getMode() ?? null"
+
+
+def _draw_a_triangle(page: Page) -> None:
+    """Three corners around the middle of the map, clicked as a reader does.
+
+    The second click on the last corner closes the polygon.
+    """
+    if page.evaluate(_DRAW_MODE, "mb_map") != "draw_polygon":
+        page.locator("#mb_map .mapbox-gl-draw_polygon").click()
+    box = page.locator("#mb_map").bounding_box()
+    assert box
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    for dx, dy in ((-60, -40), (60, -40)):
+        page.mouse.click(x + dx, y + dy)
+        page.wait_for_timeout(200)
+    page.mouse.dblclick(x, y + 50)
+
+
+def _polygons_on_the_map(page: Page, count: int, what: str) -> None:
+    try:
+        page.wait_for_function(f"(m) => ({_POLYGONS})(m) === {count}", arg="mb_map", timeout=10_000)
+    except PlaywrightTimeoutError:
+        raise AssertionError(
+            f"{what}: {page.evaluate(_POLYGONS, 'mb_map')} polygon(s) on the map"
+        ) from None
+
+
+def test_a_drawn_polygon_goes_with_the_grid_it_was_drawn_on(page: Page, app: ShinyAppProc):
+    """A polygon waiting to be applied is dropped with its grid: in the app and on the map.
+
+    Left on the map, it would stay drawn with nothing said about it, and be applied to the next
+    grid together with the next polygon drawn.
+    """
+    staged = page.locator("#mb_staged_indicator")
+    _open(page, app)
+    _load_example(page, "bay_of_biscay")
+    _open_map_builder(page)
+    _wait(page, "the Map Builder drew no grid", "s.ocean > 0")
+    _draw_a_triangle(page)
+    expect(staged).to_contain_text("1 polygon(s) staged", timeout=_TIMEOUT)
+    _polygons_on_the_map(page, 1, "the triangle was not drawn")
+
+    _load_example(page, "eec_full")
+    _open_map_builder(page)
+    _wait(page, "the first model's grid is still drawn", "s.ocean === 0 && s.extent === 0")
+    expect(staged).not_to_contain_text("staged", timeout=_TIMEOUT)
+    _polygons_on_the_map(page, 0, "the polygon of the grid that went is still there")
+
+    # On the grid that comes back, a polygon drawn is one polygon.
+    _load_example(page, "bay_of_biscay")
+    _open_map_builder(page)
+    _wait(page, "the grid did not come back", "s.ocean > 0")
+    _draw_a_triangle(page)
+    expect(staged).to_contain_text("1 polygon(s) staged", timeout=_TIMEOUT)
+    _polygons_on_the_map(page, 1, "one triangle was drawn")
+
+
+def test_a_polygon_can_be_drawn_at_once_after_the_grid_changed(page: Page, app: ShinyAppProc):
+    """With the polygon tool chosen, the map takes a polygon on a new grid without more ado.
+
+    The grid can change while the draw control waits for a first corner; clearing the control
+    must not leave it waiting for corners of a polygon it no longer holds.
+    """
+    staged = page.locator("#mb_staged_indicator")
+    _open(page, app)
+    _load_example(page, "bay_of_biscay")
+    _open_map_builder(page)
+    _wait(page, "the Map Builder drew no grid", "s.ocean > 0")
+    assert page.evaluate(_DRAW_MODE, "mb_map") == "draw_polygon"
+
+    _load_example(page, "eec_full")
+    _open_map_builder(page)
+    _wait(page, "the first model's grid is still drawn", "s.ocean === 0 && s.extent === 0")
+    _load_example(page, "bay_of_biscay")
+    _open_map_builder(page)
+    _wait(page, "the grid did not come back", "s.ocean > 0")
+    assert page.evaluate(_DRAW_MODE, "mb_map") == "draw_polygon"
+
+    _draw_a_triangle(page)
+    expect(staged).to_contain_text("1 polygon(s) staged", timeout=_TIMEOUT)
+    _polygons_on_the_map(page, 1, "the triangle was not drawn")

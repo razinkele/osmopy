@@ -123,8 +123,8 @@ def test_the_page_reads_the_mask_file_in_one_place():
     assert inspect.getsource(page).count("load_mask(") == 1
 
 
-def test_only_a_map_with_a_painted_cell_holds_work():
-    """Sea and land alone are a blank map: replacing it loses nothing."""
+def test_only_a_map_that_differs_from_the_blank_map_of_its_surface_holds_work():
+    """Sea and the mask's own land are a blank map: replacing it loses nothing."""
     import numpy as np
 
     from osmose.maps.builder import MapGrid
@@ -132,11 +132,37 @@ def test_only_a_map_with_a_painted_cell_holds_work():
 
     grid = usable_grid(_GRID_3X2)
     assert grid is not None
-    blank = MapGrid.blank(grid, base_mask=np.array([[0.0, 0.0, -99.0], [0.0, 0.0, 0.0]]))
-    assert not holds_work(None)
-    assert not holds_work(blank)
+    mask = np.array([[0.0, 0.0, -99.0], [0.0, 0.0, 0.0]])
+    blank = MapGrid.blank(grid, base_mask=mask)
+    assert not holds_work(None, (grid, mask))
+    assert not holds_work(blank, (grid, mask))
     blank.apply_cells([(1, 1)], 0.5)
-    assert holds_work(blank)
+    assert holds_work(blank, (grid, mask))
+
+
+def test_land_painted_by_the_reader_is_work():
+    """A cell made land in mask mode holds the land value, and is the reader's work all the same."""
+    import numpy as np
+
+    from osmose.maps.builder import MapGrid
+    from ui.pages.map_builder import holds_work, usable_grid
+
+    grid = usable_grid(_GRID_3X2)
+    assert grid is not None
+    mask = np.array([[0.0, 0.0, -99.0], [0.0, 0.0, 0.0]])
+    painted = MapGrid.blank(grid, base_mask=mask)
+    painted.set_mask([(1, 1)], True)
+    assert painted.array[1, 1] == -99 and np.count_nonzero(painted.array) == 2
+    assert holds_work(painted, (grid, mask))
+
+    # Without a mask, every land cell is the reader's.
+    only_land = MapGrid.blank(grid)
+    assert not holds_work(only_land, (grid, None))
+    only_land.set_mask([(0, 0)], True)
+    assert holds_work(only_land, (grid, None))
+
+    # A map started on a surface that is gone: anything in it is work.
+    assert holds_work(painted, None)
 
 
 def test_numbers_written_as_text_are_a_mask_for_the_editor():
@@ -233,6 +259,49 @@ def test_the_same_grid_with_the_same_land_cells_is_the_same_surface(tmp_path):
     assert first is not again and same_surface(first, again)
     assert same_surface(None, None)
     assert same_surface(editing_surface(_GRID_3X2, None), editing_surface(_GRID_3X2, None))
+
+
+def _surface_with_mask(tmp_path, name: str, rows: str):
+    from ui.pages.map_builder import editing_surface
+
+    folder = tmp_path / name
+    folder.mkdir()
+    return editing_surface(
+        {**_GRID_3X2, "grid.mask.file": "grid/mask.csv"}, _folder_with_mask(folder, rows)
+    )
+
+
+def test_sea_written_with_another_number_is_the_same_surface(tmp_path):
+    """0, 1 and 2 are all sea: the grid drawn and the blank map are the same, cell for cell."""
+    from ui.pages.map_builder import same_surface
+
+    zeros = _surface_with_mask(tmp_path, "zeros", "0;0;-99\n0;0;0\n")
+    ones = _surface_with_mask(tmp_path, "ones", "1;1;-99\n1;1;1\n")
+    twos = _surface_with_mask(tmp_path, "twos", "2;1;-99\n0;2;1\n")
+    assert same_surface(zeros, ones) and same_surface(ones, twos) and same_surface(twos, zeros)
+
+
+def test_no_mask_and_a_mask_without_land_are_the_same_surface(tmp_path):
+    from ui.pages.map_builder import editing_surface, same_surface
+
+    all_sea = _surface_with_mask(tmp_path, "sea", "1;1;1\n1;1;1\n")
+    assert all_sea is not None and all_sea[1] is not None
+    assert same_surface(all_sea, editing_surface(_GRID_3X2, None))
+    assert same_surface(editing_surface(_GRID_3X2, None), all_sea)
+
+
+def test_a_cell_drawn_as_land_is_another_surface(tmp_path):
+    """The grid is drawn with every negative cell as land; a blank map holds only -99 as land.
+
+    Either one changing is a change of what the reader paints on.
+    """
+    from ui.pages.map_builder import same_surface
+
+    first = _surface_with_mask(tmp_path, "first", "0;0;-99\n0;0;0\n")
+    drawn_land = _surface_with_mask(tmp_path, "drawn", "0;0;-99\n-1;0;0\n")
+    other_land_value = _surface_with_mask(tmp_path, "value", "0;0;-1\n0;0;0\n")
+    assert not same_surface(first, drawn_land)
+    assert not same_surface(first, other_land_value)
 
 
 def test_another_grid_or_other_land_cells_are_another_surface(tmp_path):

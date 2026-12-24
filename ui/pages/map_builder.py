@@ -203,11 +203,35 @@ def editing_surface(
     return grid, read_mask(cfg, cfg_dir)
 
 
-def holds_work(mg: MapGrid | None) -> bool:
-    """Whether a map being edited has a painted cell: one that is neither plain sea nor land."""
+def land_of(grid: GridSpec, mask: np.ndarray | None) -> tuple[np.ndarray, np.ndarray]:
+    """The land of an editing surface, as the page uses it: (drawn as land, land in a blank map).
+
+    The grid is drawn with every negative cell of the mask as land, over the part of the mask
+    that lies on the grid (`build_grid_layers`). A blank map holds -99 where the mask does, and
+    no land at all when the mask has another shape than the grid (`MapGrid.blank`). Every other
+    number is sea in both, so the two arrays are all a surface's mask says to the page.
+    """
+    drawn = np.zeros((grid.nlat, grid.nlon), dtype=bool)
+    blank = np.zeros((grid.nlat, grid.nlon), dtype=bool)
+    if mask is not None and mask.ndim == 2:
+        rows, cols = min(mask.shape[0], grid.nlat), min(mask.shape[1], grid.nlon)
+        drawn[:rows, :cols] = mask[:rows, :cols] < 0
+        if mask.shape == blank.shape:
+            blank = mask == -99
+    return drawn, blank
+
+
+def holds_work(mg: MapGrid | None, surface: tuple[GridSpec, np.ndarray | None] | None) -> bool:
+    """Whether a map being edited differs from the blank map of the surface it was started on.
+
+    Land the reader painted counts: it holds the land value, on a cell the mask leaves as sea.
+    """
     if mg is None:
         return False
-    return bool(np.any((mg.array != 0) & (mg.array != -99)))
+    if surface is None:
+        return bool(np.any(mg.array != 0))
+    blank = np.where(land_of(*surface)[1], -99.0, 0.0)
+    return not np.array_equal(mg.array, blank)
 
 
 def editor_mask(mask: np.ndarray | None, grid: GridSpec) -> np.ndarray | None:
@@ -225,15 +249,16 @@ def same_surface(
     one: tuple[GridSpec, np.ndarray | None] | None,
     other: tuple[GridSpec, np.ndarray | None] | None,
 ) -> bool:
-    """Whether two editing surfaces are the same grid with the same land cells."""
+    """Whether two editing surfaces are the same grid with the same land cells.
+
+    The land cells, not the mask's numbers: sea written as 0, 1 or 2 is the same sea, and a mask
+    without land is the same surface as no mask.
+    """
     if one is None or other is None:
         return one is other
-    (grid_a, mask_a), (grid_b, mask_b) = one, other
-    if grid_a != grid_b:
+    if one[0] != other[0]:
         return False
-    if mask_a is None or mask_b is None:
-        return mask_a is mask_b
-    return bool(np.array_equal(mask_a, mask_b, equal_nan=True))
+    return all(np.array_equal(a, b) for a, b in zip(land_of(*one), land_of(*other), strict=True))
 
 
 def map_builder_ui():
@@ -468,6 +493,23 @@ def map_builder_server(input, output, session, state: AppState):
         dirty.set(dirty.get() + 1)
         ui.notification_show(f"Loaded {rel}.", type="message")
 
+    async def _set_draw_for_tool() -> None:
+        """A new draw control with nothing drawn in polygon mode, and none in the other modes.
+
+        The control is replaced, not emptied: emptied while it waits for the first corner of a
+        polygon, it goes on waiting for a polygon it no longer holds, and what is drawn next
+        never arrives.
+        """
+        try:
+            with reactive.isolate():
+                mode = input.tool_mode()
+        except SilentException:
+            return
+        if mode == "polygon":
+            await _map.enable_draw(session, modes=["draw_polygon"], default_mode="draw_polygon")
+        else:
+            await _map.disable_draw(session)
+
     # --- the map and the edit array follow the grid of the active config ----
     # What the map shows and the edit array was made for, and the config values it was read from.
     drawn: dict = {"surface": None, "read_from": None}
@@ -493,7 +535,7 @@ def map_builder_server(input, output, session, state: AppState):
         surface = editing_surface(cfg, cfg_dir)
         if not same_surface(surface, drawn["surface"]):
             with reactive.isolate():
-                if holds_work(grid_array.get()):
+                if holds_work(grid_array.get(), drawn["surface"]):
                     # The painted cells belong to the grid that was shown; say that they go.
                     ui.notification_show(
                         "The grid changed: the map being painted in the Map Builder was cleared.",
@@ -501,6 +543,9 @@ def map_builder_server(input, output, session, state: AppState):
                         duration=10,
                     )
                 staged.set(None)
+                # The polygons drawn on the map go with the staged ones: left there, they would
+                # be applied to the next grid along with the next polygon drawn.
+                await _set_draw_for_tool()
                 if surface is None:
                     base_mask.set(None)
                     grid_array.set(None)
@@ -604,14 +649,7 @@ def map_builder_server(input, output, session, state: AppState):
     @reactive.effect
     @reactive.event(input.tool_mode)
     async def _on_tool_mode():
-        try:
-            mode = input.tool_mode()
-        except SilentException:
-            return
-        if mode == "polygon":
-            await _map.enable_draw(session, modes=["draw_polygon"], default_mode="draw_polygon")
-        else:
-            await _map.disable_draw(session)
+        await _set_draw_for_tool()
 
     # --- single-cell paint via map click (brush/eraser/mask) ---------------
     @reactive.effect
