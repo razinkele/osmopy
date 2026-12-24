@@ -833,7 +833,11 @@ def run_server(input, output, session, state: AppState):
         # Refuse a run that would write nothing or that the selected engine cannot run, with
         # the reason, instead of starting one that can only fail (run_block, run_helpers.py).
         block = run_block(
-            config, engine_mode, input.py_param_overrides() or "", state.jar_path.get()
+            config,
+            engine_mode,
+            input.py_param_overrides() or "",
+            state.jar_path.get(),
+            source_dir=state.config_dir.get(),
         )
         if block:
             run_log.set([block.heading, block.reason])

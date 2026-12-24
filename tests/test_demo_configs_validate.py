@@ -41,6 +41,26 @@ def test_demo_passes_the_ui_validation(demo, tmp_path):
         assert errors == [], f"{demo}: {errors}"
 
 
+@pytest.mark.parametrize("demo", list_demos())
+def test_the_run_gate_starts_every_demo_but_a_maps_only_one(demo, tmp_path):
+    """The validation above needs the demo's folder, and a scenario saved from a demo and loaded
+    again has none. The run gate's own check of the forcing files does not need it."""
+    from ui.pages.run_helpers import run_block
+
+    info = osmose_demo(demo, tmp_path)
+    master = Path(info["config_file"])
+    cfg = dict(OsmoseConfigReader().read(master))
+    with_folder = run_block(cfg, "python", "", "", source_dir=master.parent)
+    by_the_config_alone = run_block(cfg, "python", "", "")
+    if demo in MAPS_ONLY_DEMOS:
+        for block in (with_folder, by_the_config_alone):
+            assert block is not None, f"{demo}: a maps-only model must not start"
+            assert block.status == "Run blocked: forcing files not found"
+    else:
+        assert with_folder is None, f"{demo}: {with_folder}"
+        assert by_the_config_alone is None, f"{demo}: {by_the_config_alone}"
+
+
 # Shipped masters loadable on their own (via the Advanced tab's import, or as a run config).
 # Excluded: baltic-fine's grid, maps and NetCDF files are generated locally, not tracked; a
 # maps-only model's folder is served without its forcing files (checked by the test above).

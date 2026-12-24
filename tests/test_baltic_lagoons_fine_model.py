@@ -1,8 +1,10 @@
 """The baltic_lagoons_fine entry: a MAPS-ONLY model (data/baltic_lagoons_fine_maps, private data).
 
 It is listed so that its grid and its maps can be looked at. It has not been validated by any run,
-and it is served without its forcing files so that it cannot be run here: the app's validation lists those files as
-not found, and the Run page refuses to start on any validation error.
+and it is served without its forcing files so that it cannot be run here: the run gate refuses a
+config whose plankton or background files are not found, however the config was loaded (from the
+list, or as a scenario saved from it), and so does every start on the Calibration page. While the
+folder is known the app's validation lists those files as not found as well.
 
 The checks take the model folder as an argument, so each can be shown to fail on a broken copy.
 """
@@ -10,6 +12,8 @@ The checks take the model folder as an argument, so each can be shown to fail on
 from __future__ import annotations
 
 from pathlib import Path
+
+import pytest
 
 NAME = "baltic_lagoons_fine"
 D = Path(__file__).resolve().parents[1] / "data" / "baltic_lagoons_fine_maps"
@@ -73,7 +77,53 @@ def test_the_validation_fails_and_only_on_the_absent_forcing_files():
     assert all(e.startswith("File not found for 'species.file.sp") for e in errors), errors
 
 
-def test_the_run_page_refuses_it():
+@pytest.mark.parametrize("known", ["folder", "config key", "neither"])
+def test_the_run_gate_refuses_it_however_it_was_loaded(known):
+    """The gate's own check, not the validation: a scenario saved from this model and loaded
+    again has no folder, and the validation then skips the file references."""
+    from ui.pages.run_helpers import run_block
+
+    cfg = dict(read(D))
+    if known == "neither":
+        del cfg["_osmose.config.dir"]
+    block = run_block(cfg, "python", "", "", source_dir=D if known == "folder" else None)
+    assert block is not None
+    assert block.status == "Run blocked: forcing files not found"
+    assert "species.file.sp" in block.reason
+
+
+def absent_forcing_files(folder: Path) -> list[tuple[str, str]]:
+    """The forcing files the run gate judges for this model that are not in ``folder``."""
+    from ui.pages.run_helpers import forcing_files
+
+    return [
+        (key, name) for key, name in forcing_files(read(folder)) if not (folder / name).exists()
+    ]
+
+
+def test_the_plankton_file_and_a_background_file_are_absent():
+    """What keeps the model from running. (One small background file is kept in the folder.)"""
+    from ui.pages.run_helpers import forcing_files
+
+    absent = absent_forcing_files(D)
+    assert forcing_files(read(D))[0] in absent, "the plankton file is in the folder"
+    assert len(absent) >= 2, absent
+
+
+def test_no_absent_forcing_file_is_found_under_another_models_name():
+    """Without a folder the engine looks a file up by its name in every data folder. An absent
+    file named like another model's would be found there, and the gate would not name it."""
+    from ui.pages.run_helpers import forcing_block_reason
+
+    cfg = dict(read(D))
+    del cfg["_osmose.config.dir"]
+    reason = forcing_block_reason(cfg)
+    assert reason is not None
+    for key, name in absent_forcing_files(D):
+        assert f"{key} = {name}" in reason, f"{name} was found in another data folder"
+
+
+def test_the_validation_refuses_it_too_while_the_folder_is_known():
     from ui.pages.run_helpers import validation_log
 
     errors = validation_errors(D)

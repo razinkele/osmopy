@@ -21,7 +21,13 @@ from ui.pages.live_movement_render import (
     live_send_kind,
     live_view_state,
 )
-from ui.pages.run_helpers import RunBlock, run_block, validation_log
+from ui.pages.run_helpers import (
+    RunBlock,
+    forcing_block_reason,
+    forcing_files,
+    run_block,
+    validation_log,
+)
 
 ROOT = Path(__file__).resolve().parents[1]
 _RUN = ROOT / "ui" / "pages" / "run.py"
@@ -86,6 +92,117 @@ def test_the_csharp_check_carries_the_engines_reason(monkeypatch):
     )
     monkeypatch.setattr(helpers, "csharp_block_reason", lambda config, text: None)
     assert run_block({"simulation.time.nyear": "5"}, "csharp", "", "") is None
+
+
+# --- run_block: the biomass forcing files -------------------------------------------------
+#
+# A scenario stores only the config. After loading one, the page knows no folder, and the
+# validation then skips the file references. So whether a run has its plankton and background
+# files is judged from the config and the files themselves, as the engine looks for them.
+
+_EEC_DIR = ROOT / "data" / "eec_full"
+_NOWHERE = "no_such_forcing_file.nc"
+
+
+def _eec() -> dict[str, str]:
+    from osmose.config.reader import OsmoseConfigReader
+
+    return dict(OsmoseConfigReader().read(_EEC_DIR / "eec_all-parameters.csv"))
+
+
+def test_the_public_example_has_its_forcing_files():
+    cfg = _eec()
+    # The engine reads ONE plankton file, the first that a resource names (sp14 of sp14-sp23).
+    # The example's background species is commented out of its master file.
+    assert forcing_files(cfg) == [("species.file.sp14", "eec_ltlbiomassTons.nc")]
+    assert forcing_block_reason(cfg) is None
+    assert run_block(cfg, "python", "", "") is None
+    # With the background species declared, its file (shipped beside the master) is one more.
+    seal = {
+        "species.type.sp55": "background",
+        "species.file.sp55": "eec_backgroundspecies_biomass.nc",
+    }
+    assert forcing_files(cfg | seal)[1:] == [("species.file.sp55", seal["species.file.sp55"])]
+    assert run_block(cfg | seal, "python", "", "") is None
+
+
+@pytest.mark.parametrize("known", ["folder", "config key", "neither"])
+def test_a_plankton_file_that_is_nowhere_blocks_the_run_however_it_was_loaded(known):
+    cfg = _eec() | {"species.file.sp14": _NOWHERE}
+    if known == "neither":
+        del cfg["_osmose.config.dir"]
+    block = run_block(cfg, "python", "", "", source_dir=_EEC_DIR if known == "folder" else None)
+    assert isinstance(block, RunBlock)
+    assert block.heading == "--- RUN BLOCKED (forcing files not found) ---"
+    assert block.status == "Run blocked: forcing files not found"
+    assert f"species.file.sp14 = {_NOWHERE}" in block.reason
+    assert "sp55" not in block.reason  # the background file is there
+
+
+@pytest.mark.parametrize("engine", ["python", "java", "csharp"])
+def test_no_engine_starts_without_the_forcing_files(engine):
+    block = run_block(_eec() | {"species.file.sp14": _NOWHERE}, engine, "", _CURRENT_JAR)
+    assert block is not None and block.status == "Run blocked: forcing files not found"
+
+
+def test_the_start_year_check_comes_before_the_forcing_check():
+    cfg = _eec() | {"species.file.sp14": _NOWHERE, "output.start.year": "999"}
+    block = run_block(cfg, "python", "", "")
+    assert block is not None and "output.start.year" in block.reason
+
+
+def test_a_plankton_file_the_engine_never_opens_cannot_block():
+    assert run_block(_eec() | {"species.file.sp15": _NOWHERE}, "python", "", "") is None
+
+
+def test_a_null_file_key_names_no_file():
+    """``null`` unsets a key. The first resource then names no file, and the next one's is read."""
+    cfg = _eec() | {"species.file.sp14": "null"}
+    assert forcing_files(cfg) == [("species.file.sp15", "eec_ltlbiomassTons.nc")]
+    assert run_block(cfg, "python", "", "") is None
+
+
+def test_the_newer_plankton_key_is_judged_too():
+    cfg = {k: v for k, v in _eec().items() if not k.startswith("species.file.sp")}
+    assert forcing_files(cfg) == []
+    block = run_block(cfg | {"species.biomass.file.sp16": _NOWHERE}, "python", "", "")
+    assert block is not None and f"species.biomass.file.sp16 = {_NOWHERE}" in block.reason
+
+
+def test_the_forcing_check_reads_the_override_box():
+    block = run_block(_eec(), "python", f"species.file.sp14 = {_NOWHERE}", "")
+    assert block is not None and _NOWHERE in block.reason
+
+
+def test_a_background_file_is_judged_unless_a_total_replaces_it():
+    cfg = _BACKGROUND | {"species.file.sp9": _NOWHERE}
+    block = run_block(cfg, "python", "", "")
+    assert block is not None and f"species.file.sp9 = {_NOWHERE}" in block.reason
+    assert run_block(cfg | {"species.biomass.total.sp9": "100"}, "python", "", "") is None
+
+
+def test_the_legacy_plankton_key_is_judged():
+    cfg = {"simulation.time.nyear": "5", "ltl.name.rsc0": "Phyto", "ltl.netcdf.file": _NOWHERE}
+    block = run_block(cfg, "python", "", "")
+    assert block is not None and f"ltl.netcdf.file = {_NOWHERE}" in block.reason
+    assert run_block(cfg | {"ltl.netcdf.file": ""}, "python", "", "") is None
+
+
+def test_the_folder_the_run_uses_is_the_one_searched(tmp_path):
+    """The page's folder if it knows one, else the folder the config itself carries, else by
+    name: the order the run itself uses (``handle_run``)."""
+    (tmp_path / "plankton_here.nc").write_bytes(b"")
+    cfg = {
+        "simulation.time.nyear": "5",
+        "species.type.sp3": "resource",
+        "species.file.sp3": "plankton_here.nc",
+    }
+    assert run_block(cfg, "python", "", "", source_dir=tmp_path) is None
+    assert run_block(cfg | {"_osmose.config.dir": str(tmp_path)}, "python", "", "") is None
+    assert run_block(cfg, "python", "", "") is not None
+    elsewhere = cfg | {"_osmose.config.dir": str(tmp_path / "gone")}
+    assert run_block(elsewhere, "python", "", "") is not None
+    assert run_block(elsewhere, "python", "", "", source_dir=tmp_path) is None
 
 
 # --- validation_log -----------------------------------------------------------------------
@@ -161,6 +278,30 @@ def _function(name: str) -> ast.AST:
 
 def _called(fn: ast.AST) -> set[str]:
     return {ast.unparse(n.func) for n in ast.walk(fn) if isinstance(n, ast.Call)}
+
+
+def test_handle_run_hands_the_gate_the_folder_it_runs_from():
+    gate = [
+        n
+        for n in ast.walk(_function("handle_run"))
+        if isinstance(n, ast.Call) and ast.unparse(n.func) == "run_block"
+    ]
+    assert len(gate) == 1
+    folder = [ast.unparse(k.value) for k in gate[0].keywords if k.arg == "source_dir"]
+    assert folder == ["state.config_dir.get()"]
+
+
+def test_every_calibration_start_checks_the_forcing_files_before_it_stages():
+    """The Calibration page starts engines too (calibration, validation, sensitivity) and has
+    no validation gate of its own."""
+    import re
+
+    src = (ROOT / "ui" / "pages" / "calibration_handlers.py").read_text(encoding="utf-8")
+    checks = [m.start() for m in re.finditer(r"(?<!def )forcing_refused\(", src)]
+    stages = [m.start() for m in re.finditer(r"stage_calibration_config\(", src)]
+    assert len(checks) == len(stages) == 3
+    assert all(c < s for c, s in zip(checks, stages, strict=True))
+    assert all(c > s for c, s in zip(checks[1:], stages, strict=False))
 
 
 def test_handle_run_decides_through_the_helpers():

@@ -108,9 +108,13 @@ def _bundled_data_dir(subdir: str) -> Path | None:
 TEST_ONLY_DEMOS: tuple[str, ...] = ("eec", "minimal")
 
 #: Models listed to be LOOKED AT (grid, maps, parameters), not run: their data folder is served
-#: without the forcing files. The app's validation then reports those files as not found, and the
-#: Run page refuses to start on any validation error. ``tests/test_demo_configs_validate.py``
-#: requires exactly that of each: missing-file errors, and no other error.
+#: without the forcing files. The run gate refuses a config whose plankton or background files
+#: are not found (``forcing_block_reason`` in ``ui/pages/run_helpers.py``), on the Run page and at
+#: every start on the Calibration page, however the config was loaded: a scenario saved from such
+#: a model and loaded again has no folder, and the validation then skips its file references.
+#: While the folder is known, the validation reports those files as not found as well.
+#: ``tests/test_demo_configs_validate.py`` requires both of each: the gate's refusal, and
+#: missing-file errors and no other error from the validation.
 MAPS_ONLY_DEMOS: tuple[str, ...] = ("baltic_lagoons_fine",)
 
 
