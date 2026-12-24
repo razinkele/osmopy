@@ -215,16 +215,17 @@ _POLYGONS = """
 _DRAW_MODE = "(m) => window.__deckgl_instances?.[m]?.draw?.getMode() ?? null"
 
 
-def _draw_a_triangle(page: Page) -> None:
-    """Three corners around the middle of the map, clicked as a reader does.
+def _draw_a_triangle(page: Page, right: int = 0) -> None:
+    """Three corners around the middle of the map (``right`` pixels to its right), clicked as a
+    reader does.
 
     The second click on the last corner closes the polygon.
     """
     if page.evaluate(_DRAW_MODE, "mb_map") != "draw_polygon":
-        page.locator("#mb_map .mapbox-gl-draw_polygon").click()
+        page.locator("#mb_map .mapbox-gl-draw_polygon").click(timeout=5_000)
     box = page.locator("#mb_map").bounding_box()
     assert box
-    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    x, y = box["x"] + box["width"] / 2 + right, box["y"] + box["height"] / 2
     for dx, dy in ((-60, -40), (60, -40)):
         page.mouse.click(x + dx, y + dy)
         page.wait_for_timeout(200)
@@ -294,3 +295,39 @@ def test_a_polygon_can_be_drawn_at_once_after_the_grid_changed(page: Page, app: 
     _draw_a_triangle(page)
     expect(staged).to_contain_text("1 polygon(s) staged", timeout=_TIMEOUT)
     _polygons_on_the_map(page, 1, "the triangle was not drawn")
+
+
+# What lies on top at the middle of a draw button: the button itself, or what covers it.
+_ON_TOP = """
+(selector) => {
+    const button = document.querySelector('#mb_map ' + selector);
+    if (!button) return 'not there';
+    const r = button.getBoundingClientRect();
+    const top = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2);
+    return top === button || button.contains(top) ? 'the button' : top.tagName + '.' + top.className;
+}
+"""
+
+
+def test_the_draw_buttons_are_not_under_another_control(page: Page, app: ShinyAppProc):
+    """The polygon button starts the next polygon, so nothing of the map may lie on it.
+
+    Once the grid is drawn the map has its own buttons too. The draw control is always put in the
+    top left corner, where the fullscreen button was: it covered the polygon button exactly.
+    """
+    staged = page.locator("#mb_staged_indicator")
+    _open(page, app)
+    _load_example(page, "bay_of_biscay")
+    _open_map_builder(page)
+    _wait(page, "the Map Builder drew no grid", "s.ocean > 0")
+    page.wait_for_selector("#mb_map .deck-widget-fullscreen", timeout=_TIMEOUT)
+    for button in (".mapbox-gl-draw_polygon", ".mapbox-gl-draw_trash"):
+        assert page.evaluate(_ON_TOP, button) == "the button", button
+
+    # A reader's second polygon: the first one closes the tool, and the button takes it up again.
+    _draw_a_triangle(page)
+    expect(staged).to_contain_text("1 polygon(s) staged", timeout=_TIMEOUT)
+    assert page.evaluate(_DRAW_MODE, "mb_map") == "simple_select"
+    _draw_a_triangle(page, right=200)
+    expect(staged).to_contain_text("2 polygon(s) staged", timeout=_TIMEOUT)
+    _polygons_on_the_map(page, 2, "two triangles were drawn")

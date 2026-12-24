@@ -630,8 +630,10 @@ def map_builder_server(input, output, session, state: AppState):
         if style != _map.style:
             _map.style = style
             await _map.set_style(session, style)
+        # The top left corner is the draw control's (the map library puts it there, always): a
+        # button of the map's own in that corner lies on the polygon button.
         widgets = [
-            fullscreen_widget(placement="top-left"),
+            fullscreen_widget(placement="top-right"),
             zoom_widget(placement="top-right"),
             compass_widget(placement="top-right"),
             reset_view_widget_for(_view_state(grid)),
