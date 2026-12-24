@@ -304,3 +304,30 @@ def test_the_camera_is_sent_again_for_another_grid_or_a_new_load():
     assert moved == {**view, "zoom": 7}
     reloaded, _ = camera_to_send(key, load=4, view_state=view)
     assert reloaded == view
+
+
+def _parent_of(tag, wanted: str, parent=None):
+    """The tag that holds the element with id ``wanted``, in a tree of htmltools tags."""
+    if getattr(tag, "attrs", {}).get("id") == wanted:
+        return parent
+    for child in getattr(tag, "children", []):
+        found = _parent_of(child, wanted, tag)
+        if found is not None:
+            return found
+    return None
+
+
+def test_the_class_controls_cost_no_room_on_a_map_that_does_not_show_them():
+    """The card lays its children out in a column with a gap between them, so an output that
+    renders nothing still costs a gap: every model's Domain page grew by 16 px (the visual
+    gate saw it). The class controls therefore share one child of the card with the NetCDF
+    controls, which they belong to."""
+    from ui.pages.grid import grid_ui
+
+    page = grid_ui()
+    holder = _parent_of(page, "overlay_class_controls")
+    assert holder is not None
+    assert holder is _parent_of(page, "overlay_nc_controls")
+    assert "card-body" not in str(holder.attrs.get("class", ""))
+    ids = [c.attrs.get("id") for c in holder.children if hasattr(c, "attrs")]
+    assert ids == ["overlay_nc_controls", "overlay_class_controls"]

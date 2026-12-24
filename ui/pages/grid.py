@@ -143,8 +143,12 @@ def grid_ui():
                 ),
                 ui.hr(),
                 ui.output_ui("grid_overlay_selector"),
-                ui.output_ui("overlay_nc_controls"),
-                ui.output_ui("overlay_class_controls"),
+                # One child of the card for both: the card spaces its children 1 rem apart, so
+                # an output of its own would cost that room on a map that shows no classes.
+                ui.div(
+                    ui.output_ui("overlay_nc_controls"),
+                    ui.output_ui("overlay_class_controls"),
+                ),
                 ui.output_ui("movement_controls"),
                 ui.output_ui("grid_fields"),
             ),
@@ -354,7 +358,7 @@ def grid_server(input, output, session, state: AppState):
                 class_="d-flex gap-2",
             ),
             ui.div(note, class_="text-muted small mt-1"),
-            class_="mb-3",
+            class_="mt-3 mb-3",
         )
 
     @render.ui
