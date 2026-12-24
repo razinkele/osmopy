@@ -29,6 +29,8 @@ from shiny.pytest import create_app_fixture
 from shiny.run import ShinyAppProc
 
 from tests._e2e_support import dismiss_changelog_modal
+from tests.test_e2e_map_builder_grid import _on_the_grid, _wait
+from tests.test_e2e_map_pages_tooltip import _cells, _free_cell, _load_example
 
 pytestmark = pytest.mark.e2e
 
@@ -100,3 +102,35 @@ def test_save_zone_map_round_trips_to_notification(page: Page, app: ShinyAppProc
     # A save notification appears (success summary from save_map / wire_map_into_config).
     note = page.locator(".shiny-notification").last
     expect(note).to_be_visible(timeout=_LOAD_TIMEOUT)
+
+
+def test_a_model_on_another_grid_replaces_the_grid_and_what_was_painted(
+    page: Page, app: ShinyAppProc
+):
+    """Baltic (50 x 40 cells), then Bay of Biscay (20 x 20): the map follows the second grid.
+
+    Both grids are regular, so the page stays usable across the change. A cell painted on the
+    first grid belongs to it and must not stay on the map, and the view must move to the second
+    sea. Before the page followed the grid it kept the first model's array for the second.
+    """
+    _load_baltic(page, app)
+    _goto_map_builder(page)
+    first = _wait(page, "the Map Builder drew no grid", "s.ocean > 0")
+    assert first["ocean"] + first["land"] == 50 * 40
+    assert abs(first["lon"] - 20.0) < 0.05 and abs(first["lat"] - 60.0) < 0.05, first
+
+    # Paint one sea cell with the brush (a land cell takes no paint).
+    page.locator("#tool_mode input[value='brush']").click()
+    _, place = _free_cell(page, "mb_map", _cells(page, "mb_map", "grid-ocean"))
+    page.mouse.click(place["x"], place["y"])
+    _wait(page, "the click painted nothing", "s.painted === 1")
+
+    _load_example(page, "bay_of_biscay")
+    _goto_map_builder(page)
+    second = _wait(
+        page,
+        "the second model's grid was not drawn, or the first one's cell stayed",
+        "s.ocean + s.land === 400 && s.painted === 0",
+    )
+    assert second["extent"] == 1
+    assert _on_the_grid(second), second

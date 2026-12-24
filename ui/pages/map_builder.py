@@ -132,6 +132,135 @@ def value_cells(arr: np.ndarray, grid: GridSpec) -> list[dict]:
     return cells
 
 
+#: The config keys an editing surface is read from: the regular grid and its mask file.
+_GRID_KEYS = (
+    "grid.nlon",
+    "grid.nlat",
+    "grid.upleft.lat",
+    "grid.upleft.lon",
+    "grid.lowright.lat",
+    "grid.lowright.lon",
+    "grid.mask.file",
+)
+
+
+def usable_grid(cfg: dict[str, str]) -> GridSpec | None:
+    """The regular lon/lat grid of ``cfg``, or None when it has none a map can be drawn on.
+
+    None for a config without the regular grid's keys (a NetCDF-only grid has no ``grid.nlon``),
+    and for a grid with no cells or no extent.
+    """
+    try:
+        grid = GridSpec.from_config(cfg)
+    except (KeyError, ValueError, TypeError):
+        return None
+    if grid.nlon <= 0 or grid.nlat <= 0:
+        return None
+    if grid.upleft_lat == grid.lowright_lat or grid.upleft_lon == grid.lowright_lon:
+        return None
+    return grid
+
+
+def numeric_mask(mask: np.ndarray | None) -> np.ndarray | None:
+    """``mask`` as numbers, or None when it cannot be read as numbers.
+
+    A mask file with a header row is read as text, and the grid cannot be drawn with it: the
+    drawing compares each cell with a number.
+    """
+    if mask is None:
+        return None
+    try:
+        return np.asarray(mask, dtype=float)
+    except (TypeError, ValueError):
+        return None
+
+
+def read_mask(cfg: dict[str, str], cfg_dir: Path | None) -> np.ndarray | None:
+    """The land mask of ``cfg`` as numbers; None when it names none or it cannot be read so.
+
+    The page's one reader of the mask file: what it keeps as its mask is numbers or nothing.
+    """
+    as_loaded = load_mask(cfg, config_dir=cfg_dir)
+    mask = numeric_mask(as_loaded)
+    if as_loaded is not None and mask is None:
+        _log.warning(
+            "The mask %s is not numbers: the Map Builder draws the grid without it.",
+            cfg.get("grid.mask.file"),
+        )
+    return mask
+
+
+def editing_surface(
+    cfg: dict[str, str], cfg_dir: Path | None
+) -> tuple[GridSpec, np.ndarray | None] | None:
+    """The grid a map of ``cfg`` is drawn on, with its land mask; None when there is no grid.
+
+    The mask is None when the config names none or it cannot be read, as a file or as numbers.
+    """
+    grid = usable_grid(cfg)
+    if grid is None:
+        return None
+    return grid, read_mask(cfg, cfg_dir)
+
+
+def land_of(grid: GridSpec, mask: np.ndarray | None) -> tuple[np.ndarray, np.ndarray]:
+    """The land of an editing surface, as the page uses it: (drawn as land, land in a blank map).
+
+    The grid is drawn with every negative cell of the mask as land, over the part of the mask
+    that lies on the grid (`build_grid_layers`). A blank map holds -99 where the mask does, and
+    no land at all when the mask has another shape than the grid (`MapGrid.blank`). Every other
+    number is sea in both, so the two arrays are all a surface's mask says to the page.
+    """
+    drawn = np.zeros((grid.nlat, grid.nlon), dtype=bool)
+    blank = np.zeros((grid.nlat, grid.nlon), dtype=bool)
+    if mask is not None and mask.ndim == 2:
+        rows, cols = min(mask.shape[0], grid.nlat), min(mask.shape[1], grid.nlon)
+        drawn[:rows, :cols] = mask[:rows, :cols] < 0
+        if mask.shape == blank.shape:
+            blank = mask == -99
+    return drawn, blank
+
+
+def holds_work(mg: MapGrid | None, surface: tuple[GridSpec, np.ndarray | None] | None) -> bool:
+    """Whether a map being edited differs from the blank map of the surface it was started on.
+
+    Land the reader painted counts: it holds the land value, on a cell the mask leaves as sea.
+    """
+    if mg is None:
+        return False
+    if surface is None:
+        return bool(np.any(mg.array != 0))
+    blank = np.where(land_of(*surface)[1], -99.0, 0.0)
+    return not np.array_equal(mg.array, blank)
+
+
+def editor_mask(mask: np.ndarray | None, grid: GridSpec) -> np.ndarray | None:
+    """The land mask for checking a map on ``grid``: None unless it has the grid's shape.
+
+    A mask file can disagree with ``grid.nlon``/``grid.nlat`` (a blank map then ignores it), and
+    the checks compare it with the map cell by cell.
+    """
+    if mask is None or mask.shape != (grid.nlat, grid.nlon):
+        return None
+    return mask
+
+
+def same_surface(
+    one: tuple[GridSpec, np.ndarray | None] | None,
+    other: tuple[GridSpec, np.ndarray | None] | None,
+) -> bool:
+    """Whether two editing surfaces are the same grid with the same land cells.
+
+    The land cells, not the mask's numbers: sea written as 0, 1 or 2 is the same sea, and a mask
+    without land is the same surface as no mask.
+    """
+    if one is None or other is None:
+        return one is other
+    if one[0] != other[0]:
+        return False
+    return all(np.array_equal(a, b) for a, b in zip(land_of(*one), land_of(*other), strict=True))
+
+
 def map_builder_ui():
     builder_map = MapWidget(
         f"{_MAP_ID}",
@@ -207,17 +336,14 @@ def map_builder_server(input, output, session, state: AppState):
     base_mask: reactive.Value[np.ndarray | None] = reactive.Value(None)
     dirty: reactive.Value[int] = reactive.Value(0)
     staged: reactive.Value[dict | None] = reactive.Value(None)
+    # Counts the times the map was redrawn for another grid, so the hint follows the grid shown.
+    shown: reactive.Value[int] = reactive.Value(0)
 
     def _grid_spec() -> GridSpec | None:
         """Build a GridSpec from the active config, or None if no usable grid."""
         with reactive.isolate():
             cfg = state.config.get()
-        if not cfg:
-            return None
-        try:
-            return GridSpec.from_config(cfg)
-        except (KeyError, ValueError, TypeError):
-            return None
+        return usable_grid(cfg or {})
 
     def _paint_value() -> float:
         try:
@@ -232,7 +358,7 @@ def map_builder_server(input, output, session, state: AppState):
         with reactive.isolate():
             cfg = state.config.get()
             cfg_dir = state.config_dir.get()
-        mask = load_mask(cfg, config_dir=cfg_dir)
+        mask = read_mask(cfg or {}, cfg_dir)
         base_mask.set(mask)
         grid_array.set(MapGrid.blank(grid, base_mask=mask))
         staged.set(None)
@@ -241,6 +367,7 @@ def map_builder_server(input, output, session, state: AppState):
     @render.ui
     def mb_hint():
         state.load_trigger.get()
+        shown.get()
         grid = _grid_spec()
         if grid is None:
             return ui.p(
@@ -360,11 +487,79 @@ def map_builder_server(input, output, session, state: AppState):
             ui.notification_show(f"Failed to load map {rel}: {exc}", type="error")
             return
         # Re-derive base mask so the editor reflects the active config's land cells.
-        base_mask.set(load_mask(cfg, config_dir=cfg_dir))
+        base_mask.set(read_mask(cfg or {}, cfg_dir))
         grid_array.set(mg)
         staged.set(None)
         dirty.set(dirty.get() + 1)
         ui.notification_show(f"Loaded {rel}.", type="message")
+
+    async def _set_draw_for_tool() -> None:
+        """A new draw control with nothing drawn in polygon mode, and none in the other modes.
+
+        The control is replaced, not emptied: emptied while it waits for the first corner of a
+        polygon, it goes on waiting for a polygon it no longer holds, and what is drawn next
+        never arrives.
+        """
+        try:
+            with reactive.isolate():
+                mode = input.tool_mode()
+        except SilentException:
+            return
+        if mode == "polygon":
+            await _map.enable_draw(session, modes=["draw_polygon"], default_mode="draw_polygon")
+        else:
+            await _map.disable_draw(session)
+
+    # --- the map and the edit array follow the grid of the active config ----
+    # What the map shows and the edit array was made for, and the config values it was read from.
+    drawn: dict = {"surface": None, "read_from": None}
+
+    @reactive.effect
+    async def _follow_grid():
+        """Draw the grid of the active config and start a blank map on it, when the grid changes.
+
+        The app's ready signal comes once, before a model is loaded, so the grid has to be drawn
+        from here. A load, a save or an edit elsewhere that leaves the grid and its land cells as
+        they were changes nothing: what was painted stays, and so does the reader's view.
+        """
+        cfg = state.config.get() or {}
+        cfg_dir = state.config_dir.get()
+        # The mask file is read again only when something it depends on has changed.
+        read_from = (
+            *(cfg.get(key) for key in _GRID_KEYS),
+            cfg_dir,
+            state.load_trigger.get(),
+        )
+        if read_from == drawn["read_from"]:
+            return
+        surface = editing_surface(cfg, cfg_dir)
+        if not same_surface(surface, drawn["surface"]):
+            with reactive.isolate():
+                if holds_work(grid_array.get(), drawn["surface"]):
+                    # The painted cells belong to the grid that was shown; say that they go.
+                    ui.notification_show(
+                        "The grid changed: the map being painted in the Map Builder was cleared.",
+                        type="warning",
+                        duration=10,
+                    )
+                staged.set(None)
+                # The polygons drawn on the map go with the staged ones: left there, they would
+                # be applied to the next grid along with the next polygon drawn.
+                await _set_draw_for_tool()
+                if surface is None:
+                    base_mask.set(None)
+                    grid_array.set(None)
+                    await _map.update(session, layers=[])
+                else:
+                    grid, mask = surface
+                    base_mask.set(mask)
+                    grid_array.set(MapGrid.blank(grid, base_mask=mask))
+                    # Jump, do not glide: a map on a page not opened yet replays this when the
+                    # page is first shown, and a move still under way while the page is laid
+                    # out ends off the grid's centre.
+                    await _render_full(transition_ms=0)
+                shown.set(shown.get() + 1)
+        drawn["read_from"], drawn["surface"] = read_from, surface
 
     # --- initial render + draw enablement, gated on deckgl_ready -----------
     @reactive.effect
@@ -425,7 +620,7 @@ def map_builder_server(input, output, session, state: AppState):
             layers.append(cells_layer)
         return layers
 
-    async def _render_full() -> None:
+    async def _render_full(transition_ms: int = 600) -> None:
         grid = _grid_spec()
         mg = grid_array.get()
         if grid is None or mg is None:
@@ -435,8 +630,10 @@ def map_builder_server(input, output, session, state: AppState):
         if style != _map.style:
             _map.style = style
             await _map.set_style(session, style)
+        # The top left corner is the draw control's (the map library puts it there, always): a
+        # button of the map's own in that corner lies on the polygon button.
         widgets = [
-            fullscreen_widget(placement="top-left"),
+            fullscreen_widget(placement="top-right"),
             zoom_widget(placement="top-right"),
             compass_widget(placement="top-right"),
             reset_view_widget_for(_view_state(grid)),
@@ -446,7 +643,7 @@ def map_builder_server(input, output, session, state: AppState):
             session,
             layers=_build_layers(mg, grid, is_dark),
             view_state=_view_state(grid),
-            transition_duration=600,
+            transition_duration=transition_ms,
             widgets=widgets,
         )
 
@@ -454,14 +651,7 @@ def map_builder_server(input, output, session, state: AppState):
     @reactive.effect
     @reactive.event(input.tool_mode)
     async def _on_tool_mode():
-        try:
-            mode = input.tool_mode()
-        except SilentException:
-            return
-        if mode == "polygon":
-            await _map.enable_draw(session, modes=["draw_polygon"], default_mode="draw_polygon")
-        else:
-            await _map.disable_draw(session)
+        await _set_draw_for_tool()
 
     # --- single-cell paint via map click (brush/eraser/mask) ---------------
     @reactive.effect
@@ -634,7 +824,7 @@ def map_builder_server(input, output, session, state: AppState):
                 pass
 
         # Validate — warn but DON'T block on the land-overlap warning.
-        problems = validate(mg, grid, map_type=mtype, base_mask=base_mask.get())
+        problems = validate(mg, grid, map_type=mtype, base_mask=editor_mask(base_mask.get(), grid))
         for p in problems:
             ui.notification_show(f"Warning: {p}", type="warning")
 
