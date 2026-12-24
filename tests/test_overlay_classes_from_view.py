@@ -331,3 +331,139 @@ def test_the_class_controls_cost_no_room_on_a_map_that_does_not_show_them():
     assert "card-body" not in str(holder.attrs.get("class", ""))
     ids = [c.attrs.get("id") for c in holder.children if hasattr(c, "attrs")]
     assert ids == ["overlay_nc_controls", "overlay_class_controls"]
+
+
+# ---------------------------------------------------------------------------------------------
+# Review round: the date line written two ways, the camera key, the camera's own message
+# ---------------------------------------------------------------------------------------------
+
+
+def test_a_cell_on_the_date_line_is_in_view_whichever_way_its_longitude_is_written():
+    lat = np.zeros((1, 2))
+    lon = np.array([[180.0, -180.0]])  # one meridian, written both ways
+    reaching_it_from_the_west = {"sw": [170.0, -1.0], "ne": [180.0, 1.0]}
+    starting_at_it = {"sw": [-180.0, -1.0], "ne": [-170.0, 1.0]}
+    assert grid_overlays.cells_in_view(lat, lon, reaching_it_from_the_west).all()
+    assert grid_overlays.cells_in_view(lat, lon, starting_at_it).all()
+    assert grid_overlays.cells_in_view(lat, lon, {"sw": [170.0, -1.0], "ne": [-170.0, 1.0]}).all()
+    short_of_it = {"sw": [170.0, -1.0], "ne": [179.0, 1.0]}
+    assert not grid_overlays.cells_in_view(lat, lon, short_of_it).any()
+
+
+def test_the_camera_is_sent_again_when_the_grids_corners_change_and_its_view_does_not():
+    from ui.pages.grid_helpers import camera_to_send
+    from ui.pages.grid_map_layers import grid_view_state
+
+    before, after = (60.0, 10.0, 50.0, 30.0), (59.0, 10.0, 51.0, 30.0)
+    view = grid_view_state(*before)
+    assert grid_view_state(*after) == view, "the case: other corners, the same centre and zoom"
+    _, key = camera_to_send(None, 1, view, frame=before)
+    send, key_after = camera_to_send(key, 1, view, frame=after)
+    assert send == view and key_after != key
+    send, _ = camera_to_send(key_after, 1, view, frame=after)
+    assert send is None
+
+
+class _Session:
+    """What the map widget asks of a session to send an update."""
+
+    def __init__(self) -> None:
+        self.messages: list[tuple[str, dict]] = []
+        self.routes: dict = {}
+
+    async def send_custom_message(self, name: str, message: dict) -> None:
+        self.messages.append((name, message))
+
+    def dynamic_route(self, name: str, handler) -> str:
+        self.routes[name] = handler
+        return f"session/s/dynamic_route/{name}?w="
+
+
+def _fetched(session: _Session) -> dict:
+    """What the browser gets when it fetches the payload a large update points at."""
+    import json
+
+    (handler,) = session.routes.values()
+    return json.loads(handler(None).body)
+
+
+async def test_the_camera_reaches_the_map_when_a_large_update_is_replaced_before_it_is_fetched():
+    """A large update is a pointer the browser fetches, and the widget serves the LATEST payload
+    there. A redraw sent before the first fetch replaces it: a camera inside it would be lost."""
+    from shiny_deckgl import MapWidget
+
+    from ui.pages.grid_helpers import send_map_update
+
+    widget, session = MapWidget("grid_map"), _Session()
+    widget.http_transport_threshold = 0  # every update takes the path of a large one
+    view = {"longitude": 20.0, "latitude": 55.0, "zoom": 5.0}
+    await send_map_update(widget, session, layers=[{"id": "a"}], widgets=[], camera=view)
+    await send_map_update(widget, session, layers=[{"id": "b"}], widgets=[], camera=None)
+
+    # the browser now fetches twice and gets the second payload both times
+    assert [lyr["id"] for lyr in _fetched(session)["layers"]] == ["b"]
+    assert "viewState" not in _fetched(session)
+    cameras = [m for name, m in session.messages if name == "deck_fly_to"]
+    assert len(cameras) == 1, "the camera has a message of its own, once"
+    assert {k: cameras[0]["viewState"][k] for k in view} == view
+    assert cameras[0]["duration"] == 800
+    assert [name for name, _ in session.messages] == ["deck_fly_to", "deck_update", "deck_update"]
+
+
+async def test_a_redraw_sends_layers_and_no_camera():
+    from shiny_deckgl import MapWidget
+
+    from ui.pages.grid_helpers import send_map_update
+
+    widget, session = MapWidget("grid_map"), _Session()
+    await send_map_update(widget, session, layers=[{"id": "a"}], widgets=[], camera=None)
+    assert [name for name, _ in session.messages] == ["deck_update"]
+    assert "viewState" not in session.messages[0][1]
+
+
+def _calls(nodes) -> set[str]:
+    """The ``name.method`` calls made anywhere under these syntax nodes."""
+    import ast
+
+    return {
+        f"{call.func.value.id}.{call.func.attr}"
+        for node in nodes
+        for call in ast.walk(node)
+        if isinstance(call, ast.Call)
+        and isinstance(call.func, ast.Attribute)
+        and isinstance(call.func.value, ast.Name)
+    }
+
+
+def view_reads_and_the_drawing_branch(source: str) -> tuple[set[str], set[str]]:
+    """(calls made before the map effect asks whether the time step drew a cell, calls made
+    inside that branch), read off the page's source."""
+    import ast
+
+    tree = ast.parse(source)
+    branches = [
+        (body, node)
+        for parent in ast.walk(tree)
+        for body in (getattr(parent, "body", None), getattr(parent, "orelse", None))
+        if isinstance(body, list)
+        for node in body
+        if isinstance(node, ast.If) and isinstance(node.test, ast.Name) and node.test.id == "cells"
+    ]
+    assert len(branches) == 1, "one place asks whether the NetCDF time step drew a cell"
+    body, branch = branches[0]
+    return _calls(body[: body.index(branch)]), _calls([branch])
+
+
+def test_the_class_buttons_are_answered_on_a_time_step_that_draws_no_cell():
+    """A time step may hold no value at all, and then draws no cell. The map effect must have
+    read the view the reader chose, and said whether it gave classes, before it asks whether a
+    cell was drawn: a read inside that branch is no dependency on such a time step, the press
+    of a button redraws nothing, and the note under the buttons says "Working out" for ever.
+
+    Read off the source: only a file with an empty time step, in a browser, would show it."""
+    from pathlib import Path
+
+    source = (Path(__file__).parent.parent / "ui" / "pages" / "grid.py").read_text()
+    before, inside = view_reads_and_the_drawing_branch(source)
+    assert {"_classes_view.get", "_view_in_use.set"} <= before
+    assert not {"_classes_view.get", "_view_in_use.set"} & inside

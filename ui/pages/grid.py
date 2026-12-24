@@ -29,6 +29,7 @@ from ui.pages.grid_helpers import (
     load_netcdf_grid,
     load_netcdf_overlay,
     overlay_file_choices,
+    send_map_update,
 )
 from ui.pages.grid_map_layers import (
     base_legend_entries,
@@ -592,6 +593,13 @@ def grid_server(input, output, session, state: AppState):
         if nc_data is not None:
             nc_lat, nc_lon, nc_mask = nc_data
             layers, view_state = build_netcdf_grid_layers(nc_lat, nc_lon, nc_mask, is_dark)
+            grid_frame = (
+                list(nc_lat.shape),
+                float(nc_lat.max()),
+                float(nc_lon.min()),
+                float(nc_lat.min()),
+                float(nc_lon.max()),
+            )
             # NcGrid convention: mask > 0 means ocean.
             overlay_ocean_mask = nc_mask > 0
         else:
@@ -609,6 +617,7 @@ def grid_server(input, output, session, state: AppState):
             overlay_ocean_mask = (mask >= 0) if mask is not None else None
 
             view_state = grid_view_state(ul_lat, ul_lon, lr_lat, lr_lon)
+            grid_frame = (ul_lat, ul_lon, lr_lat, lr_lon)
 
         # Always use light basemap for grid panel (better land/sea contrast)
         style = CARTO_POSITRON
@@ -689,27 +698,30 @@ def grid_server(input, output, session, state: AppState):
                     vmax=nc_vmax,
                     ocean_mask=overlay_ocean_mask,
                 )
+                # Read whether or not this time step draws a cell: a time step that holds no
+                # value must still answer the buttons, or their note would wait for ever.
+                view = _classes_view.get()
+                in_view: tuple = ()
+                if view is not None:
+                    in_view = nc_overlay_view_classes(
+                        overlay_file,
+                        nc_var,
+                        view,
+                        ocean_mask=overlay_ocean_mask,
+                        fallback_lat=fb_lat,
+                        fallback_lon=fb_lon,
+                        var_lat=cfg.get("grid.var.lat", "lat"),
+                        var_lon=cfg.get("grid.var.lon", "lon"),
+                    )
+                    # The note under the buttons says which classes the map got
+                    _view_in_use.set(bool(in_view))
                 if cells:
                     overlay_label = nc_var.replace("_", " ").title() if nc_var else "Overlay Data"
                     # One set of classes for the variable, so colours hold between time steps
                     classes = nc_overlay_classes(overlay_file, nc_var, overlay_ocean_mask)
-                    view = _classes_view.get()
-                    if view is not None:
-                        in_view = nc_overlay_view_classes(
-                            overlay_file,
-                            nc_var,
-                            view,
-                            ocean_mask=overlay_ocean_mask,
-                            fallback_lat=fb_lat,
-                            fallback_lon=fb_lon,
-                            var_lat=cfg.get("grid.var.lat", "lat"),
-                            var_lon=cfg.get("grid.var.lon", "lon"),
-                        )
-                        if in_view:
-                            classes = in_view
-                            overlay_label = f"{overlay_label} ({_FROM_VIEW})"
-                        # The note under the buttons says which classes the map got
-                        _view_in_use.set(bool(in_view))
+                    if in_view:
+                        classes = in_view
+                        overlay_label = f"{overlay_label} ({_FROM_VIEW})"
                     # The file's own row order need not be the grid's: name cells by the grid's
                     layer, entries = overlay_layer(
                         name_by_grid_cell(cells, layers), overlay_label, classes
@@ -736,14 +748,16 @@ def grid_server(input, output, session, state: AppState):
         # would take the reader out of the area they zoomed to, on each time step or overlay.
         with reactive.isolate():
             load = state.load_trigger.get()
-        send_view, camera_key = camera_to_send(_camera_sent["key"], load, view_state)
+        send_view, camera_key = camera_to_send(
+            _camera_sent["key"], load, view_state, frame=grid_frame
+        )
         try:
-            await _map.update(
+            await send_map_update(
+                _map,
                 session,
                 layers=layers,
-                view_state=send_view,
-                transition_duration=800,
                 widgets=map_widgets(view_state, legend_entries),
+                camera=send_view,
             )
             _camera_sent["key"] = camera_key
         except Exception as exc:

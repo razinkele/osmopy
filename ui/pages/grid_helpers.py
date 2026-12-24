@@ -10,6 +10,7 @@ from __future__ import annotations
 import json
 import math
 from pathlib import Path
+from typing import Any
 
 import numpy as np
 import pandas as pd
@@ -758,16 +759,54 @@ def make_diff_map(
     return fig
 
 
-def camera_to_send(last: tuple | None, load: int, view_state: dict) -> tuple[dict | None, tuple]:
-    """The view to send with a map update (None: leave the camera alone), and what to remember.
+def camera_to_send(
+    last: tuple | None, load: int, view_state: dict, frame: Any = None
+) -> tuple[dict | None, tuple]:
+    """The view to send to the map (None: leave the camera alone), and what to remember.
 
-    ``MapWidget.update`` moves the camera to the view it is given. Sent with every redraw, the
-    grid's view takes the reader back out of whatever they had zoomed to, on each time step,
-    overlay or change of colour classes. So it is sent once per grid and load: ``last`` is the
-    second value of the previous call (None before the first), ``load`` counts the loads.
+    Sent with every redraw, the grid's view takes the reader back out of whatever they had
+    zoomed to, on each time step, overlay or change of colour classes. So it is sent once per
+    grid and load: ``last`` is the second value of the previous call (None before the first),
+    ``load`` counts the loads, and ``frame`` is where the grid lies (its corners). The frame
+    is part of what is remembered because two grids can share a view: the view is the grid's
+    centre and its longer side, so moving both short sides by as much leaves it unchanged.
     """
-    key = (load, json.dumps(view_state, sort_keys=True, default=str))
+    key = (
+        load,
+        json.dumps(view_state, sort_keys=True, default=str),
+        json.dumps(frame, default=str),
+    )
     return (None if key == last else view_state), key
+
+
+async def send_map_update(
+    widget: Any,
+    session: Any,
+    *,
+    layers: list[dict],
+    widgets: list[dict],
+    camera: dict | None = None,
+    duration: int = 800,
+) -> None:
+    """Send the map its layers and widgets, and the camera, when one is given, apart from them.
+
+    ``MapWidget.update`` can carry a view, but a large update reaches the browser as a pointer
+    to a payload it then fetches, and the widget serves the latest payload there. A redraw
+    sent before that fetch replaces the payload, so a view inside the first update would never
+    arrive, and the view is sent only once (``camera_to_send``). Its own message is small and
+    is never replaced.
+    """
+    if camera is not None:
+        await widget.fly_to(
+            session,
+            camera["longitude"],
+            camera["latitude"],
+            camera.get("zoom"),
+            camera.get("pitch"),
+            camera.get("bearing"),
+            duration=duration,
+        )
+    await widget.update(session, layers=layers, widgets=widgets)
 
 
 def reset_view_widget_for(view_state: dict, placement: str = "top-right") -> dict:

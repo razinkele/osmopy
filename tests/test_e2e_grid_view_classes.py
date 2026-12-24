@@ -32,6 +32,11 @@ _CAMERA = """() => {
     return [+c.lng.toFixed(3), +c.lat.toFixed(3), +map.getZoom().toFixed(2)];
 }"""
 _AT_REST = "() => !window.__deckgl_instances['grid_map'].map.isMoving()"
+# The values the overlay layer holds, as text: what a redraw of another time step changes
+_OVERLAY_VALUES = """() => JSON.stringify(
+    (window.__deckgl_instances['grid_map'].lastLayers ?? [])
+        .find(l => l.id === 'grid-overlay')?.data.map(d => d.value) ?? null
+)"""
 
 
 def _load_eec_full_with_the_plankton_overlay(page: Page, app: ShinyAppProc) -> None:
@@ -89,8 +94,13 @@ def test_classes_for_the_view_and_the_readers_zoom(page: Page, app: ShinyAppProc
     )
     zoomed = _camera_at_rest(page)
     assert zoomed[2] == pytest.approx(framed[2] + 2, abs=0.01)
+    first_step = page.evaluate(_OVERLAY_VALUES)
     page.evaluate("() => Shiny.setInputValue('nc_time_step', 1, {priority: 'event'})")
-    page.wait_for_timeout(3_000)  # longer than the redraw and the 0.8 s flight it used to start
+    # The redraw must have reached the map: an unchanged camera proves nothing without it
+    page.wait_for_function(
+        f"(before) => ({_OVERLAY_VALUES})() !== before", arg=first_step, timeout=_OVERLAY_TIMEOUT
+    )
+    page.wait_for_timeout(1_500)  # longer than the 0.8 s flight the redraw used to start
     assert _camera_at_rest(page) == zoomed
 
     # Classes for the view: the legend and the note say so, and the zoom is still the reader's

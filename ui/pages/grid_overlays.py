@@ -463,7 +463,12 @@ def cells_in_view(lat_2d: np.ndarray, lon_2d: np.ndarray, bounds: Any) -> np.nda
         return np.zeros(lat.shape, dtype=bool)
     west, south, east, north = corners
     lon = _wrap_lon(np.asarray(lon_2d, dtype=float))
-    in_lon = (lon >= west) & (lon <= east) if west <= east else (lon >= west) | (lon <= east)
+    if east - west >= 360.0:
+        in_lon = np.isfinite(lon)
+    else:
+        # Measured eastward from the view's western edge: the date line written as 180 or as
+        # -180 is then one place, and a view across it needs no case of its own.
+        in_lon = (lon - west) % 360.0 <= (east - west) % 360.0
     return (lat >= south) & (lat <= north) & in_lon
 
 
