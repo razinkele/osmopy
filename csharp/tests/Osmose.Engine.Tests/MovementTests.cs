@@ -67,4 +67,45 @@ public class MovementTests
         // Both outside the table: -1 == -1 is "same", as in Python (the school then goes out).
         Assert.True(Movement.SameMap(m, 0, 5, 3, Movement.MapIndex(m, 0, 5, 3)));
     }
+
+    // A 3 x 4 map, row-major: placeable cells 3 (1.0), 7 (5.0) and 11 (0.2); -99, NaN and 0 are
+    // not. tests/test_movement_placement_fallback.py holds the same table for the Python helper.
+    private static readonly double[] FallbackMap = [0, 0, 0, 1.0, 0, -99.0, double.NaN, 5.0, 0, 0, 0, 0.2];
+
+    [Theory]
+    [InlineData(0.0, 3)] // presence: the floor(u * 3)-th placeable cell, whatever its value
+    [InlineData(0.34, 7)]
+    [InlineData(0.67, 11)]
+    [InlineData(0.9999, 11)]
+    public void FallbackCell_PresenceMapIsUniformOverPlaceableCells(double u, int expected)
+    {
+        Assert.Equal(expected, Movement.FallbackCell(FallbackMap, default, false, true, u));
+    }
+
+    [Theory]
+    [InlineData(0.0, 3)] // weighted: the first cell whose running total passes u * 6.2
+    [InlineData(0.1, 3)]
+    [InlineData(0.2, 7)]
+    [InlineData(0.97, 11)]
+    public void FallbackCell_WeightedMapFollowsTheValues(double u, int expected)
+    {
+        Assert.Equal(expected, Movement.FallbackCell(FallbackMap, default, false, false, u));
+    }
+
+    [Theory]
+    [InlineData(0.5, 3)] // gated: products 0.5 (cell 3), 0 (cell 7, not placeable), 0.2 (cell 11)
+    [InlineData(0.8, 11)]
+    public void FallbackCell_GatedMapFollowsMapTimesWeight(double u, int expected)
+    {
+        double[] weight = [1, 1, 1, 0.5, 1, 1, 1, 0.0, 1, 1, 1, 1.0];
+        Assert.Equal(expected, Movement.FallbackCell(FallbackMap, weight, true, false, u));
+    }
+
+    [Fact]
+    public void FallbackCell_IsMinusOneWithoutAPlaceableCell()
+    {
+        double[] none = [0, -99.0, double.NaN, 0];
+        Assert.Equal(-1, Movement.FallbackCell(none, default, false, true, 0.5));
+        Assert.Equal(-1, Movement.FallbackCell(none, default, false, false, 0.5));
+    }
 }
