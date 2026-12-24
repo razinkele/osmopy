@@ -32,6 +32,14 @@ _CAMERA = """() => {
     return [+c.lng.toFixed(3), +c.lat.toFixed(3), +map.getZoom().toFixed(2)];
 }"""
 _AT_REST = "() => !window.__deckgl_instances['grid_map'].map.isMoving()"
+# Where the grid lies: the centre of its outline, as the page drew it
+_GRID_CENTRE = """() => {
+    const outline = (window.__deckgl_instances['grid_map'].lastLayers ?? [])
+        .find(l => l.id === 'grid-extent')?.data?.[0]?.polygon;
+    if (!outline) return null;
+    const lon = outline.map(p => p[0]), lat = outline.map(p => p[1]);
+    return [(Math.min(...lon) + Math.max(...lon)) / 2, (Math.min(...lat) + Math.max(...lat)) / 2];
+}"""
 # The values the overlay layer holds, as text: what a redraw of another time step changes
 _OVERLAY_VALUES = """() => JSON.stringify(
     (window.__deckgl_instances['grid_map'].lastLayers ?? [])
@@ -89,6 +97,11 @@ def test_classes_for_the_view_and_the_readers_zoom(page: Page, app: ShinyAppProc
     # The reader zooms in. A redraw that is not a load (the next time step) must leave them
     # there: the page used to send the grid's view with every redraw.
     framed = _camera_at_rest(page)
+    # After a load the map frames the grid: the view is sent once, in a message of its own,
+    # and everything below would pass on a map that never got it
+    grid_centre = page.evaluate(_GRID_CENTRE)
+    assert grid_centre is not None
+    assert framed[:2] == pytest.approx(grid_centre, abs=0.01)
     page.evaluate(
         "(z) => window.__deckgl_instances['grid_map'].map.jumpTo({zoom: z})", framed[2] + 2
     )
