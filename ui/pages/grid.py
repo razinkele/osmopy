@@ -7,14 +7,7 @@ from pathlib import Path
 
 from shiny import reactive, render, ui
 from shiny.types import SilentException
-from shiny_deckgl import (  # type: ignore[import-untyped]
-    CARTO_POSITRON,
-    MapWidget,
-    compass_widget,
-    fullscreen_widget,
-    scale_widget,
-    zoom_widget,
-)
+from shiny_deckgl import CARTO_POSITRON, MapWidget  # type: ignore[import-untyped]
 
 from osmose.demo import demo_details, demo_info, list_demos, osmose_demo
 from osmose.logging import setup_logging
@@ -22,6 +15,7 @@ from osmose.schema.grid import GRID_FIELDS
 from ui.components.collapsible import collapsible_card_header, expand_tab
 from ui.components.param_form import render_field
 from ui.components.renderer_badge import renderer_badge
+from ui.pages.grid_common import CELL_TOOLTIP
 from ui.pages.grid_helpers import (
     _overlay_label,
     build_grid_layers,
@@ -33,16 +27,17 @@ from ui.pages.grid_helpers import (
     load_mask,
     load_netcdf_grid,
     load_netcdf_overlay,
-    make_legend,
     overlay_file_choices,
-    reset_view_widget_for,
 )
 from ui.pages.grid_map_layers import (
     base_legend_entries,
     grid_view_state,
+    map_widgets,
     movement_layers,
+    name_by_grid_cell,
     overlay_layer,
 )
+from ui.pages.grid_overlays import nc_overlay_classes
 from ui.pages.setup import N_SPECIES_INPUT
 from ui.state import AppState, get_theme_mode, sync_inputs
 
@@ -130,10 +125,7 @@ def grid_ui():
             "bearing": 0,
         },
         style=CARTO_POSITRON,
-        tooltip={
-            "html": "Cell ({properties.row}, {properties.col}) — {properties.type}",
-            "style": {"fontSize": "12px"},
-        },
+        tooltip={"html": CELL_TOOLTIP, "style": {"fontSize": "12px"}},
         controls=[],
     )
 
@@ -599,10 +591,14 @@ def grid_server(input, output, session, state: AppState):
                 )
                 if cells:
                     overlay_label = nc_var.replace("_", " ").title() if nc_var else "Overlay Data"
-                    # mid-range cyan
-                    layer, entry = overlay_layer(cells, overlay_label, [0, 170, 180])
+                    # One set of classes for the variable, so colours hold between time steps
+                    classes = nc_overlay_classes(overlay_file, nc_var, overlay_ocean_mask)
+                    # The file's own row order need not be the grid's: name cells by the grid's
+                    layer, entries = overlay_layer(
+                        name_by_grid_cell(cells, layers), overlay_label, classes
+                    )
                     layers.append(layer)
-                    legend_entries.append(entry)
+                    legend_entries.extend(entries)
             elif overlay_file.suffix == ".csv":
                 csv_cells = load_csv_overlay(
                     overlay_file,
@@ -615,29 +611,9 @@ def grid_server(input, output, session, state: AppState):
                     nc_data=nc_data,
                 )
                 if csv_cells:
-                    layer, entry = overlay_layer(
-                        csv_cells, _overlay_label(overlay_file.name), [30, 180, 120]
-                    )
+                    layer, entries = overlay_layer(csv_cells, _overlay_label(overlay_file.name))
                     layers.append(layer)
-                    legend_entries.append(entry)
-
-        widgets = [
-            fullscreen_widget(placement="top-left"),
-            zoom_widget(placement="top-right"),
-            compass_widget(placement="top-right"),
-            reset_view_widget_for(view_state),
-            scale_widget(placement="bottom-right"),
-        ]
-        if legend_entries:
-            widgets.append(
-                make_legend(
-                    entries=legend_entries,
-                    placement="bottom-left",
-                    show_checkbox=True,
-                    collapsed=False,
-                    title="Layers",
-                )
-            )
+                    legend_entries.extend(entries)
 
         try:
             await _map.update(
@@ -645,7 +621,7 @@ def grid_server(input, output, session, state: AppState):
                 layers=layers,
                 view_state=view_state,
                 transition_duration=800,
-                widgets=widgets,
+                widgets=map_widgets(view_state, legend_entries),
             )
         except Exception as exc:
             ui.notification_show(f"Grid map update failed: {exc}", type="warning", duration=5)

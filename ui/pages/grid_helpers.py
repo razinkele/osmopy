@@ -21,6 +21,7 @@ from ui.pages.grid_common import (  # noqa: F401  (moved for UI analysis M3; imp
     _compute_half_extents,
     _read_csv_auto_sep,
     _safe_resolve,
+    cell_tip,
 )
 from ui.pages.grid_movement import (  # noqa: F401  (moved for UI analysis M3; importers use this module)
     MOVEMENT_PALETTE,
@@ -390,6 +391,7 @@ def build_grid_layers(
                 "row": int(rows_f[i]),
                 "col": int(cols_f[i]),
                 "type": "ocean",
+                "tip": cell_tip(int(rows_f[i]), int(cols_f[i]), "ocean"),
             }
             for i in range(len(land_f))
             if not land_f[i]
@@ -405,6 +407,7 @@ def build_grid_layers(
                 "row": int(rows_f[i]),
                 "col": int(cols_f[i]),
                 "type": "land",
+                "tip": cell_tip(int(rows_f[i]), int(cols_f[i]), "land"),
             }
             for i in range(len(land_f))
             if land_f[i]
@@ -588,11 +591,23 @@ def build_netcdf_grid_layers(
     ocean_mask = mask > 0
     for r, c in zip(*np.where(ocean_mask)):
         ocean_cells.append(
-            {"polygon": polys_list[r][c], "row": int(r), "col": int(c), "type": "ocean"}
+            {
+                "polygon": polys_list[r][c],
+                "row": int(r),
+                "col": int(c),
+                "type": "ocean",
+                "tip": cell_tip(int(r), int(c), "ocean"),
+            }
         )
     for r, c in zip(*np.where(~ocean_mask)):
         land_cells.append(
-            {"polygon": polys_list[r][c], "row": int(r), "col": int(c), "type": "land"}
+            {
+                "polygon": polys_list[r][c],
+                "row": int(r),
+                "col": int(c),
+                "type": "land",
+                "tip": cell_tip(int(r), int(c), "land"),
+            }
         )
 
     if ocean_cells:

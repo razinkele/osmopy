@@ -1544,6 +1544,12 @@ body > .row > .nav-col-collapsed ~ [class*="col-"] {
     max-height: 260px;
     overflow-y: auto;
 }
+/* The Domain map lists a data overlay's colour classes under its layers: three grid layers,
+   the overlay and up to seven classes are eleven rows of 26 px, all to be read without
+   scrolling inside the legend. */
+#grid_map .deck-legend-body {
+    max-height: 340px;
+}
 
 /* ── Movement animation controls ─────────────────────────── */
 .osm-movement-controls .shiny-input-container {

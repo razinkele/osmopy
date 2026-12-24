@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
-from typing import TypedDict
+from typing import NotRequired, TypedDict
 
 import numpy as np
 import pandas as pd
@@ -13,12 +13,42 @@ from osmose.logging import setup_logging
 _log = setup_logging("osmose.grid.helpers")
 
 
+#: The Domain map's tooltip template. shiny_deckgl fills ``{field}`` from the hovered cell (a
+#: missing field renders as nothing, with no error), so every cell the map draws carries ``tip``.
+CELL_TOOLTIP = "{tip}"
+
+
+def cell_tip(row: int, col: int, what: str) -> str:
+    """The tooltip text of one map cell: where it is and what it holds."""
+    return f"Cell ({row}, {col}) \u2014 {what}"
+
+
+def value_tip(row: int, col: int, value: float) -> str:
+    """The tooltip text of a cell that shows a value (an overlay or movement-map cell)."""
+    return cell_tip(row, col, f"value {value:.4g}")
+
+
+def position_tip(lat: float, lon: float, value: float) -> str:
+    """The tooltip text of a value cell that is not (known to be) a cell of the grid."""
+    north = "N" if lat >= 0 else "S"
+    east = "E" if lon >= 0 else "W"
+    return f"{abs(lat):.2f}\u00b0{north}, {abs(lon):.2f}\u00b0{east} \u2014 value {value:.4g}"
+
+
 class CellOverlay(TypedDict):
     """A single coloured grid cell for deck.gl polygon_layer."""
 
     polygon: list[list[float]]  # 4 corners, each [lon, lat]
     value: float
-    fill: list[int]  # [R, G, B, A], each 0–255
+    # [R, G, B, A], each 0–255: the loader's own continuous ramp. The Domain map does not draw
+    # it: grid_map_layers.overlay_layer recolours by value class, to match its legend.
+    fill: list[int]
+    # The GRID cell this one lies on, numbered as the grid's own cells are. A CSV map is the
+    # grid by construction. A NetCDF file numbers its cells in its own order, so its cells have
+    # none until grid_map_layers.name_by_grid_cell finds the grid cell under each.
+    row: NotRequired[int]
+    col: NotRequired[int]
+    tip: str  # tooltip text, see CELL_TOOLTIP
 
 
 def _compute_half_extents(lat_2d: np.ndarray, lon_2d: np.ndarray) -> tuple[np.ndarray, np.ndarray]:

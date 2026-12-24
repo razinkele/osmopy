@@ -90,11 +90,12 @@ def test_run_page_uses_body_collapse():
     assert "expand_run" not in html
 
 
-def test_grid_has_fullscreen_widget_import():
-    """grid.py imports fullscreen_widget from shiny_deckgl."""
-    from ui.pages import grid
+def test_grid_map_has_a_fullscreen_widget():
+    """The Domain map offers fullscreen; grid_map_layers.map_widgets builds its controls."""
+    from ui.pages.grid_map_layers import map_widgets
 
-    assert hasattr(grid, "fullscreen_widget") or "fullscreen_widget" in dir(grid)
+    widgets = map_widgets({"latitude": 0.0, "longitude": 0.0, "zoom": 1}, [])
+    assert any(w.get("@@widgetClass") == "FullscreenWidget" for w in widgets)
 
 
 @pytest.mark.parametrize(

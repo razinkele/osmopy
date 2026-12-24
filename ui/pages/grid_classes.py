@@ -1,0 +1,124 @@
+"""How a map's values are sorted into colour classes, and what the legend calls each class.
+
+For the Domain map's data overlay: ``grid_map_layers.overlay_layer`` colours the cells by class
+and lists the classes in the legend, so that a colour on the map always has a row naming the
+values it stands for. Nothing here raises on a value it cannot place (the map effect does not
+catch errors): a NaN gets no class, and the cell holding it is not drawn.
+"""
+
+from __future__ import annotations
+
+import math
+from collections.abc import Sequence
+from itertools import pairwise
+from typing import Any, NamedTuple
+
+import numpy as np
+from shiny_deckgl import color_range  # type: ignore[import-untyped]
+
+from ui.pages.spatial_colors import ALPHA, N_BINS
+
+#: The viridis ramp the classes are coloured along. Not shiny_deckgl's PALETTE_VIRIDIS: that one
+#: ends in a sixth stop 18 RGB units from the fifth, so with seven classes the top two could not
+#: be told apart.
+_VIRIDIS = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]]
+
+
+class ValueClass(NamedTuple):
+    """One colour class: the values it holds, its colour and its legend label.
+
+    ``lo == hi`` is the class of that single value; otherwise the class holds ``lo <= v < hi``.
+    """
+
+    lo: float
+    hi: float
+    color: list[int]  # RGBA
+    label: str
+
+
+def _ramp(k: int) -> list[list[int]]:
+    """``k`` colours along the viridis ramp; a single class takes the ramp's middle colour."""
+    if k == 1:
+        return [[*color_range(3, _VIRIDIS)[1][:3], ALPHA]]
+    return [[*c[:3], ALPHA] for c in color_range(k, _VIRIDIS)]
+
+
+def _texts(numbers: Any) -> list[str]:
+    """The numbers as short text: four digits as in the tooltip, more where two would read alike."""
+    for digits in range(4, 17):
+        texts = [f"{float(x):.{digits}g}" for x in numbers]
+        if len(set(texts)) == len(texts):
+            return texts
+    return [repr(float(x)) for x in numbers]
+
+
+def value_classes(reference: Any) -> list[ValueClass]:
+    """The colour classes of a map, from the values it can show (NaN is ignored).
+
+    * Up to ``N_BINS`` distinct values (movement and distribution maps, a constant field): one
+      class per value.
+    * More: classes that share out the DISTINCT values evenly, bounded by values of the map. On
+      a field with no repeated value these are quantile bins. Counting each value once is what
+      keeps a value held by most cells (a background level) from tying the bin edges together,
+      which draws the whole map in one colour.
+
+    The end classes of a binned map are open (``< a`` and ``≥ b``), so they hold any value
+    outside the reference too. No two classes share a label.
+    """
+    values = np.asarray(reference, dtype=float).ravel()
+    distinct = np.unique(values[~np.isnan(values)])
+    if distinct.size == 0:
+        return []
+    if distinct.size <= N_BINS:
+        colors, texts = _ramp(distinct.size), _texts(distinct)
+        return [ValueClass(float(v), float(v), colors[i], texts[i]) for i, v in enumerate(distinct)]
+    finite = distinct[np.isfinite(distinct)]
+    k = min(N_BINS, finite.size)
+    inner = [float(edge) for edge in finite[(np.arange(1, k) * finite.size) // k]]
+    texts = _texts(inner)
+    labels = [
+        f"< {texts[0]}",
+        *(f"{a} \u2013 {b}" for a, b in pairwise(texts)),
+        f"\u2265 {texts[-1]}",
+    ]
+    bounds = [-math.inf, *inner, math.inf]
+    colors = _ramp(k)
+    return [
+        ValueClass(bounds[i], bounds[i + 1], colors[i], label) for i, label in enumerate(labels)
+    ]
+
+
+def classify(values: Any, classes: Sequence[ValueClass]) -> np.ndarray:
+    """The index of each value's class, and -1 for a value that none of the classes holds."""
+    vals = np.asarray(values, dtype=float).ravel()
+    idx = np.full(vals.shape, -1, dtype=int)
+    known = ~np.isnan(vals)
+    if not classes or not known.any():
+        return idx
+    if classes[0].lo == classes[0].hi:  # one class per value
+        levels = np.array([c.lo for c in classes])
+        at = np.clip(np.searchsorted(levels, vals[known]), 0, len(classes) - 1)
+        idx[known] = np.where(levels[at] == vals[known], at, -1)
+    else:
+        starts = np.array([c.lo for c in classes[1:]])
+        idx[known] = np.searchsorted(starts, vals[known], side="right")
+    return idx
+
+
+def classed(
+    values: Any, classes: Sequence[ValueClass] | None = None
+) -> tuple[np.ndarray, Sequence[ValueClass]]:
+    """Each value's class index (-1 for NaN) and the classes used.
+
+    The classes given are used when they hold every value (a NetCDF variable's classes, made
+    from its time steps, hold any one step). Otherwise, and when none is given, the classes are
+    made from the values themselves, so that no cell is drawn in a colour the legend gives to
+    other values.
+    """
+    vals = np.asarray(values, dtype=float).ravel()
+    if classes:
+        idx = classify(vals, classes)
+        if not ((idx < 0) & ~np.isnan(vals)).any():
+            return idx, classes
+    own = value_classes(vals)
+    return classify(vals, own), own
