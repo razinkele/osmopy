@@ -626,6 +626,8 @@ def grid_server(input, output, session, state: AppState):
             await _map.set_style(session, style)
 
         legend_entries = base_legend_entries(layers, is_dark)
+        # Whether the classes of the view the reader took are on this map (None: none asked for)
+        view_classes_given: bool | None = None
 
         # Load overlay data if selected
         try:
@@ -713,8 +715,7 @@ def grid_server(input, output, session, state: AppState):
                         var_lat=cfg.get("grid.var.lat", "lat"),
                         var_lon=cfg.get("grid.var.lon", "lon"),
                     )
-                    # The note under the buttons says which classes the map got
-                    _view_in_use.set(bool(in_view))
+                    view_classes_given = bool(in_view)
                 if cells:
                     overlay_label = nc_var.replace("_", " ").title() if nc_var else "Overlay Data"
                     # One set of classes for the variable, so colours hold between time steps
@@ -760,6 +761,9 @@ def grid_server(input, output, session, state: AppState):
                 camera=send_view,
             )
             _camera_sent["key"] = camera_key
+            if view_classes_given is not None:
+                # The note under the buttons says which classes the map got: only now has it
+                _view_in_use.set(view_classes_given)
         except Exception as exc:
             ui.notification_show(f"Grid map update failed: {exc}", type="warning", duration=5)
 

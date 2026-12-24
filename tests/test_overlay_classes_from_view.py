@@ -465,5 +465,75 @@ def test_the_class_buttons_are_answered_on_a_time_step_that_draws_no_cell():
 
     source = (Path(__file__).parent.parent / "ui" / "pages" / "grid.py").read_text()
     before, inside = view_reads_and_the_drawing_branch(source)
-    assert {"_classes_view.get", "_view_in_use.set"} <= before
+    assert "_classes_view.get" in before
     assert not {"_classes_view.get", "_view_in_use.set"} & inside
+
+
+def note_state_calls_around_the_map_update(source: str) -> tuple[list[str], list[str]]:
+    """In the map effect: (where ``_view_in_use.set`` is called outside the statements that
+    follow the map update, the calls made in the statements that follow it)."""
+    import ast
+
+    tree = ast.parse(source)
+    (effect,) = [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "update_grid_map"
+    ]
+    sends = [
+        (tried, n)
+        for tried in ast.walk(effect)
+        if isinstance(tried, ast.Try)
+        for n, stmt in enumerate(tried.body)
+        if "send_map_update" in {c.func.id for c in ast.walk(stmt) if _is_plain_call(c)}
+    ]
+    assert len(sends) == 1, "the map effect sends the map one update"
+    tried, at = sends[0]
+    after = tried.body[at + 1 :]
+    after_nodes = {id(node) for stmt in after for node in ast.walk(stmt)}
+    elsewhere = [
+        f"line {call.lineno}"
+        for call in ast.walk(effect)
+        if isinstance(call, ast.Call)
+        and isinstance(call.func, ast.Attribute)
+        and isinstance(call.func.value, ast.Name)
+        and (call.func.value.id, call.func.attr) == ("_view_in_use", "set")
+        and id(call) not in after_nodes
+    ]
+    return elsewhere, sorted(_calls(after))
+
+
+def _is_plain_call(node) -> bool:
+    import ast
+
+    return isinstance(node, ast.Call) and isinstance(node.func, ast.Name)
+
+
+def test_the_note_says_which_classes_the_map_got_only_once_the_map_got_them():
+    """The note under the buttons says whether the map shows the view's classes. Said before the
+    update is sent, it would say so of a map that never got them when the update fails (the page
+    then shows a warning and the browser keeps the map it had)."""
+    from pathlib import Path
+
+    source = (Path(__file__).parent.parent / "ui" / "pages" / "grid.py").read_text()
+    elsewhere, after_the_update = note_state_calls_around_the_map_update(source)
+    assert elsewhere == []
+    assert "_view_in_use.set" in after_the_update
+
+
+def test_classes_for_views_do_not_push_the_whole_maps_classes_out_of_the_cache(pocket_file):
+    """Every view a reader takes is another cache entry, and working out a map's classes reads
+    every time step of its file. Views kept in the whole maps' cache would push those out, and
+    the next redraw of a reader who never pressed the button would read the file again."""
+    path, lat, lon, _frames = pocket_file
+    grid_overlays._nc_overlay_classes.cache_clear()
+    whole_map = grid_overlays.nc_overlay_classes(path, "field")
+    read = grid_overlays._nc_overlay_classes.cache_info().misses
+    size = grid_overlays._nc_overlay_classes.cache_info().maxsize
+    views = []
+    for n in range(size + 8):  # more views than the cache holds entries
+        bounds = {"sw": [float(lon[0]), float(lat[-1])], "ne": [float(lon[4 + n]), float(lat[0])]}
+        views.append(grid_overlays.nc_overlay_view_classes(path, "field", bounds))
+    assert all(views) and views[0] != views[-1], "the views gave classes, and not all the same"
+    assert grid_overlays.nc_overlay_classes(path, "field") == whole_map
+    assert grid_overlays._nc_overlay_classes.cache_info().misses == read

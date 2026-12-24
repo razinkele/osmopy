@@ -412,9 +412,32 @@ def _nc_overlay_classes(
     var_name: str | None,
     mask_shape: tuple[int, ...] | None,
     mask_bytes: bytes,
-    steps: bool = False,
 ) -> tuple[ValueClass, ...]:
     # Raises where the file cannot be read: lru_cache keeps a result, not an error.
+    return _classes_of(file_path_str, var_name, mask_shape, mask_bytes, steps=False)
+
+
+@lru_cache(maxsize=8)
+def _nc_overlay_step_classes(
+    file_path_str: str,
+    var_name: str | None,
+    mask_shape: tuple[int, ...],
+    mask_bytes: bytes,
+) -> tuple[ValueClass, ...]:
+    # A cache of its own: every view a reader takes is another entry, and working out a
+    # map's classes reads every time step of its file. In the whole maps' cache the views
+    # would push those out, and a reader who never asked for a view would pay for it.
+    return _classes_of(file_path_str, var_name, mask_shape, mask_bytes, steps=True)
+
+
+def _classes_of(
+    file_path_str: str,
+    var_name: str | None,
+    mask_shape: tuple[int, ...] | None,
+    mask_bytes: bytes,
+    steps: bool,
+) -> tuple[ValueClass, ...]:
+    """Classes over every time step of the cells the mask keeps: equal steps, or even counts."""
     mask = None
     if mask_shape is not None:
         mask = np.frombuffer(mask_bytes, dtype=bool).reshape(mask_shape)
@@ -516,7 +539,7 @@ def nc_overlay_view_classes(
         if not in_view.any():
             return ()
         mask = np.ascontiguousarray(in_view, dtype=bool)
-        classes = _nc_overlay_classes(str(file_path), var_name, mask.shape, mask.tobytes(), True)
+        classes = _nc_overlay_step_classes(str(file_path), var_name, mask.shape, mask.tobytes())
     except (OSError, KeyError, ValueError, IndexError) as exc:
         _log.warning("Failed to work out the colour classes of %s in view: %s", file_path, exc)
         return ()
