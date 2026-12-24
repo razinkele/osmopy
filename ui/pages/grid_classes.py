@@ -83,6 +83,39 @@ def value_classes(reference: Any) -> list[ValueClass]:
     ]
 
 
+def step_classes(reference: Any) -> list[ValueClass]:
+    """``N_BINS`` colour classes of equal width, from the lowest to the highest value given.
+
+    For the cells in view: a change of colour is then the same change of value everywhere, so
+    a gradient shows as bands. (``value_classes`` shares out the values evenly instead, which
+    puts most of the colours where most of the cells are, and one colour on a short stretch
+    that runs through many values.)
+
+    The end classes are open, so they hold any value outside the reference too. NaN and
+    infinite values are ignored. Empty when there are no two different values to step between.
+    """
+    values = np.asarray(reference, dtype=float).ravel()
+    finite = values[np.isfinite(values)]
+    if finite.size == 0:
+        return []
+    lo, hi = float(finite.min()), float(finite.max())
+    inner = [lo + (hi - lo) * i / N_BINS for i in range(1, N_BINS)]
+    texts = _texts(inner) if lo < hi else []
+    # Two values a rounding apart give edges that do not rise: no classes to make of them
+    if not all(a < b for a, b in pairwise([lo, *inner, hi])) or len(set(texts)) < len(texts):
+        return []
+    labels = [
+        f"< {texts[0]}",
+        *(f"{a} \u2013 {b}" for a, b in pairwise(texts)),
+        f"\u2265 {texts[-1]}",
+    ]
+    bounds = [-math.inf, *inner, math.inf]
+    colors = _ramp(N_BINS)
+    return [
+        ValueClass(bounds[i], bounds[i + 1], colors[i], label) for i, label in enumerate(labels)
+    ]
+
+
 def classify(values: Any, classes: Sequence[ValueClass]) -> np.ndarray:
     """The index of each value's class, and -1 for a value that none of the classes holds."""
     vals = np.asarray(values, dtype=float).ravel()

@@ -1,0 +1,306 @@
+"""Colour classes for the map view (Domain map, data overlay).
+
+Classes that share out every cell of a map give a small water body one colour: its cells are too
+few to move a class edge. The Domain page can make classes for the view instead: equal steps
+between the lowest and the highest value of the cells in view, over all their time steps. The
+whole map, shared out evenly, stays the default.
+"""
+
+from __future__ import annotations
+
+import math
+
+import numpy as np
+import pytest
+import xarray as xr
+
+from ui.pages import grid_overlays
+from ui.pages.grid_classes import classed, classify, step_classes, value_classes
+from ui.pages.grid_map_layers import overlay_layer
+from ui.pages.spatial_colors import N_BINS
+
+NY, NX, STEPS = 40, 50, 3
+# The pocket: 60 of 2,000 cells (3 %), its values in 0-30 where the rest of the map holds 100-400.
+POCKET = (slice(30, 36), slice(5, 15))
+
+
+def _field() -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+    lat = np.linspace(59.75, 50.0, NY)  # north first
+    lon = np.linspace(10.0, 22.25, NX)
+    rng = np.random.default_rng(7)
+    frames = rng.uniform(100.0, 400.0, (STEPS, NY, NX))
+    frames[(slice(None), *POCKET)] = rng.uniform(0.0, 30.0, (STEPS, 6, 10))
+    return lat, lon, frames
+
+
+def _write(path, lat, lon, frames, with_coords=True) -> None:
+    data = {"field": (["time", "y", "x"], frames)}
+    if with_coords:
+        data["latitude"] = (["y"], lat)
+        data["longitude"] = (["x"], lon)
+    xr.Dataset(data).to_netcdf(path)
+
+
+def _bounds(lat: np.ndarray, lon: np.ndarray, rows: slice, cols: slice) -> dict:
+    """A map view that holds exactly the cells of ``rows`` x ``cols`` (their centres)."""
+    half_lat, half_lon = abs(lat[1] - lat[0]) / 2, abs(lon[1] - lon[0]) / 2
+    return {
+        "sw": [float(lon[cols][0] - half_lon / 2), float(lat[rows][-1] - half_lat / 2)],
+        "ne": [float(lon[cols][-1] + half_lon / 2), float(lat[rows][0] + half_lat / 2)],
+    }
+
+
+@pytest.fixture
+def pocket_file(tmp_path):
+    lat, lon, frames = _field()
+    path = tmp_path / "field.nc"
+    _write(path, lat, lon, frames)
+    return path, lat, lon, frames
+
+
+def _classes_shown(values: np.ndarray, classes) -> int:
+    return int(np.unique(classify(values, classes)).size)
+
+
+# ---------------------------------------------------------------------------
+# The fault, and the acceptance test
+# ---------------------------------------------------------------------------
+
+
+def test_classes_from_the_whole_map_give_a_small_pocket_one_colour(pocket_file):
+    """What the page does by default, and why a second way of cutting the classes is needed."""
+    path, _lat, _lon, frames = pocket_file
+    classes = grid_overlays.nc_overlay_classes(path, "field")
+    assert len(classes) == N_BINS
+    assert _classes_shown(frames[(slice(None), *POCKET)], classes) == 1
+
+
+def test_classes_from_the_cells_in_view_show_the_pockets_own_gradient(pocket_file):
+    path, lat, lon, frames = pocket_file
+    classes = grid_overlays.nc_overlay_view_classes(path, "field", _bounds(lat, lon, *POCKET))
+    pocket = frames[(slice(None), *POCKET)]
+    assert _classes_shown(pocket, classes) >= 4
+    assert len(classes) == N_BINS
+    # Equal steps from the lowest to the highest value in view; every time step counts
+    inner = np.array([c.hi for c in classes[:-1]])
+    lo, hi = pocket.min(), pocket.max()
+    np.testing.assert_allclose(inner, lo + (hi - lo) * np.arange(1, N_BINS) / N_BINS)
+
+
+def test_a_view_that_holds_the_sea_beside_the_pocket_still_shows_the_gradient(tmp_path):
+    """A view of a small water body always holds its larger neighbour too.
+
+    Here five cells in six of the view are "sea" within 80-88, the rest a basin near 20 and a
+    stretch that runs from 21 up to 70. Shared out evenly the classes go where the cells are,
+    and the stretch, the one place where the values change, gets one or two colours. Equal
+    steps give it a band for every step it crosses.
+    """
+    lat, lon, frames = _field()
+    rng = np.random.default_rng(11)
+    view = (slice(26, 40), slice(0, 26))
+    frames[(slice(None), *view)] = rng.uniform(80.0, 88.0, (STEPS, 14, 26))
+    basin, stretch = (slice(30, 33), slice(5, 15)), (slice(33, 36), slice(5, 15))
+    frames[(slice(None), *basin)] = rng.uniform(20.0, 21.0, (STEPS, 3, 10))
+    ramp = np.linspace(21.0, 70.0, 30).reshape(3, 10)
+    frames[(slice(None), *stretch)] = ramp[None] * rng.uniform(0.98, 1.02, (STEPS, 3, 10))
+    path = tmp_path / "beside.nc"
+    _write(path, lat, lon, frames)
+
+    in_view = frames[(slice(None), *view)]
+    along = frames[(slice(None), *stretch)]
+    assert _classes_shown(along, value_classes(in_view)) <= 2  # the even share: why not that
+    classes = grid_overlays.nc_overlay_view_classes(path, "field", _bounds(lat, lon, *view))
+    assert _classes_shown(along, classes) >= 5
+    assert _classes_shown(frames[(slice(None), *basin)], classes) == 1  # flat water stays flat
+
+
+def test_classes_from_view_hold_every_value_of_the_map(pocket_file):
+    """Open at both ends, so a cell outside the view is drawn too, in an end class's colour."""
+    path, lat, lon, frames = pocket_file
+    classes = grid_overlays.nc_overlay_view_classes(path, "field", _bounds(lat, lon, *POCKET))
+    assert classes[0].lo == -math.inf and classes[-1].hi == math.inf
+    idx, used = classed(frames[0], classes)
+    assert used is classes  # not replaced by classes made from the cells drawn
+    assert (idx >= 0).all()
+    layer, entries = overlay_layer(
+        [{"polygon": [], "value": float(v)} for v in frames[0].ravel()], "Field", classes
+    )
+    assert len(layer["data"]) == frames[0].size
+    assert [e["label"] for e in entries[1:]] == [c.label for c in classes]
+
+
+def test_the_whole_maps_classes_are_what_they_were(pocket_file):
+    """Cutting classes from a view is asked for; nothing changes for a map nobody asked it of."""
+    path, _lat, _lon, frames = pocket_file
+    assert list(grid_overlays.nc_overlay_classes(path, "field")) == value_classes(frames)
+
+
+# ---------------------------------------------------------------------------
+# Which cells are in view
+# ---------------------------------------------------------------------------
+
+
+def test_cells_in_view_are_those_whose_centre_is_inside_the_bounds():
+    lat = np.array([[2.0, 2.0, 2.0], [1.0, 1.0, 1.0]])
+    lon = np.array([[10.0, 11.0, 12.0], [10.0, 11.0, 12.0]])
+    # The eastern and the northern edge each run through cell centres: an edge counts
+    inside = grid_overlays.cells_in_view(lat, lon, {"sw": [10.5, 0.5], "ne": [12.0, 1.0]})
+    assert inside.tolist() == [[False, False, False], [False, True, True]]
+    inside = grid_overlays.cells_in_view(lat, lon, {"sw": [10.0, 1.0], "ne": [10.5, 2.0]})
+    assert inside.tolist() == [[True, False, False], [True, False, False]]
+
+
+def test_a_view_across_the_date_line_takes_both_sides():
+    lat = np.zeros((1, 4))
+    lon = np.array([[170.0, 179.0, -179.0, -170.0]])
+    inside = grid_overlays.cells_in_view(lat, lon, {"sw": [175.0, -1.0], "ne": [-175.0, 1.0]})
+    assert inside.tolist() == [[False, True, True, False]]
+
+
+@pytest.mark.parametrize(
+    "bounds",
+    [
+        None,
+        {},
+        {"sw": [10.0, 50.0]},
+        {"sw": [10.0], "ne": [12.0, 51.0]},
+        {"sw": ["a", 50.0], "ne": [12.0, 51.0]},
+        {"sw": [10.0, float("nan")], "ne": [12.0, 51.0]},
+        {"sw": [10.0, 52.0], "ne": [12.0, 51.0]},  # south above north
+        "sw,ne",
+        [10.0, 50.0, 12.0, 51.0],
+    ],
+)
+def test_bounds_that_are_not_bounds_are_refused(bounds, pocket_file):
+    """The bounds come from the browser: anything else than two corners gives no classes."""
+    path, _lat, _lon, _frames = pocket_file
+    assert grid_overlays.view_bounds(bounds) is None
+    assert grid_overlays.nc_overlay_view_classes(path, "field", bounds) == ()
+
+
+# ---------------------------------------------------------------------------
+# Views that cannot give classes, and those that still can
+# ---------------------------------------------------------------------------
+
+
+def test_a_view_with_no_drawn_cell_gives_no_classes(pocket_file):
+    path, _lat, _lon, _frames = pocket_file
+    off_the_map = {"sw": [-40.0, -10.0], "ne": [-30.0, -5.0]}
+    assert grid_overlays.nc_overlay_view_classes(path, "field", off_the_map) == ()
+
+
+def test_land_in_view_does_not_count(pocket_file):
+    """Only the cells the map draws: a land cell's value sets no class edge."""
+    path, lat, lon, frames = pocket_file
+    ocean = np.ones((NY, NX), dtype=bool)
+    ocean[POCKET[0], POCKET[1].start : POCKET[1].start + 5] = False  # half the pocket is land
+    classes = grid_overlays.nc_overlay_view_classes(
+        path, "field", _bounds(lat, lon, *POCKET), ocean_mask=ocean
+    )
+    wet = frames[:, POCKET[0], POCKET[1].start + 5 : POCKET[1].stop]
+    assert list(classes) == step_classes(wet)
+
+
+def test_one_value_in_view_gives_no_classes(tmp_path):
+    lat, lon, frames = _field()
+    frames[(slice(None), *POCKET)] = 1.5
+    path = tmp_path / "flat.nc"
+    _write(path, lat, lon, frames)
+    assert grid_overlays.nc_overlay_view_classes(path, "field", _bounds(lat, lon, *POCKET)) == ()
+
+
+def test_a_few_values_in_view_still_make_classes_that_hold_the_whole_map(tmp_path):
+    """One class per value (the whole map's rule for a few values) would leave every other cell
+    of the map without a class."""
+    lat, lon, frames = _field()
+    frames[(slice(None), *POCKET)] = np.array([0.5, 1.0, 2.0])[:, None, None]  # one per step
+    path = tmp_path / "three.nc"
+    _write(path, lat, lon, frames)
+    classes = grid_overlays.nc_overlay_view_classes(path, "field", _bounds(lat, lon, *POCKET))
+    assert len(classes) == N_BINS
+    assert (classify(frames, classes) >= 0).all()
+    assert classify([0.5, 1.0, 2.0], classes).tolist() == [0, 2, N_BINS - 1]
+
+
+# ---------------------------------------------------------------------------
+# Classes of equal width
+# ---------------------------------------------------------------------------
+
+
+def test_step_classes_are_of_equal_width_and_open_at_both_ends():
+    classes = step_classes([0.0, 0.5, 6.5, 7.0])
+    assert len(classes) == N_BINS
+    assert classes[0].lo == -math.inf and classes[-1].hi == math.inf
+    np.testing.assert_allclose([c.hi for c in classes[:-1]], np.arange(1, N_BINS))
+    assert [c.label for c in classes] == [
+        "< 1", "1 \u2013 2", "2 \u2013 3", "3 \u2013 4", "4 \u2013 5", "5 \u2013 6", "\u2265 6",
+    ]  # fmt: skip
+    assert len({tuple(c.color) for c in classes}) == N_BINS
+    # A value on an edge belongs to the class above it, as the labels say
+    assert classify([0.0, 0.999, 1.0, 6.5, 7.0, -3.0, 40.0], classes).tolist() == [
+        0,
+        0,
+        1,
+        6,
+        6,
+        0,
+        6,
+    ]
+
+
+def test_step_classes_ignore_what_is_not_a_number():
+    values = [0.0, 7.0, float("nan"), float("inf"), float("-inf")]
+    assert step_classes(values) == step_classes([0.0, 7.0])
+
+
+@pytest.mark.parametrize("values", [[], [float("nan")], [2.5], [2.5, 2.5, 2.5], [float("inf")]])
+def test_step_classes_need_two_different_values(values):
+    assert step_classes(values) == []
+
+
+def test_step_classes_of_values_a_rounding_apart_are_refused_not_mislabelled():
+    assert step_classes([1.0, np.nextafter(1.0, 2.0)]) == []
+
+
+def test_a_file_without_coordinates_takes_the_grids(tmp_path):
+    lat, lon, frames = _field()
+    path = tmp_path / "bare.nc"
+    _write(path, lat, lon, frames, with_coords=False)
+    bounds = _bounds(lat, lon, *POCKET)
+    assert grid_overlays.nc_overlay_view_classes(path, "field", bounds) == ()
+    lat_2d, lon_2d = np.meshgrid(lat, lon, indexing="ij")
+    classes = grid_overlays.nc_overlay_view_classes(
+        path, "field", bounds, fallback_lat=lat_2d, fallback_lon=lon_2d
+    )
+    assert _classes_shown(frames[(slice(None), *POCKET)], classes) >= 4
+
+
+def test_a_file_that_cannot_be_read_gives_no_classes(tmp_path):
+    bounds = {"sw": [10.0, 50.0], "ne": [12.0, 51.0]}
+    assert grid_overlays.nc_overlay_view_classes(tmp_path / "absent.nc", "field", bounds) == ()
+
+
+# ---------------------------------------------------------------------------
+# The camera: a redraw that changes colours must not move the map
+# ---------------------------------------------------------------------------
+
+
+def test_the_camera_is_sent_once_for_a_grid_and_not_again_for_a_redraw():
+    from ui.pages.grid_helpers import camera_to_send
+
+    view = {"latitude": 55.0, "longitude": 20.0, "zoom": 6}
+    first, key = camera_to_send(None, load=3, view_state=view)
+    assert first == view
+    again, key_again = camera_to_send(key, load=3, view_state=dict(view))
+    assert again is None and key_again == key
+
+
+def test_the_camera_is_sent_again_for_another_grid_or_a_new_load():
+    from ui.pages.grid_helpers import camera_to_send
+
+    view = {"latitude": 55.0, "longitude": 20.0, "zoom": 6}
+    _, key = camera_to_send(None, load=3, view_state=view)
+    moved, _ = camera_to_send(key, load=3, view_state={**view, "zoom": 7})
+    assert moved == {**view, "zoom": 7}
+    reloaded, _ = camera_to_send(key, load=4, view_state=view)
+    assert reloaded == view

@@ -7,6 +7,7 @@ independently of the Shiny runtime.
 
 from __future__ import annotations
 
+import json
 import math
 from pathlib import Path
 
@@ -755,6 +756,18 @@ def make_diff_map(
     )
     fig.update_layout(template=template)
     return fig
+
+
+def camera_to_send(last: tuple | None, load: int, view_state: dict) -> tuple[dict | None, tuple]:
+    """The view to send with a map update (None: leave the camera alone), and what to remember.
+
+    ``MapWidget.update`` moves the camera to the view it is given. Sent with every redraw, the
+    grid's view takes the reader back out of whatever they had zoomed to, on each time step,
+    overlay or change of colour classes. So it is sent once per grid and load: ``last`` is the
+    second value of the previous call (None before the first), ``load`` counts the loads.
+    """
+    key = (load, json.dumps(view_state, sort_keys=True, default=str))
+    return (None if key == last else view_state), key
 
 
 def reset_view_widget_for(view_state: dict, placement: str = "top-right") -> dict:
