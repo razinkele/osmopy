@@ -4,6 +4,40 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.63.1] - 2026-12-24
+
+### Features
+
+- **demo:** list the fine-grid lagoon model as maps only (baltic_lagoons_fine) (95a2c08)
+
+### Bug Fixes
+
+- **run:** read the forcing keys as the engine does; browser tests wait for the page after a load (7f2ba4c)
+- **run:** a legacy config with a total for every resource needs no plankton file (4be992e)
+- **run:** refuse a start when a plankton or background file is not found (eb6405a)
+- **ui:** Map Builder: the fullscreen button no longer lies on the polygon button (684f137)
+- **ui:** Map Builder review round: land the reader painted, sea in any number, drawn polygons go with the grid (19d37d1)
+- **ui:** Map Builder says when painted cells are dropped; one reader of the mask (f33e5da)
+- **ui:** the Map Builder draws the grid of the loaded model and moves to it (77fc0c2)
+- **ui:** tooltip names the cell on Spatial Results, Map Viewer and Map Builder; one viridis ramp (5ca370c)
+- **ui:** overlay classes from every time step; a failed read is not remembered (8fdb839)
+- **ui:** Domain map tooltip names the cell; overlays get a value legend, in view (84bb9dc)
+
+### Chores
+
+- **data:** private data pointer for the baltic_lagoons_fine maps-only model (1ac610b)
+
+### Other
+
+- Merge pull request #519 from razinkele/feat/baltic-lagoons-fine-maps (a84f5b3)
+- Merge pull request #518 from razinkele/fix/map-builder-draws-grid (7b22fa9)
+- Merge pull request #517 from razinkele/fix/map-pages-tooltip-ramp (e2c03f8)
+- Merge pull request #516 from razinkele/fix/domain-map-tooltip-legend (461334c)
+
+### Tests
+
+- **ui:** say where the Domain map browser tests run (2a0a9b9)
+
 ## [1.63.0] - 2026-12-22
 
 ### Features
