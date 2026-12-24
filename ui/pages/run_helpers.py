@@ -1,5 +1,6 @@
 """Stateless helpers of the Run page: overrides, run-config checks, data-file copying."""
 
+import re
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
@@ -133,21 +134,121 @@ class RunBlock:
     reason: str
 
 
+def forcing_files(config: dict[str, str]) -> list[tuple[str, str]]:
+    """The biomass forcing files the Python engine opens for this config, as (key, file name).
+
+    The engine's own rules, repeated here because it has no function that lists them (the C#
+    engine is built from the same state; Java has rules of its own, one file per resource and a
+    name read as a pattern, so for a Java run this list is the stricter one in places):
+
+    - plankton: none unless ``simulation.nresource`` is above 0; then ONE file.
+      ``ltl.netcdf.file`` in the legacy ``ltl.*`` form, else the first that a resource species
+      names, in species order (``ResourceState`` in ``osmose/engine/resources.py``). A file
+      that a later resource names is never opened. The legacy form alone has a fallback: a
+      resource with ``ltl.biomass.total`` runs on that when the file is not loaded, so the
+      file is not listed when each of the ``simulation.nresource`` resources has one.
+    - background species: one file each, unless ``species.biomass.total`` gives the species a
+      uniform biomass (``BackgroundState`` in ``osmose/engine/background.py``).
+
+    A key is read as the engine reads it: any value that is not empty is the name."""
+
+    def named(key: str) -> str:
+        return str(config.get(key, "") or "").strip()
+
+    def resource_count() -> int:
+        try:
+            return int(str(config.get("simulation.nresource", "0")).strip())
+        except ValueError:
+            return 0  # the engine stops on such a value by itself
+
+    def species_of(kind: str) -> list[int]:
+        found = []
+        for key, value in config.items():
+            match = re.fullmatch(r"species\.type\.sp(\d+)", key)
+            if match and str(value).strip().lower() == kind:
+                found.append(int(match.group(1)))
+        return sorted(found)
+
+    files: list[tuple[str, str]] = []
+    if resource_count() > 0:
+        if any(key.startswith("ltl.name.rsc") for key in config):
+            covered = all(named(f"ltl.biomass.total.rsc{i}") for i in range(resource_count()))
+            plankton = [] if covered else ["ltl.netcdf.file"]
+        else:
+            plankton = [
+                key
+                for i in species_of("resource")
+                for key in (f"species.file.sp{i}", f"species.biomass.file.sp{i}")
+            ]
+        first = next((key for key in plankton if named(key)), None)
+        if first:
+            files.append((first, named(first)))
+    for i in species_of("background"):
+        key = f"species.file.sp{i}"
+        if f"species.biomass.total.sp{i}" not in config and named(key):
+            files.append((key, named(key)))
+    return files
+
+
+def forcing_block_reason(config: dict[str, str], source_dir: Path | None = None) -> str | None:
+    """Why this config cannot have its biomass forcing, or None.
+
+    A plankton or background file that the config names (``forcing_files``) and that is not
+    found where the engine looks for it: the folder the run uses, then by name in the working
+    directory and the data folders (``resolve_data_path``). The folder is the page's own
+    (``source_dir``) when it knows one, else the one the config carries, as in ``handle_run``.
+
+    Judged from the config and the files, not from where the config came from. A scenario
+    stores only the config, so after loading one the page knows no folder and the validation
+    skips every file reference (``summarize_config_validation``); and a model that is served
+    without its forcing files to be looked at, not run (``osmose.demo.MAPS_ONLY_DEMOS``), must
+    not start by that way either."""
+    from osmose.engine.path_resolution import resolve_data_path
+
+    config_dir = str(source_dir) if source_dir else config.get("_osmose.config.dir", "")
+    missing = [
+        f"{key} = {name}"
+        for key, name in forcing_files(config)
+        if resolve_data_path(name, config_dir=config_dir) is None
+    ]
+    if not missing:
+        return None
+    return (
+        "A run needs the plankton and background biomass files that the configuration names, "
+        f"and {'this one was' if len(missing) == 1 else 'these were'} not found: "
+        f"{'; '.join(missing)}. A model listed as maps only is served without them and cannot "
+        "be run here."
+    )
+
+
 def run_block(
-    config: dict[str, str], engine_mode: str, overrides_text: str, jar_path: str | Path
+    config: dict[str, str],
+    engine_mode: str,
+    overrides_text: str,
+    jar_path: str | Path,
+    *,
+    source_dir: Path | None = None,
 ) -> RunBlock | None:
     """Why the Run page must not start this run, or None.
 
-    Checked in order: a run that would write no output (every engine); a config the selected
-    Java jar cannot run (background species crash it at year 0); a config the C# engine
-    refuses or cannot run here. ``overrides_text`` is the in-process engines' override box,
-    which the start-year and C# checks apply before judging (Java's overrides are applied by
-    its own staging)."""
+    Checked in order: a run that would write no output (every engine); a run whose plankton or
+    background biomass files are not found (every engine; ``source_dir`` is the folder the page
+    runs from, if it knows one); a config the selected Java jar cannot run (background species
+    crash it at year 0); a config the C# engine refuses or cannot run here. ``overrides_text``
+    is the in-process engines' override box, which the start-year, forcing and C# checks apply
+    before judging (Java's overrides are applied by its own staging)."""
     reason = start_year_block_reason(config, overrides_text)
     if reason:
         return RunBlock(
             "--- RUN BLOCKED (no output would be written) ---",
             "Run blocked: output.start.year is beyond the run",
+            reason,
+        )
+    reason = forcing_block_reason(effective_run_config(config, overrides_text), source_dir)
+    if reason:
+        return RunBlock(
+            "--- RUN BLOCKED (forcing files not found) ---",
+            "Run blocked: forcing files not found",
             reason,
         )
     if is_java(engine_mode):

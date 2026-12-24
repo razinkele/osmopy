@@ -71,6 +71,7 @@ from ui.pages.calibration_runtime import (
     stage_calibration_config,
     top_candidates,
 )
+from ui.pages.run_helpers import forcing_block_reason
 
 _log = setup_logging("osmose.calibration.ui")
 
@@ -202,6 +203,16 @@ def _require_preflight(
             "Click 'Preflight' first in the Calibration tab."
         )
     return base_config, jar_path, work_dir
+
+
+def forcing_refused(config: dict[str, str], source_dir: Path | None) -> bool:
+    """Whether a start must stop here, having told the user why: a plankton or background
+    biomass file that the config names is not found (``forcing_block_reason``, the Run page's
+    own check). Every start on this page runs engines, and the page has no validation gate."""
+    reason = forcing_block_reason(config, source_dir)
+    if reason:
+        ui.notification_show(reason, type="error", duration=15)
+    return reason is not None
 
 
 def register_calibration_handlers(
@@ -666,6 +677,8 @@ def register_calibration_handlers(
             current_config = state.config.get()
             source_dir = state.config_dir.get()
             case_map = state.key_case_map.get()
+        if forcing_refused(current_config, source_dir):
+            return
         work_dir, base_config = stage_calibration_config(
             current_config,
             source_dir,
@@ -864,6 +877,8 @@ def register_calibration_handlers(
             current_config = state.config.get()
             source_dir = state.config_dir.get()
             case_map = state.key_case_map.get()
+        if forcing_refused(current_config, source_dir):
+            return
 
         from osmose.calibration.problem import OsmoseCalibrationProblem
 
@@ -994,6 +1009,8 @@ def register_calibration_handlers(
         sens_config = state.config.get()
         sens_source_dir = state.config_dir.get()
         sens_case_map = state.key_case_map.get()
+        if forcing_refused(sens_config, sens_source_dir):
+            return
 
         def run_sensitivity():
             try:

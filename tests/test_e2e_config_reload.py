@@ -50,6 +50,28 @@ def _start(page: Page, app: ShinyAppProc) -> None:
     dismiss_changelog_modal(page)
 
 
+# True once the page has drawn frames for a second with no gap over a quarter of one and the
+# server idle. Polled in animation frames, so a page that is busy cannot answer early.
+_PAGE_ANSWERS = """key => {
+  const now = performance.now();
+  const all = window.__osmosePageAnswers || (window.__osmosePageAnswers = {});
+  const seen = all[key] || (all[key] = {last: now, since: now});
+  const busy = document.documentElement.classList.contains('shiny-busy');
+  if (busy || now - seen.last > 250) seen.since = now;
+  seen.last = now;
+  return now - seen.since >= 1000;
+}"""
+_SETTLE = 300_000  # about 30 s for that grid on a 2026 workstation; a CI runner is far slower
+
+
+def _wait_until_the_page_answers(page: Page) -> None:
+    """A large grid's first draw keeps a headless page busy long after the load is reported
+    (it draws in software): over 30 s on a CI runner for the maps-only model's 1.8 km grid,
+    where a click then timed out. These tests ask what a load writes, not how fast the page
+    draws, so they wait for the page instead of giving every click a longer limit."""
+    page.wait_for_function(_PAGE_ANSWERS, arg=uuid.uuid4().hex, timeout=_SETTLE)
+
+
 def _load_example(page: Page, example: str) -> None:
     page.locator(".nav-pills .nav-link[data-value='start']").click()
     page.wait_for_selector("#load_example", timeout=_T)
@@ -58,6 +80,7 @@ def _load_example(page: Page, example: str) -> None:
     page.locator(".nav-pills .nav-link[data-value='grid']").click()  # back to Domain
     page.wait_for_selector(".shiny-notification", timeout=_T)
     page.wait_for_timeout(3_000)
+    _wait_until_the_page_answers(page)
 
 
 def _visit(page: Page, tab: str) -> None:

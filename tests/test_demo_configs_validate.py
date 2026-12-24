@@ -22,7 +22,7 @@ import pytest
 
 from osmose.config.reader import OsmoseConfigReader
 from osmose.config.validator import summarize_config_validation
-from osmose.demo import list_demos, osmose_demo
+from osmose.demo import DEMO_DATA_DIR, MAPS_ONLY_DEMOS, list_demos, osmose_demo
 from osmose.schema import build_registry
 
 
@@ -32,14 +32,51 @@ def test_demo_passes_the_ui_validation(demo, tmp_path):
     master = Path(info["config_file"])
     cfg = OsmoseConfigReader().read(master)
     errors, _warnings = summarize_config_validation(cfg, build_registry(), master.parent)
-    assert errors == [], f"{demo}: {errors}"
+    if demo in MAPS_ONLY_DEMOS:
+        # Served without its forcing files so that it cannot be run: those missing files are the
+        # only errors allowed, and at least one is required (or the Run page would start it).
+        assert errors, f"{demo}: a maps-only model must not pass the validation"
+        assert all(e.startswith("File not found for ") for e in errors), f"{demo}: {errors}"
+    else:
+        assert errors == [], f"{demo}: {errors}"
+
+
+@pytest.mark.parametrize("demo", list_demos())
+def test_the_run_gate_starts_every_demo_but_a_maps_only_one(demo, tmp_path, monkeypatch):
+    """The validation above needs the demo's folder, and a scenario saved from a demo and loaded
+    again has none. The run gate's own check of the forcing files does not need it: a scenario
+    carries the folder of the copy it was saved from, which may be gone when it is loaded, and
+    the files are then looked up by name from the app's folder."""
+    from ui.pages.run_helpers import run_block
+
+    monkeypatch.chdir(_DATA.parent)
+    info = osmose_demo(demo, tmp_path)
+    master = Path(info["config_file"])
+    cfg = dict(OsmoseConfigReader().read(master))
+    no_folder = {k: v for k, v in cfg.items() if k != "_osmose.config.dir"}
+    ways = {
+        "with its folder": run_block(cfg, "python", "", "", source_dir=master.parent),
+        "by the config alone": run_block(cfg, "python", "", ""),
+        "with no folder": run_block(no_folder, "python", "", ""),
+        "with a folder that is gone": run_block(
+            cfg | {"_osmose.config.dir": str(tmp_path / "gone")}, "python", "", ""
+        ),
+    }
+    for way, block in ways.items():
+        if demo in MAPS_ONLY_DEMOS:
+            assert block is not None, f"{demo}, {way}: a maps-only model must not start"
+            assert block.status == "Run blocked: forcing files not found"
+        else:
+            assert block is None, f"{demo}, {way}: {block}"
 
 
 # Shipped masters loadable on their own (via the Advanced tab's import, or as a run config).
-# Excluded: baltic-fine's grid, maps and NetCDF files are generated locally, not tracked.
+# Excluded: baltic-fine's grid, maps and NetCDF files are generated locally, not tracked; a
+# maps-only model's folder is served without its forcing files (checked by the test above).
 _DATA = Path(__file__).resolve().parent.parent / "data"
+_NOT_STANDALONE = {"baltic-fine"} | {DEMO_DATA_DIR[d] for d in MAPS_ONLY_DEMOS}
 _STANDALONE = sorted(
-    m for m in _DATA.glob("*/*all-parameters*.csv") if m.parent.name not in ("baltic-fine",)
+    m for m in _DATA.glob("*/*all-parameters*.csv") if m.parent.name not in _NOT_STANDALONE
 )
 
 
