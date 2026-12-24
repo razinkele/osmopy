@@ -13,8 +13,8 @@ from pathlib import Path
 DATA_ROOT = Path(__file__).resolve().parents[1] / "data"
 
 #: Top-level data directories that come from the private repository.
-PRIVATE_DIRS = ("baltic", "baltic_2026_11", "baltic_spatial", "baltic_lagoons", "baltic_ev",
-                "baltic-fine", "baltic_rv")  # fmt: skip
+PRIVATE_DIRS = ("baltic", "baltic_2026_11", "baltic_spatial", "baltic_lagoons",
+                "baltic_lagoons_fine_maps", "baltic_ev", "baltic-fine", "baltic_rv")  # fmt: skip
 
 
 def baltic_data_available() -> bool:

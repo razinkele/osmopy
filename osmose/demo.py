@@ -107,6 +107,12 @@ def _bundled_data_dir(subdir: str) -> Path | None:
 #: generates them, and OSMOSE_TEST_DEMOS=1 lists them (the browser tests use ``minimal``).
 TEST_ONLY_DEMOS: tuple[str, ...] = ("eec", "minimal")
 
+#: Models listed to be LOOKED AT (grid, maps, parameters), not run: their data folder is served
+#: without the forcing files. The app's validation then reports those files as not found, and the
+#: Run page refuses to start on any validation error. ``tests/test_demo_configs_validate.py``
+#: requires exactly that of each: missing-file errors, and no other error.
+MAPS_ONLY_DEMOS: tuple[str, ...] = ("baltic_lagoons_fine",)
+
 
 def list_demos() -> list[str]:
     """List available demo scenarios, the reference example (``eec_full``) first. The Baltic
@@ -119,6 +125,7 @@ def list_demos() -> list[str]:
         "baltic_2026_11",
         "baltic_spatial",
         "baltic_lagoons",
+        "baltic_lagoons_fine",
         "baltic",
         "bay_of_biscay",
         "eec",
@@ -213,6 +220,17 @@ DEMO_INFO: dict[str, dict[str, str]] = {
         "fitted, so use it to look at the lagoon's maps and movements, not its numbers. A 71-year "
         "run (1954–2024) on the Python engine. The info button gives the details.",
     },
+    "baltic_lagoons_fine": {
+        "title": "Southern Baltic coast with its lagoons, 1.8 km grid (maps only)",
+        "region": "Southern Baltic, 53.5–56.1 N, 13.6–21.6 E, with the Szczecin, Vistula and Curonian lagoons",
+        "species": "15 focal species (the lagoon model's)",
+        "resources": "6 LTL + 3 background groups",
+        "engine": "Python",
+        "summary": "Maps only: a desk build for looking at the grid and the maps, the lagoon model "
+        "copied onto a 1.8 km grid of the southern coast. It has not been validated by any run and "
+        "cannot be run here: its forcing files are not part of this copy, so the Run page refuses "
+        "to start.",
+    },
     "minimal": {
         "title": "Minimal",
         "region": "Toy configuration",
@@ -251,6 +269,7 @@ DEMO_DATA_DIR: dict[str, str] = {
     "baltic_2026_11": "baltic_2026_11",
     "baltic_spatial": "baltic_spatial",
     "baltic_lagoons": "baltic_lagoons",
+    "baltic_lagoons_fine": "baltic_lagoons_fine_maps",
 }
 
 
@@ -280,6 +299,7 @@ def osmose_demo(scenario: str, output_dir: Path) -> dict:
         "baltic_2026_11": _generate_baltic_2026_11,
         "baltic_spatial": _generate_baltic_spatial,
         "baltic_lagoons": _generate_baltic_lagoons,
+        "baltic_lagoons_fine": lambda out: _generate_baltic(out, subdir="baltic_lagoons_fine_maps"),
         "bay_of_biscay": _generate_bay_of_biscay,
         "eec": _generate_eec,
         "eec_full": _generate_eec_full,
