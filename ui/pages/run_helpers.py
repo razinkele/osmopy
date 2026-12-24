@@ -135,23 +135,31 @@ class RunBlock:
 
 
 def forcing_files(config: dict[str, str]) -> list[tuple[str, str]]:
-    """The biomass forcing files the engine opens for this config, as (key, file name).
+    """The biomass forcing files the Python engine opens for this config, as (key, file name).
 
-    The engine's own rules, repeated here because it has no function that lists them:
+    The engine's own rules, repeated here because it has no function that lists them (the C#
+    engine is built from the same state; Java has rules of its own, one file per resource and a
+    name read as a pattern, so for a Java run this list is the stricter one in places):
 
-    - plankton: ONE file. ``ltl.netcdf.file`` in the legacy ``ltl.*`` form, else the first that
-      a resource species names, in species order (``ResourceState._load_config`` in
-      ``osmose/engine/resources.py``). A file that a later resource names is never opened.
-      The legacy form alone has a fallback: a resource with ``ltl.biomass.total`` runs on that
-      when the file is not loaded, so the file is not listed when every resource has one.
+    - plankton: none unless ``simulation.nresource`` is above 0; then ONE file.
+      ``ltl.netcdf.file`` in the legacy ``ltl.*`` form, else the first that a resource species
+      names, in species order (``ResourceState`` in ``osmose/engine/resources.py``). A file
+      that a later resource names is never opened. The legacy form alone has a fallback: a
+      resource with ``ltl.biomass.total`` runs on that when the file is not loaded, so the
+      file is not listed when each of the ``simulation.nresource`` resources has one.
     - background species: one file each, unless ``species.biomass.total`` gives the species a
       uniform biomass (``BackgroundState`` in ``osmose/engine/background.py``).
 
-    A key that is absent, empty or ``null`` names no file."""
+    A key is read as the engine reads it: any value that is not empty is the name."""
 
     def named(key: str) -> str:
-        value = str(config.get(key, "") or "").strip()
-        return "" if value.lower() in ("null", "none") else value
+        return str(config.get(key, "") or "").strip()
+
+    def resource_count() -> int:
+        try:
+            return int(str(config.get("simulation.nresource", "0")).strip())
+        except ValueError:
+            return 0  # the engine stops on such a value by itself
 
     def species_of(kind: str) -> list[int]:
         found = []
@@ -162,19 +170,19 @@ def forcing_files(config: dict[str, str]) -> list[tuple[str, str]]:
         return sorted(found)
 
     files: list[tuple[str, str]] = []
-    legacy = [key.removeprefix("ltl.name.rsc") for key in config if key.startswith("ltl.name.rsc")]
-    if legacy:
-        covered = all(named(f"ltl.biomass.total.rsc{i}") for i in legacy)
-        plankton = [] if covered else ["ltl.netcdf.file"]
-    else:
-        plankton = [
-            key
-            for i in species_of("resource")
-            for key in (f"species.file.sp{i}", f"species.biomass.file.sp{i}")
-        ]
-    first = next((key for key in plankton if named(key)), None)
-    if first:
-        files.append((first, named(first)))
+    if resource_count() > 0:
+        if any(key.startswith("ltl.name.rsc") for key in config):
+            covered = all(named(f"ltl.biomass.total.rsc{i}") for i in range(resource_count()))
+            plankton = [] if covered else ["ltl.netcdf.file"]
+        else:
+            plankton = [
+                key
+                for i in species_of("resource")
+                for key in (f"species.file.sp{i}", f"species.biomass.file.sp{i}")
+            ]
+        first = next((key for key in plankton if named(key)), None)
+        if first:
+            files.append((first, named(first)))
     for i in species_of("background"):
         key = f"species.file.sp{i}"
         if f"species.biomass.total.sp{i}" not in config and named(key):

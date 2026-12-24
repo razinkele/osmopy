@@ -42,23 +42,32 @@ def test_demo_passes_the_ui_validation(demo, tmp_path):
 
 
 @pytest.mark.parametrize("demo", list_demos())
-def test_the_run_gate_starts_every_demo_but_a_maps_only_one(demo, tmp_path):
+def test_the_run_gate_starts_every_demo_but_a_maps_only_one(demo, tmp_path, monkeypatch):
     """The validation above needs the demo's folder, and a scenario saved from a demo and loaded
-    again has none. The run gate's own check of the forcing files does not need it."""
+    again has none. The run gate's own check of the forcing files does not need it: a scenario
+    carries the folder of the copy it was saved from, which may be gone when it is loaded, and
+    the files are then looked up by name from the app's folder."""
     from ui.pages.run_helpers import run_block
 
+    monkeypatch.chdir(_DATA.parent)
     info = osmose_demo(demo, tmp_path)
     master = Path(info["config_file"])
     cfg = dict(OsmoseConfigReader().read(master))
-    with_folder = run_block(cfg, "python", "", "", source_dir=master.parent)
-    by_the_config_alone = run_block(cfg, "python", "", "")
-    if demo in MAPS_ONLY_DEMOS:
-        for block in (with_folder, by_the_config_alone):
-            assert block is not None, f"{demo}: a maps-only model must not start"
+    no_folder = {k: v for k, v in cfg.items() if k != "_osmose.config.dir"}
+    ways = {
+        "with its folder": run_block(cfg, "python", "", "", source_dir=master.parent),
+        "by the config alone": run_block(cfg, "python", "", ""),
+        "with no folder": run_block(no_folder, "python", "", ""),
+        "with a folder that is gone": run_block(
+            cfg | {"_osmose.config.dir": str(tmp_path / "gone")}, "python", "", ""
+        ),
+    }
+    for way, block in ways.items():
+        if demo in MAPS_ONLY_DEMOS:
+            assert block is not None, f"{demo}, {way}: a maps-only model must not start"
             assert block.status == "Run blocked: forcing files not found"
-    else:
-        assert with_folder is None, f"{demo}: {with_folder}"
-        assert by_the_config_alone is None, f"{demo}: {by_the_config_alone}"
+        else:
+            assert block is None, f"{demo}, {way}: {block}"
 
 
 # Shipped masters loadable on their own (via the Advanced tab's import, or as a run config).

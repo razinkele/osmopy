@@ -155,10 +155,26 @@ def test_a_plankton_file_the_engine_never_opens_cannot_block():
     assert run_block(_eec() | {"species.file.sp15": _NOWHERE}, "python", "", "") is None
 
 
-def test_a_null_file_key_names_no_file():
-    """``null`` unsets a key. The first resource then names no file, and the next one's is read."""
+def test_only_an_empty_file_key_names_no_file():
+    """The gate reads a file key as the engine does: any value that is not empty is the name,
+    ``null`` included, and an empty one hands over to the next resource's key."""
     cfg = _eec() | {"species.file.sp14": "null"}
+    assert forcing_files(cfg) == [("species.file.sp14", "null")]
+    block = run_block(cfg, "python", "", "")
+    assert block is not None and "species.file.sp14 = null" in block.reason
+    cfg = _eec() | {"species.file.sp14": ""}
     assert forcing_files(cfg) == [("species.file.sp15", "eec_ltlbiomassTons.nc")]
+    assert run_block(cfg, "python", "", "") is None
+
+
+@pytest.mark.parametrize("count", ["0", None])
+def test_a_config_that_declares_no_resources_has_no_plankton_file_to_find(count):
+    """The engine opens a plankton file only when ``simulation.nresource`` is above 0."""
+    cfg = {k: v for k, v in _eec().items() if k != "simulation.nresource"}
+    cfg["species.file.sp14"] = _NOWHERE
+    if count is not None:
+        cfg["simulation.nresource"] = count
+    assert forcing_files(cfg) == []
     assert run_block(cfg, "python", "", "") is None
 
 
@@ -182,7 +198,12 @@ def test_a_background_file_is_judged_unless_a_total_replaces_it():
 
 
 def test_the_legacy_plankton_key_is_judged():
-    cfg = {"simulation.time.nyear": "5", "ltl.name.rsc0": "Phyto", "ltl.netcdf.file": _NOWHERE}
+    cfg = {
+        "simulation.time.nyear": "5",
+        "simulation.nresource": "1",
+        "ltl.name.rsc0": "Phyto",
+        "ltl.netcdf.file": _NOWHERE,
+    }
     block = run_block(cfg, "python", "", "")
     assert block is not None and f"ltl.netcdf.file = {_NOWHERE}" in block.reason
     assert run_block(cfg | {"ltl.netcdf.file": ""}, "python", "", "") is None
@@ -193,6 +214,7 @@ def test_a_legacy_config_with_a_total_for_every_resource_does_not_need_the_file(
     (``ResourceState._load_config_ltl``), so such a config starts today and must still start."""
     cfg = {
         "simulation.time.nyear": "5",
+        "simulation.nresource": "2",
         "ltl.name.rsc0": "Phyto",
         "ltl.name.rsc1": "Zoo",
         "ltl.netcdf.file": _NOWHERE,
@@ -203,6 +225,8 @@ def test_a_legacy_config_with_a_total_for_every_resource_does_not_need_the_file(
     covered = cfg | {"ltl.biomass.total.rsc1": "500"}
     assert forcing_files(covered) == []
     assert run_block(covered, "python", "", "") is None
+    # The engine reads the first ``simulation.nresource`` resources, whatever else is named.
+    assert forcing_files(cfg | {"simulation.nresource": "1"}) == []
 
 
 def test_the_folder_the_run_uses_is_the_one_searched(tmp_path):
@@ -211,6 +235,7 @@ def test_the_folder_the_run_uses_is_the_one_searched(tmp_path):
     (tmp_path / "plankton_here.nc").write_bytes(b"")
     cfg = {
         "simulation.time.nyear": "5",
+        "simulation.nresource": "1",
         "species.type.sp3": "resource",
         "species.file.sp3": "plankton_here.nc",
     }
@@ -308,17 +333,49 @@ def test_handle_run_hands_the_gate_the_folder_it_runs_from():
     assert folder == ["state.config_dir.get()"]
 
 
-def test_every_calibration_start_checks_the_forcing_files_before_it_stages():
+def test_every_calibration_start_stops_on_the_forcing_check_before_it_stages():
     """The Calibration page starts engines too (calibration, validation, sensitivity) and has
-    no validation gate of its own."""
-    import re
-
+    no validation gate of its own. Each start is ``if forcing_refused(...): return`` ahead of
+    its staging call, on the config and the folder that the staging then gets."""
     src = (ROOT / "ui" / "pages" / "calibration_handlers.py").read_text(encoding="utf-8")
-    checks = [m.start() for m in re.finditer(r"(?<!def )forcing_refused\(", src)]
-    stages = [m.start() for m in re.finditer(r"stage_calibration_config\(", src)]
-    assert len(checks) == len(stages) == 3
-    assert all(c < s for c, s in zip(checks, stages, strict=True))
-    assert all(c > s for c, s in zip(checks[1:], stages, strict=False))
+    nodes = list(ast.walk(ast.parse(src)))
+    stages = sorted(
+        (n.lineno, [ast.unparse(a) for a in n.args[:2]])
+        for n in nodes
+        if isinstance(n, ast.Call) and ast.unparse(n.func) == "stage_calibration_config"
+    )
+    guards = sorted(
+        (n.lineno, [ast.unparse(a) for a in n.test.args])
+        for n in nodes
+        if isinstance(n, ast.If)
+        and isinstance(n.test, ast.Call)
+        and ast.unparse(n.test.func) == "forcing_refused"
+        and not n.orelse
+        and len(n.body) == 1
+        and isinstance(n.body[0], ast.Return)
+        and n.body[0].value is None
+    )
+    assert len(guards) == len(stages) == 3
+    assert [args for _, args in guards] == [args for _, args in stages]
+    assert all(g < s for (g, _), (s, _) in zip(guards, stages, strict=True))
+    assert all(g > s for (g, _), (s, _) in zip(guards[1:], stages, strict=False))
+
+
+def test_the_calibration_guard_refuses_and_says_why(monkeypatch):
+    from ui.pages import calibration_handlers
+
+    shown: list[tuple[tuple, dict]] = []
+    monkeypatch.setattr(
+        calibration_handlers.ui, "notification_show", lambda *a, **k: shown.append((a, k))
+    )
+    assert calibration_handlers.forcing_refused(_eec(), _EEC_DIR) is False
+    assert shown == []
+    missing = _eec() | {"species.file.sp14": _NOWHERE}
+    assert calibration_handlers.forcing_refused(missing, _EEC_DIR) is True
+    assert len(shown) == 1
+    (message,), options = shown[0]
+    assert f"species.file.sp14 = {_NOWHERE}" in message
+    assert options["type"] == "error"
 
 
 def test_handle_run_decides_through_the_helpers():

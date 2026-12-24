@@ -103,11 +103,13 @@ def absent_forcing_files(folder: Path) -> list[tuple[str, str]]:
 
 def test_the_plankton_file_and_a_background_file_are_absent():
     """What keeps the model from running. (One small background file is kept in the folder.)"""
-    from ui.pages.run_helpers import forcing_files
-
-    absent = absent_forcing_files(D)
-    assert forcing_files(read(D))[0] in absent, "the plankton file is in the folder"
-    assert len(absent) >= 2, absent
+    cfg = read(D)
+    kinds = [
+        cfg[f"species.type.{key.rsplit('.', 1)[1]}"].strip().lower()
+        for key, _ in absent_forcing_files(D)
+    ]
+    assert kinds.count("resource") == 1, f"the one plankton file must be judged and absent: {kinds}"
+    assert "background" in kinds, kinds
 
 
 def test_no_absent_forcing_file_is_found_under_another_models_name():
