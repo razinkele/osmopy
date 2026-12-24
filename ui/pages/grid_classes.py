@@ -16,12 +16,7 @@ from typing import Any, NamedTuple
 import numpy as np
 from shiny_deckgl import color_range  # type: ignore[import-untyped]
 
-from ui.pages.spatial_colors import ALPHA, N_BINS
-
-#: The viridis ramp the classes are coloured along. Not shiny_deckgl's PALETTE_VIRIDIS: that one
-#: ends in a sixth stop 18 RGB units from the fifth, so with seven classes the top two could not
-#: be told apart.
-_VIRIDIS = [[68, 1, 84], [59, 82, 139], [33, 145, 140], [94, 201, 98], [253, 231, 37]]
+from ui.pages.spatial_colors import ALPHA, N_BINS, VIRIDIS
 
 
 class ValueClass(NamedTuple):
@@ -39,8 +34,8 @@ class ValueClass(NamedTuple):
 def _ramp(k: int) -> list[list[int]]:
     """``k`` colours along the viridis ramp; a single class takes the ramp's middle colour."""
     if k == 1:
-        return [[*color_range(3, _VIRIDIS)[1][:3], ALPHA]]
-    return [[*c[:3], ALPHA] for c in color_range(k, _VIRIDIS)]
+        return [[*color_range(3, VIRIDIS)[1][:3], ALPHA]]
+    return [[*c[:3], ALPHA] for c in color_range(k, VIRIDIS)]
 
 
 def _texts(numbers: Any) -> list[str]:

@@ -18,6 +18,7 @@ from shiny_deckgl import (  # type: ignore[import-untyped]
 from osmose.logging import setup_logging
 from ui.components.collapsible import collapsible_card_header, expand_tab
 from ui.components.renderer_badge import renderer_badge
+from ui.pages.grid_common import CELL_TOOLTIP, CellOverlay
 from ui.pages.grid_helpers import (
     _overlay_label,
     _zoom_for_span,
@@ -32,6 +33,7 @@ from ui.pages.grid_helpers import (
     make_legend,
     reset_view_widget_for,
 )
+from ui.pages.grid_map_layers import name_by_grid_cell
 from ui.state import AppState, get_theme_mode
 
 _log = setup_logging("osmose.map_viewer")
@@ -39,12 +41,55 @@ _log = setup_logging("osmose.map_viewer")
 _DEFAULT_VIEW_STATE = {"latitude": 46.0, "longitude": -4.5, "zoom": 5, "pitch": 0, "bearing": 0}
 
 
+def overlay_cells(
+    file_path: Path,
+    cfg: dict[str, str],
+    bbox: tuple[float, float, float, float, int, int],
+    nc_data: tuple | None,
+    grid_layers: list[dict],
+    nc_var: str | None = None,
+    nc_time: int = 0,
+) -> list[CellOverlay]:
+    """The cells of the chosen file, each carrying the text its tooltip shows.
+
+    A CSV map is laid on the grid, so its cells are named by row and column. A NetCDF field is
+    named by the grid cells under it where it lies on the grid, as on the Domain page, and by
+    position where it does not. ``bbox`` is the regular grid (upper-left latitude and longitude,
+    lower-right latitude and longitude, columns, rows); ``nc_data`` is a NetCDF grid's latitude,
+    longitude and mask, or None; ``grid_layers`` are the grid's own layers, without the overlay.
+    """
+    if file_path.suffix == ".nc":
+        meta = list_nc_overlay_variables(str(file_path))
+        vmin = vmax = None
+        if meta:
+            chosen = meta.get(nc_var or "") or next(iter(meta.values()), None)
+            if chosen:
+                vmin, vmax = chosen["vmin"], chosen["vmax"]
+        cells = load_netcdf_overlay(
+            file_path,
+            nc_data[0] if nc_data else None,
+            nc_data[1] if nc_data else None,
+            var_lat=cfg.get("grid.var.lat", "lat"),
+            var_lon=cfg.get("grid.var.lon", "lon"),
+            var_name=nc_var,
+            time_step=nc_time,
+            vmin=vmin,
+            vmax=vmax,
+        )
+        return name_by_grid_cell(cells or [], grid_layers)
+    if file_path.suffix == ".csv":
+        if nc_data is not None:
+            return load_csv_overlay(file_path, 0, 0, 0, 0, 0, 0, nc_data=nc_data) or []
+        return load_csv_overlay(file_path, *bbox) or []
+    return []
+
+
 def map_viewer_ui():
     viewer_map = MapWidget(
         "map_viewer_map",
         view_state=_DEFAULT_VIEW_STATE,
         style=CARTO_POSITRON,
-        tooltip={"html": "Value: {properties.value}", "style": {"fontSize": "12px"}},
+        tooltip={"html": CELL_TOOLTIP, "style": {"fontSize": "12px"}},
         controls=[],
     )
 
@@ -292,7 +337,10 @@ def map_viewer_server(input, output, session, state: AppState):
 
         # Load overlay
         legend_entries = []
-        if file_path.suffix == ".nc":
+        is_nc = file_path.suffix == ".nc"
+        nc_var = None
+        nc_time = 0
+        if is_nc:
             try:
                 nc_var = input.mv_nc_var() or None
             except (SilentException, AttributeError):
@@ -301,73 +349,33 @@ def map_viewer_server(input, output, session, state: AppState):
                 nc_time = max(0, int(input.mv_nc_time()))
             except (SilentException, ValueError, TypeError, AttributeError):
                 nc_time = 0
-            meta = list_nc_overlay_variables(str(file_path))
-            nc_vmin = nc_vmax = None
-            if meta:
-                sel_meta = meta.get(nc_var or "") or next(iter(meta.values()), None)
-                if sel_meta:
-                    nc_vmin, nc_vmax = sel_meta["vmin"], sel_meta["vmax"]
-            fb_lat = nc_data[0] if nc_data else None
-            fb_lon = nc_data[1] if nc_data else None
-            cells = load_netcdf_overlay(
-                file_path,
-                fb_lat,
-                fb_lon,
-                var_lat=cfg.get("grid.var.lat", "lat"),
-                var_lon=cfg.get("grid.var.lon", "lon"),
-                var_name=nc_var,
-                time_step=nc_time,
-                vmin=nc_vmin,
-                vmax=nc_vmax,
+        bbox = (ul_lat, ul_lon, lr_lat, lr_lon, nx, ny)
+        cells = overlay_cells(file_path, cfg, bbox, nc_data, layers, nc_var, nc_time)
+        if cells:
+            layers.append(
+                polygon_layer(
+                    "viewer-overlay",
+                    data=cells,
+                    getPolygon="@@=d.polygon",
+                    getFillColor="@@=d.fill",
+                    getLineColor=[0, 0, 0, 0],
+                    filled=True,
+                    stroked=False,
+                    pickable=True,
+                )
             )
-            if cells:
-                layers.append(
-                    polygon_layer(
-                        "viewer-overlay",
-                        data=cells,
-                        getPolygon="@@=d.polygon",
-                        getFillColor="@@=d.fill",
-                        getLineColor=[0, 0, 0, 0],
-                        filled=True,
-                        stroked=False,
-                        pickable=True,
-                    )
-                )
+            if is_nc:
                 label = (nc_var or "Overlay").replace("_", " ").title()
-                legend_entries.append(
-                    {
-                        "layer_id": "viewer-overlay",
-                        "label": label,
-                        "color": [0, 170, 180],
-                        "shape": "rect",
-                    }
-                )
-        elif file_path.suffix == ".csv":
-            if nc_data is not None:
-                cells = load_csv_overlay(file_path, 0, 0, 0, 0, 0, 0, nc_data=nc_data)
             else:
-                cells = load_csv_overlay(file_path, ul_lat, ul_lon, lr_lat, lr_lon, nx, ny)
-            if cells:
-                layers.append(
-                    polygon_layer(
-                        "viewer-overlay",
-                        data=cells,
-                        getPolygon="@@=d.polygon",
-                        getFillColor="@@=d.fill",
-                        getLineColor=[0, 0, 0, 0],
-                        filled=True,
-                        stroked=False,
-                        pickable=True,
-                    )
-                )
-                legend_entries.append(
-                    {
-                        "layer_id": "viewer-overlay",
-                        "label": _overlay_label(file_path.name),
-                        "color": [255, 140, 0],
-                        "shape": "rect",
-                    }
-                )
+                label = _overlay_label(file_path.name)
+            legend_entries.append(
+                {
+                    "layer_id": "viewer-overlay",
+                    "label": label,
+                    "color": [0, 170, 180] if is_nc else [255, 140, 0],
+                    "shape": "rect",
+                }
+            )
 
         # Widgets
         style = CARTO_DARK if is_dark else CARTO_POSITRON
