@@ -142,6 +142,8 @@ def forcing_files(config: dict[str, str]) -> list[tuple[str, str]]:
     - plankton: ONE file. ``ltl.netcdf.file`` in the legacy ``ltl.*`` form, else the first that
       a resource species names, in species order (``ResourceState._load_config`` in
       ``osmose/engine/resources.py``). A file that a later resource names is never opened.
+      The legacy form alone has a fallback: a resource with ``ltl.biomass.total`` runs on that
+      when the file is not loaded, so the file is not listed when every resource has one.
     - background species: one file each, unless ``species.biomass.total`` gives the species a
       uniform biomass (``BackgroundState`` in ``osmose/engine/background.py``).
 
@@ -160,8 +162,10 @@ def forcing_files(config: dict[str, str]) -> list[tuple[str, str]]:
         return sorted(found)
 
     files: list[tuple[str, str]] = []
-    if any(key.startswith("ltl.name.rsc") for key in config):
-        plankton = ["ltl.netcdf.file"]
+    legacy = [key.removeprefix("ltl.name.rsc") for key in config if key.startswith("ltl.name.rsc")]
+    if legacy:
+        covered = all(named(f"ltl.biomass.total.rsc{i}") for i in legacy)
+        plankton = [] if covered else ["ltl.netcdf.file"]
     else:
         plankton = [
             key

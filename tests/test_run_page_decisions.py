@@ -188,6 +188,23 @@ def test_the_legacy_plankton_key_is_judged():
     assert run_block(cfg | {"ltl.netcdf.file": ""}, "python", "", "") is None
 
 
+def test_a_legacy_config_with_a_total_for_every_resource_does_not_need_the_file():
+    """The legacy form runs a resource on its ``ltl.biomass.total`` when the file is not loaded
+    (``ResourceState._load_config_ltl``), so such a config starts today and must still start."""
+    cfg = {
+        "simulation.time.nyear": "5",
+        "ltl.name.rsc0": "Phyto",
+        "ltl.name.rsc1": "Zoo",
+        "ltl.netcdf.file": _NOWHERE,
+        "ltl.biomass.total.rsc0": "1000",
+    }
+    assert forcing_files(cfg) == [("ltl.netcdf.file", _NOWHERE)], "Zoo has no total"
+    assert run_block(cfg, "python", "", "") is not None
+    covered = cfg | {"ltl.biomass.total.rsc1": "500"}
+    assert forcing_files(covered) == []
+    assert run_block(covered, "python", "", "") is None
+
+
 def test_the_folder_the_run_uses_is_the_one_searched(tmp_path):
     """The page's folder if it knows one, else the folder the config itself carries, else by
     name: the order the run itself uses (``handle_run``)."""

@@ -232,8 +232,8 @@ DEMO_INFO: dict[str, dict[str, str]] = {
         "engine": "Python",
         "summary": "Maps only: a desk build for looking at the grid and the maps, the lagoon model "
         "copied onto a 1.8 km grid of the southern coast. It has not been validated by any run and "
-        "cannot be run here: its forcing files are not part of this copy, so the Run page refuses "
-        "to start.",
+        "cannot be run here: its plankton and predator files are not part of this copy, so the "
+        "Run page and the Calibration page refuse to start it.",
     },
     "minimal": {
         "title": "Minimal",
