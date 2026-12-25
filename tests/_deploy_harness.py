@@ -28,7 +28,9 @@ RESTART = 'if systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null; then\n   
 # mv_bin, checkout, submodule, enable (after the first change); TERM_at_checkout, INT_at_checkout,
 # HUP_at_checkout (that signal, right after the checkout); TERM_during_checkout, INT_during_checkout,
 # HUP_during_checkout (that signal while the checkout still runs as its own process in its own
-# session, as as_shiny's setsid does); TERM_after_mv (right after the C# build is moved aside);
+# session, as as_shiny's setsid does); INT_during_fetch, INT_during_pip (Ctrl-C while the fetch,
+# or a Step 0 install, runs that way); TERM_after_mv (right after the C# build is moved aside);
+# rm_bin_back (the undo cannot clear osmose/engine_cs/bin before moving the build back);
 # checkout_back, no_head (the undo cannot check the previous ref out, or never learnt it). Empty
 # for none.
 STUBS = r"""
@@ -36,11 +38,20 @@ info() { echo "INFO $*"; }
 warn() { echo "WARN $*"; }
 error() { echo "ERROR $*" >&2; }
 fails() { [[ " $FAIL " == *" $1 "* ]]; }
+# The signal arrives while a command runs in its own session, as as_shiny runs every command.
+signal_during() { ( sleep 0.3; kill -"$1" $$ ) & setsid -w sleep 1; }
 as_shiny() {
     echo "$*" >> "$LOG"
     case "$1" in
         git) shift; fake_git "$@" ;;
-        "$SHINY_PYTHON"|"$SHINY_PIP") return 0 ;;
+        "$SHINY_PYTHON"|"$SHINY_PIP")
+            if fails INT_during_pip && [[ " $* " == *" install "* ]]; then signal_during INT; fi
+            return 0 ;;
+        rm)
+            local last
+            for last in "$@"; do :; done
+            if fails rm_bin_back && [[ "$last" == */osmose/engine_cs/bin ]]; then return 1; fi
+            "$@" ;;
         mv)
             if fails mv_bin && [[ "$2" == */osmose/engine_cs/bin ]]; then return 1; fi
             "$@"
@@ -50,7 +61,9 @@ as_shiny() {
 }
 fake_git() {
     case " $* " in
-        *" fetch "*) ! fails fetch ;;
+        *" fetch "*)
+            if fails INT_during_fetch; then signal_during INT; fi
+            ! fails fetch ;;
         *" rev-parse --verify --quiet "*) ! fails ref ;;
         *" cat-file -e "*) return 0 ;;
         *" config --blob "*) echo git@github.com:o/private.git ;;

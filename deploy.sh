@@ -146,6 +146,16 @@ fi
 SHINY_HOME="$(getent passwd shiny | cut -d: -f6)"
 as_shiny() { (cd / && setsid -w runuser -u shiny -- env HOME="$SHINY_HOME" "$@"); }
 
+# An interrupt (INT: Ctrl-C, HUP: a dropped ssh session, TERM: a kill) stops the deploy once the
+# command running at that moment has returned. as_shiny runs its command in its own session
+# (setsid), so the signal does not reach that command, and with no trap bash ignored Ctrl-C (the
+# command did not die of it) and went on to the switch and the restart. A command that hangs
+# holds the stop back. From Step 1 to the restart the exit then runs undo_switch (below).
+# tests/test_deploy_failure_changes_nothing.py
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
+
 # --- Checks: every stop that does not need the new code, before anything changes ---
 # A deploy that stops here has changed nothing the running service reads: not the shared env
 # (Step 0), not a JAR, not the C# build, not the checkout. Only the clone's object store keeps
@@ -334,12 +344,9 @@ CHECKOUT_TRIED=0
 
 # From here to the restart, any failure puts back what the running service reads: the previous
 # ref, its private data and its C# build. That is an exit, a command that fails under set -e, or
-# an interrupt (INT: Ctrl-C, HUP: a dropped ssh session, TERM: a kill). Each signal has a trap
-# that exits, because bash runs a trap only once the command running at that moment has returned:
-# as_shiny's command runs in its own session (setsid), so the signal does not reach it, and with
-# no trap bash ran the undo at once, while that git command went on and could put the new ref back
-# over it (CodeRabbit on #530). A command that hangs therefore also holds back the undo. Without the
-# INT trap, Ctrl-C during a git command was ignored and the deploy went on.
+# an interrupt (the signal traps after as_shiny). The undo runs only once the command running at
+# that moment has returned: with no signal traps, TERM or HUP ran it at once, while that git
+# command went on and could put the new ref back over it (CodeRabbit on #530).
 # The undo goes by what is on disk, so a signal between the move and the next line is covered too.
 # The previous build goes back only with its ref: beside the new code it would be the stale
 # assembly the move exists to prevent, so if the ref cannot be put back it stays in bin.previous
@@ -387,9 +394,6 @@ undo_switch() {
     fi
     exit "$status"
 }
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
 trap undo_switch EXIT
 
 if [[ -e "${PROD_SRC}/osmose/engine_cs/bin" || -L "${PROD_SRC}/osmose/engine_cs/bin" ]]; then
@@ -509,7 +513,7 @@ systemctl enable "$SERVICE_NAME" 2>/dev/null
 # --- Step 4: Start/restart the service ---
 # The switch is complete. From here on a failure is reported, not undone (Steps 4 to 6), so the
 # previous ref's C# build, which nothing will put back now, is deleted.
-trap - EXIT HUP INT TERM
+trap - EXIT
 if [[ "$CSHARP_REMOVED" == "1" ]]; then
     as_shiny rm -rf "${PROD_SRC}/osmose/engine_cs/bin.previous" \
         || warn "Could not delete ${PROD_SRC}/osmose/engine_cs/bin.previous (the previous ref's C# build; never loaded from there). The next deploy deletes it first, and stops if it cannot."

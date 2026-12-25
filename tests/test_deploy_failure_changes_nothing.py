@@ -59,10 +59,26 @@ def test_a_failure_after_the_first_change_puts_the_previous_state_back(tmp_path,
         assert any(i > last_checkout for i in d.calls(" submodule update "))
 
 
+@pytest.mark.parametrize("where", ["fetch", "pip"])
+def test_ctrl_c_before_the_switch_stops_the_deploy(tmp_path, where):
+    """as_shiny runs the fetch and Step 0's pip in their own session, so Ctrl-C does not reach
+    them. With no INT trap, bash then ignored it (the command did not die of it) and the deploy
+    went on to the switch and the restart. Now it stops once that command has returned."""
+    d = run(tmp_path, fail=f"INT_during_{where}")
+    assert d.done.returncode == 130
+    assert "REACHED_RESTART" not in d.done.stdout
+    assert d.calls(" checkout ") == []
+    assert d.head == PREVIOUS
+    assert (d.build / "Osmose.Engine.dll").read_text() == "build"
+    assert d.jar() == "old jar"
+    if where == "fetch":
+        assert d.pip_installs() == []
+
+
 @pytest.mark.parametrize("signal", ["TERM", "INT", "HUP"])
 def test_an_interrupted_switch_puts_the_previous_state_back(tmp_path, signal):
-    """Ctrl-C (INT), a dropped ssh session (HUP) or a kill (TERM) in the switch: bash runs the
-    EXIT trap for those, so the undo runs as it does for an error."""
+    """Ctrl-C (INT), a dropped ssh session (HUP) or a kill (TERM) in the switch, between two
+    commands: the signal's trap exits at once, and the EXIT trap runs the undo."""
     d = run(tmp_path, fail=f"{signal}_at_checkout")
     assert d.done.returncode != 0
     assert "REACHED_RESTART" not in d.done.stdout
@@ -107,6 +123,17 @@ def test_an_undo_that_cannot_put_the_ref_back_says_so(tmp_path, fail):
         # The private data must not be moved while the clone is still on the new ref.
         back = d.calls(f" checkout --quiet --force --detach {PREVIOUS}")[-1]
         assert not any(i > back for i in d.calls(" submodule update "))
+
+
+def test_an_undo_that_cannot_clear_bin_leaves_the_build_aside(tmp_path):
+    """mv onto an existing bin/ would put the build inside it, so the move back runs only once
+    the rm worked (CodeRabbit on #530)."""
+    d = run(tmp_path, fail="submodule rm_bin_back")
+    assert d.done.returncode != 0
+    assert d.head == PREVIOUS
+    assert "INCOMPLETE" in d.done.stderr
+    assert (d.aside / "Osmose.Engine.dll").read_text() == "build"
+    assert not (d.build / "bin.previous").exists()
 
 
 def test_a_leftover_from_an_interrupted_deploy_is_cleared_and_never_restored(tmp_path):
