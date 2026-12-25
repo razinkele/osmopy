@@ -26,8 +26,11 @@ RESTART = 'if systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null; then\n   
 
 # FAIL lists what goes wrong, space-separated: fetch, ref, key, root_owned, link_is_dir (checks);
 # mv_bin, checkout, submodule, enable (after the first change); TERM_at_checkout, INT_at_checkout,
-# HUP_at_checkout (that signal, right after the checkout); checkout_back, no_head (the undo cannot
-# check the previous ref out, or never learnt it). Empty for none.
+# HUP_at_checkout (that signal, right after the checkout); TERM_during_checkout, INT_during_checkout,
+# HUP_during_checkout (that signal while the checkout still runs as its own process in its own
+# session, as as_shiny's setsid does); TERM_after_mv (right after the C# build is moved aside);
+# checkout_back, no_head (the undo cannot check the previous ref out, or never learnt it). Empty
+# for none.
 STUBS = r"""
 info() { echo "INFO $*"; }
 warn() { echo "WARN $*"; }
@@ -40,7 +43,8 @@ as_shiny() {
         "$SHINY_PYTHON"|"$SHINY_PIP") return 0 ;;
         mv)
             if fails mv_bin && [[ "$2" == */osmose/engine_cs/bin ]]; then return 1; fi
-            "$@" ;;
+            "$@"
+            if fails TERM_after_mv && [[ "$2" == */osmose/engine_cs/bin ]]; then kill -TERM $$; fi ;;
         *) "$@" ;;
     esac
 }
@@ -54,12 +58,18 @@ fake_git() {
         *" rev-parse --short HEAD "*) echo abc1234 ;;
         *" rev-parse HEAD "*) if fails no_head; then return 128; fi; cat "$HEAD_FILE" ;;
         *" checkout "*)
-            local target
+            local target sig
             for target in "$@"; do :; done
             if fails checkout && [[ "$target" == "$NEW_REF" ]]; then return 1; fi
             if fails checkout_back && [[ "$target" != "$NEW_REF" ]]; then return 1; fi
+            for sig in TERM INT HUP; do
+                if fails "${sig}_during_checkout" && [[ "$target" == "$NEW_REF" ]]; then
+                    ( sleep 0.3; kill -"$sig" $$ ) &
+                    setsid -w bash -c 'sleep 1; echo "$1" > "$2"' _ "$target" "$HEAD_FILE"
+                    return 0
+                fi
+            done
             echo "$target" > "$HEAD_FILE"
-            local sig
             for sig in TERM INT HUP; do
                 if fails "${sig}_at_checkout" && [[ "$target" == "$NEW_REF" ]]; then kill -"$sig" $$; fi
             done ;;

@@ -71,13 +71,38 @@ def test_an_interrupted_switch_puts_the_previous_state_back(tmp_path, signal):
     assert "previous ref" in d.done.stderr and "INCOMPLETE" not in d.done.stderr
 
 
+@pytest.mark.parametrize("signal", ["TERM", "INT", "HUP"])
+def test_a_signal_while_a_git_command_runs_waits_for_it(tmp_path, signal):
+    """as_shiny runs git in its own session (setsid), so the signal does not reach it. Unless the
+    script traps the signal, bash ran the undo at once, while that git command was still
+    running: the undo checked the previous ref out, and the checkout still running then put the
+    new ref back over it (CodeRabbit on #530)."""
+    d = run(tmp_path, fail=f"{signal}_during_checkout")
+    assert d.done.returncode != 0
+    assert d.head == PREVIOUS, "the undo ran before the running checkout had finished"
+    assert (d.build / "Osmose.Engine.dll").read_text() == "build"
+    assert "previous ref" in d.done.stderr and "INCOMPLETE" not in d.done.stderr
+
+
+def test_a_signal_right_after_the_build_is_moved_aside_puts_it_back(tmp_path):
+    d = run(tmp_path, fail="TERM_after_mv")
+    assert d.done.returncode != 0
+    assert (d.build / "Osmose.Engine.dll").read_text() == "build"
+    assert not d.aside.exists()
+    assert d.head == PREVIOUS and d.calls(" checkout ") == []
+
+
 @pytest.mark.parametrize("fail", ["submodule checkout_back", "submodule no_head"])
 def test_an_undo_that_cannot_put_the_ref_back_says_so(tmp_path, fail):
     d = run(tmp_path, fail=fail)
     assert d.done.returncode != 0
     assert "INCOMPLETE" in d.done.stderr
     assert "Checked the previous ref" not in d.done.stderr
-    assert (d.build / "Osmose.Engine.dll").read_text() == "build"  # what it could put back, it did
+    # The previous build goes back only with its ref: beside the new code it is the stale
+    # assembly the move exists to prevent (CodeRabbit on #530). It waits in bin.previous.
+    assert not d.build_is_there()
+    assert (d.aside / "Osmose.Engine.dll").read_text() == "build"
+    assert "bin.previous" in d.done.stderr
     if "checkout_back" in fail:
         # The private data must not be moved while the clone is still on the new ref.
         back = d.calls(f" checkout --quiet --force --detach {PREVIOUS}")[-1]
