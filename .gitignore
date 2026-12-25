@@ -151,6 +151,7 @@ tests/baselines/reproduction_reference_files/
 
 # C# engine build outputs (scripts/build_csharp_engine.sh, dotnet build/test/bench)
 osmose/engine_cs/bin/
+osmose/engine_cs/bin.previous/
 csharp/**/bin/
 csharp/**/obj/
 BenchmarkDotNet.Artifacts/
