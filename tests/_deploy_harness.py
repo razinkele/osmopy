@@ -44,8 +44,24 @@ info() { echo "INFO $*"; }
 warn() { echo "WARN $*"; }
 error() { echo "ERROR $*" >&2; }
 fails() { [[ " $FAIL " == *" $1 "* ]]; }
-# The signal arrives while a command runs in its own session, as as_shiny runs every command.
-signal_during() { ( sleep 0.3; kill -"$1" $$ ) & setsid -w sleep 1; }
+# signal_during SIG [VALUE FILE]: SIG arrives while a command runs in its own session, as as_shiny
+# runs every command. A handshake orders it, not timing: the command starts, then SIG is sent, then
+# the command may end, writing VALUE to FILE as it does. The hold after SIG lets a script that does
+# not wait for the command (no trap) run ahead of it, as it would on the server. Bounded: a lost
+# step fails the test rather than hanging it.
+signal_during() {
+    local ready="$LOG.ready.$RANDOM" sent="$LOG.sent.$RANDOM"
+    (
+        for _ in $(seq 250); do [[ -e "$ready" ]] && break; sleep 0.02; done
+        kill -"$1" $$
+        touch "$sent"
+    ) &
+    setsid -w bash -c '
+        touch "$1"
+        for _ in $(seq 250); do [[ -e "$2" ]] && break; sleep 0.02; done
+        sleep 0.5
+        if [[ -n "$3" ]]; then echo "$3" > "$4"; fi' _ "$ready" "$sent" "${2:-}" "${3:-}"
+}
 maybe_signal() {
     if [[ -n "$SIGNAL_AT" && "$(wc -l < "$LOG")" == "$SIGNAL_AT" ]]; then kill -INT $$; fi
 }
@@ -98,8 +114,7 @@ fake_git() {
             if fails checkout_back && [[ "$target" != "$NEW_REF" ]]; then return 1; fi
             for sig in TERM INT HUP; do
                 if fails "${sig}_during_checkout" && [[ "$target" == "$NEW_REF" ]]; then
-                    ( sleep 0.3; kill -"$sig" $$ ) &
-                    setsid -w bash -c 'sleep 1; echo "$1" > "$2"' _ "$target" "$HEAD_FILE"
+                    signal_during "$sig" "$target" "$HEAD_FILE"
                     return 0
                 fi
             done

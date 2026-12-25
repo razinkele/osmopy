@@ -346,9 +346,9 @@ CHECKOUT_TRIED=0
 
 # From here to the restart request, any failure puts back what the running service reads: the
 # previous ref, its private data and its C# build. That is an exit, a command that fails under
-# set -e, or an interrupt (the signal traps after as_shiny). The undo runs only once the command running at
-# that moment has returned: with no signal traps, TERM or HUP ran it at once, while that git
-# command went on and could put the new ref back over it (CodeRabbit on #530).
+# set -e, or an interrupt (the signal traps after as_shiny). The undo runs only once the command
+# running at that moment has returned: with no signal traps, TERM or HUP ran it at once, while
+# that git command went on and could put the new ref back over it (CodeRabbit on #530).
 # The undo goes by what is on disk, so a signal between the move and the next line is covered too.
 # The previous build goes back only with its ref: beside the new code it would be the stale
 # assembly the move exists to prevent, so if the ref cannot be put back it stays in bin.previous
@@ -384,13 +384,13 @@ undo_switch() {
     if [[ "$ref_back" == "1" && "$ok" == "1" ]]; then
         if [[ "$CHECKOUT_TRIED" == "1" ]]; then
             error "Checked the previous ref (${PREVIOUS_SHA:0:8}) back out, with its private data and its C# build"
-            error "if it had them. The service was not restarted."
+            error "if it had them. This deploy did not restart the service."
         else
             error "Stopped before the checkout: the previous ref is still checked out, with its C# build if it"
-            error "had one. The service was not restarted."
+            error "had one. This deploy did not restart the service."
         fi
     else
-        error "The rollback is INCOMPLETE. The service was not restarted, but it reads the clone's files:"
+        error "The rollback is INCOMPLETE. This deploy did not restart the service, but it reads the clone's files:"
         error "as shiny, check out ${PREVIOUS_SHA:-the ref it ran before (HEAD could not be read)} in ${PROD_SRC}, update data/private, and move"
         error "osmose/engine_cs/bin.previous back to osmose/engine_cs/bin if it is there, before anything restarts it."
     fi
@@ -515,7 +515,9 @@ systemctl enable "$SERVICE_NAME" 2>/dev/null
 # --- Step 4: Start/restart the service ---
 # The undo stays armed until the restart is asked for. From that request on, a failure is
 # reported, not undone (Steps 4 to 6): an undo under a process systemd is already restarting
-# would serve it the previous ref's files. Interrupts are ignored from just before the undo is
+# would serve it the previous ref's files. A request that fails does not say which ref the
+# service runs, so it is reported, and the previous ref's C# build is kept for whoever makes the
+# service and the checkout agree again. Interrupts are ignored from just before the undo is
 # disarmed until the previous ref's C# build is deleted, so none can stop the deploy between the
 # disarm and the request (the old process left on the new files, with nothing to put them back),
 # nor kill systemctl before it has asked (it inherits the ignore), nor leave the build behind. An
@@ -527,7 +529,16 @@ else
 fi
 trap '' HUP INT TERM
 trap - EXIT
-systemctl "$restart_verb" "$SERVICE_NAME"
+if ! systemctl "$restart_verb" "$SERVICE_NAME"; then
+    error "systemctl ${restart_verb} ${SERVICE_NAME} failed. ${DEPLOY_REF} is checked out in ${PROD_SRC},"
+    error "but whether the service runs it is unknown: check systemctl status ${SERVICE_NAME} and"
+    error "journalctl -u ${SERVICE_NAME}, and make the service and the checkout agree before deploying"
+    error "again (a deploy takes whatever is checked out as the ref to go back to)."
+    if [[ "$CSHARP_REMOVED" == "1" ]]; then
+        error "The previous ref's C# build is kept in ${PROD_SRC}/osmose/engine_cs/bin.previous."
+    fi
+    exit 1
+fi
 info "Service ${SERVICE_NAME} ${restart_verb}ed."
 # The previous ref's C# build: nothing puts it back from here on.
 if [[ "$CSHARP_REMOVED" == "1" ]]; then

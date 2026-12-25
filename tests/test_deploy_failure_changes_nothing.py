@@ -121,10 +121,15 @@ def test_a_failed_restart_request_is_reported_not_undone(tmp_path):
     """Once the restart has been asked for, an undo would serve the previous ref's files to a
     process systemd is already restarting."""
     d = run(tmp_path, fail="restart_fails")
-    assert d.done.returncode != 0
+    assert d.done.returncode == 1
     assert d.restart_asked()  # asked for, and failed
     assert d.head == NEW_REF
-    assert "previous ref" not in d.done.stderr
+    assert "putting the previous state back" not in d.done.stderr  # the undo's first line
+    # The request alone does not say which ref the service runs, so the deploy says so, and keeps the
+    # previous ref's C# build for whoever makes the service and the checkout agree again.
+    assert "whether the service runs it is unknown" in d.done.stderr
+    assert (d.aside / "Osmose.Engine.dll").read_text() == "build"
+    assert "bin.previous" in d.done.stderr
 
 
 @pytest.mark.parametrize("signal", ["TERM", "INT", "HUP"])
