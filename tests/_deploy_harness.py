@@ -1,4 +1,5 @@
-"""Run deploy.sh from its checks up to the restart, as one piece, and record what it changed.
+"""Run deploy.sh from its checks through the restart request, as one piece, and record what it
+changed.
 
 deploy.sh needs root, systemd, the network and the production paths, so the commands that need
 them are shell functions here: ``as_shiny`` logs every call and fakes git, pip and the env's
@@ -22,17 +23,22 @@ DEPLOY = Path(__file__).resolve().parents[1] / "deploy.sh"
 NEW_REF = "v9.9.9"
 PREVIOUS = "0123456789abcdef"
 AS_SHINY = 'as_shiny() { (cd / && setsid -w runuser -u shiny -- env HOME="$SHINY_HOME" "$@"); }\n'
-RESTART = 'if systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null; then\n    systemctl restart'
+# The slice ends after Step 4 has asked for the restart and deleted the set-aside build, before
+# it waits for the service: the undo is disarmed only just before that request.
+END = "# Wait for it to be ready\n"
 
 # FAIL lists what goes wrong, space-separated: fetch, ref, key, root_owned, link_is_dir (checks);
 # mv_bin, checkout, submodule, enable (after the first change); TERM_at_checkout, INT_at_checkout,
 # HUP_at_checkout (that signal, right after the checkout); TERM_during_checkout, INT_during_checkout,
 # HUP_during_checkout (that signal while the checkout still runs as its own process in its own
-# session, as as_shiny's setsid does); INT_during_fetch, INT_during_pip (Ctrl-C while the fetch,
-# or a Step 0 install, runs that way); TERM_after_mv (right after the C# build is moved aside);
+# session, as as_shiny's setsid does); TERM_during_fetch, INT_during_fetch, HUP_during_fetch and the
+# same _during_pip (that signal while the fetch, or a Step 0 install, runs that way);
+# INT_at_restart_request (Ctrl-C just as Step 4 asks systemctl for the restart); restart_fails
+# (that request fails);
+# TERM_after_mv (right after the C# build is moved aside);
 # rm_bin_back (the undo cannot clear osmose/engine_cs/bin before moving the build back);
 # checkout_back, no_head (the undo cannot check the previous ref out, or never learnt it). Empty
-# for none.
+# for none. SIGNAL_AT=k sends INT when the k-th logged call (as_shiny or systemctl) returns.
 STUBS = r"""
 info() { echo "INFO $*"; }
 warn() { echo "WARN $*"; }
@@ -40,12 +46,24 @@ error() { echo "ERROR $*" >&2; }
 fails() { [[ " $FAIL " == *" $1 "* ]]; }
 # The signal arrives while a command runs in its own session, as as_shiny runs every command.
 signal_during() { ( sleep 0.3; kill -"$1" $$ ) & setsid -w sleep 1; }
+maybe_signal() {
+    if [[ -n "$SIGNAL_AT" && "$(wc -l < "$LOG")" == "$SIGNAL_AT" ]]; then kill -INT $$; fi
+}
 as_shiny() {
     echo "$*" >> "$LOG"
+    local status=0
+    shiny_call "$@" || status=$?
+    maybe_signal
+    return "$status"
+}
+shiny_call() {
+    local sig
     case "$1" in
         git) shift; fake_git "$@" ;;
         "$SHINY_PYTHON"|"$SHINY_PIP")
-            if fails INT_during_pip && [[ " $* " == *" install "* ]]; then signal_during INT; fi
+            for sig in TERM INT HUP; do
+                if fails "${sig}_during_pip" && [[ " $* " == *" install "* ]]; then signal_during "$sig"; fi
+            done
             return 0 ;;
         rm)
             local last
@@ -54,7 +72,7 @@ as_shiny() {
             "$@" ;;
         mv)
             if fails mv_bin && [[ "$2" == */osmose/engine_cs/bin ]]; then return 1; fi
-            "$@"
+            "$@" || return $?
             if fails TERM_after_mv && [[ "$2" == */osmose/engine_cs/bin ]]; then kill -TERM $$; fi ;;
         *) "$@" ;;
     esac
@@ -62,7 +80,10 @@ as_shiny() {
 fake_git() {
     case " $* " in
         *" fetch "*)
-            if fails INT_during_fetch; then signal_during INT; fi
+            local sig
+            for sig in TERM INT HUP; do
+                if fails "${sig}_during_fetch"; then signal_during "$sig"; fi
+            done
             ! fails fetch ;;
         *" rev-parse --verify --quiet "*) ! fails ref ;;
         *" cat-file -e "*) return 0 ;;
@@ -98,8 +119,11 @@ find() {
     command find "$@"
 }
 systemctl() {
+    if fails INT_at_restart_request && [[ "$1" == restart || "$1" == start ]]; then kill -INT $$; fi
     echo "systemctl $*" >> "$LOG"
     if fails enable && [[ "$1" == enable ]]; then return 1; fi
+    if fails restart_fails && [[ "$1" == restart || "$1" == start ]]; then return 1; fi
+    maybe_signal
     return 0
 }
 """
@@ -131,16 +155,20 @@ class Deploy:
         """Positions, in the call log, of the calls that contain ``needle``."""
         return [i for i, line in enumerate(self.log) if needle in line]
 
+    def restart_asked(self) -> bool:
+        return bool(self.calls("systemctl restart ") or self.calls("systemctl start "))
+
     def pip_installs(self) -> list[str]:
         return [ln for ln in self.log if ln.split(" ")[0].endswith("/pip") and " install " in ln]
 
 
 def parts() -> tuple[str, str]:
-    """deploy.sh's variable block, and its text from after ``as_shiny`` to the restart."""
+    """deploy.sh's variable block, and its text from after ``as_shiny`` to just after the restart
+    request (``END``)."""
     text = DEPLOY.read_text()
     variables = text[text.index('APP_NAME="osmose"') : text.index("# --- Restart mode ---")]
     start = text.index(AS_SHINY) + len(AS_SHINY)
-    return variables, text[start : text.index(RESTART, start)]
+    return variables, text[start : text.index(END, start)]
 
 
 def run(
@@ -151,8 +179,10 @@ def run(
     build: str | None = "dir",
     leftover_aside: bool = False,
     tail: str = "",
+    signal_at: int | None = None,
 ) -> Deploy:
-    """Run deploy.sh to the restart (then ``tail``, if given) on a fake server in ``tmp_path``.
+    """Run deploy.sh through the restart request (then ``tail``, if given) on a fake server in
+    ``tmp_path``.
 
     ``build`` is the C# build a previous deploy left: "dir", "link" (to a directory outside the
     clone), "dangling" (a link to nothing) or None.
@@ -195,6 +225,7 @@ def run(
 LOG={q(str(log))}
 HEAD_FILE={q(str(head))}
 FAIL={q(fail)}
+SIGNAL_AT={q("" if signal_at is None else str(signal_at))}
 NEW_REF={q(NEW_REF)}
 {variables}
 SOURCE_DIR={q(str(dev))}

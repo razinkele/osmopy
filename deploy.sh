@@ -150,7 +150,8 @@ as_shiny() { (cd / && setsid -w runuser -u shiny -- env HOME="$SHINY_HOME" "$@")
 # command running at that moment has returned. as_shiny runs its command in its own session
 # (setsid), so the signal does not reach that command, and with no trap bash ignored Ctrl-C (the
 # command did not die of it) and went on to the switch and the restart. A command that hangs
-# holds the stop back. From Step 1 to the restart the exit then runs undo_switch (below).
+# holds the stop back. From Step 1 to the restart request the exit then runs undo_switch (below);
+# Step 4 ignores interrupts while it asks for the restart (see there).
 # tests/test_deploy_failure_changes_nothing.py
 trap 'exit 129' HUP
 trap 'exit 130' INT
@@ -329,8 +330,9 @@ git config --global --fixed-value --unset-all safe.directory "$PROD_SRC" 2>/dev/
 # out of the clone. A deploy WITHOUT the flag therefore takes the engine away from a server that
 # had it. It says so here, in the summary and in the last lines it prints: a server that never
 # had the engine prints "not built", and the two must not look alike.
-# bin.previous is left behind by a deploy killed (SIGKILL: no trap runs) between the move and the
-# restart, or by a rollback that could not put the previous ref back. Nothing records which ref
+# bin.previous is left behind by a deploy killed (SIGKILL: no trap runs) between the move and its
+# deletion after the restart, by a rollback that could not put the previous ref back, or by a
+# deletion that failed. Nothing records which ref
 # that build came from, and a stale assembly beside newer code is what this move prevents, so it
 # is deleted, never restored; a deploy with OSMOSE_DEPLOY_CSHARP=1 builds the engine again. Stop if
 # the delete fails: moving bin onto an existing directory would put it INSIDE that directory.
@@ -342,9 +344,9 @@ PREVIOUS_SHA="$(as_shiny git -C "$PROD_SRC" rev-parse HEAD 2>/dev/null || true)"
 CSHARP_REMOVED=0
 CHECKOUT_TRIED=0
 
-# From here to the restart, any failure puts back what the running service reads: the previous
-# ref, its private data and its C# build. That is an exit, a command that fails under set -e, or
-# an interrupt (the signal traps after as_shiny). The undo runs only once the command running at
+# From here to the restart request, any failure puts back what the running service reads: the
+# previous ref, its private data and its C# build. That is an exit, a command that fails under
+# set -e, or an interrupt (the signal traps after as_shiny). The undo runs only once the command running at
 # that moment has returned: with no signal traps, TERM or HUP ran it at once, while that git
 # command went on and could put the new ref back over it (CodeRabbit on #530).
 # The undo goes by what is on disk, so a signal between the move and the next line is covered too.
@@ -511,20 +513,30 @@ systemctl daemon-reload
 systemctl enable "$SERVICE_NAME" 2>/dev/null
 
 # --- Step 4: Start/restart the service ---
-# The switch is complete. From here on a failure is reported, not undone (Steps 4 to 6), so the
-# previous ref's C# build, which nothing will put back now, is deleted.
+# The undo stays armed until the restart is asked for. From that request on, a failure is
+# reported, not undone (Steps 4 to 6): an undo under a process systemd is already restarting
+# would serve it the previous ref's files. Interrupts are ignored from just before the undo is
+# disarmed until the previous ref's C# build is deleted, so none can stop the deploy between the
+# disarm and the request (the old process left on the new files, with nothing to put them back),
+# nor kill systemctl before it has asked (it inherits the ignore), nor leave the build behind. An
+# interrupt in those seconds is lost, not deferred. tests/test_deploy_failure_changes_nothing.py
+if systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null; then
+    restart_verb=restart
+else
+    restart_verb=start
+fi
+trap '' HUP INT TERM
 trap - EXIT
+systemctl "$restart_verb" "$SERVICE_NAME"
+info "Service ${SERVICE_NAME} ${restart_verb}ed."
+# The previous ref's C# build: nothing puts it back from here on.
 if [[ "$CSHARP_REMOVED" == "1" ]]; then
     as_shiny rm -rf "${PROD_SRC}/osmose/engine_cs/bin.previous" \
         || warn "Could not delete ${PROD_SRC}/osmose/engine_cs/bin.previous (the previous ref's C# build; never loaded from there). The next deploy deletes it first, and stops if it cannot."
 fi
-if systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null; then
-    systemctl restart "$SERVICE_NAME"
-    info "Service ${SERVICE_NAME} restarted."
-else
-    systemctl start "$SERVICE_NAME"
-    info "Service ${SERVICE_NAME} started."
-fi
+trap 'exit 129' HUP
+trap 'exit 130' INT
+trap 'exit 143' TERM
 
 # Wait for it to be ready
 sleep 2

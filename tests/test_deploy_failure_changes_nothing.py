@@ -59,13 +59,15 @@ def test_a_failure_after_the_first_change_puts_the_previous_state_back(tmp_path,
         assert any(i > last_checkout for i in d.calls(" submodule update "))
 
 
+@pytest.mark.parametrize(("signal", "code"), [("TERM", 143), ("INT", 130), ("HUP", 129)])
 @pytest.mark.parametrize("where", ["fetch", "pip"])
-def test_ctrl_c_before_the_switch_stops_the_deploy(tmp_path, where):
-    """as_shiny runs the fetch and Step 0's pip in their own session, so Ctrl-C does not reach
-    them. With no INT trap, bash then ignored it (the command did not die of it) and the deploy
-    went on to the switch and the restart. Now it stops once that command has returned."""
-    d = run(tmp_path, fail=f"INT_during_{where}")
-    assert d.done.returncode == 130
+def test_an_interrupt_before_the_switch_stops_the_deploy(tmp_path, where, signal, code):
+    """as_shiny runs the fetch and Step 0's pip in their own session, so the signal does not reach
+    them. With no INT trap, bash then ignored Ctrl-C (the command did not die of it) and the deploy
+    went on to the switch and the restart. Now it stops once that command has returned, with the
+    code its trap sets: a shell killed outright would show as a negative returncode here."""
+    d = run(tmp_path, fail=f"{signal}_during_{where}")
+    assert d.done.returncode == code
     assert "REACHED_RESTART" not in d.done.stdout
     assert d.calls(" checkout ") == []
     assert d.head == PREVIOUS
@@ -73,6 +75,56 @@ def test_ctrl_c_before_the_switch_stops_the_deploy(tmp_path, where):
     assert d.jar() == "old jar"
     if where == "fetch":
         assert d.pip_installs() == []
+
+
+def test_an_interrupt_at_any_call_leaves_the_previous_state_or_a_restart(tmp_path):
+    """Ctrl-C as each logged call returns in turn, from the first check to the call after the
+    restart request. Every stop must leave either the previous state (ref, data, C# build, and an
+    exit that says it stopped) or a restart already asked for, never the old process on the new
+    files with nothing to put them back. Three review rounds each found one more such position by
+    hand (CodeRabbit on #530); this walks all of them."""
+    clean = run(tmp_path / "clean")
+    assert clean.done.returncode == 0, clean.done.stderr
+    assert clean.restart_asked()
+    bad = []
+    for k in range(1, len(clean.log) + 1):
+        d = run(tmp_path / f"at{k}", signal_at=k)
+        if d.restart_asked():
+            ok = d.head == NEW_REF and not d.aside.exists()
+        else:
+            ok = (
+                d.done.returncode == 130
+                and d.head == PREVIOUS
+                and (d.build / "Osmose.Engine.dll").is_file()
+                and (d.build / "Osmose.Engine.dll").read_text() == "build"
+                and not d.aside.exists()
+            )
+        if not ok:
+            bad.append(
+                f"call {k} ({clean.log[k - 1].split(' /')[0]}): rc {d.done.returncode}, head {d.head}"
+            )
+    assert bad == []
+
+
+def test_an_interrupt_as_the_restart_is_asked_for_is_ignored(tmp_path):
+    """From just before the undo is disarmed until the set-aside build is deleted, an interrupt is
+    ignored: it can neither stop the deploy between the disarm and the request nor kill systemctl
+    before it has asked."""
+    d = run(tmp_path, fail="INT_at_restart_request")
+    assert d.done.returncode == 0 and "REACHED_RESTART" in d.done.stdout
+    assert d.restart_asked()
+    assert d.head == NEW_REF
+    assert not d.aside.exists()
+
+
+def test_a_failed_restart_request_is_reported_not_undone(tmp_path):
+    """Once the restart has been asked for, an undo would serve the previous ref's files to a
+    process systemd is already restarting."""
+    d = run(tmp_path, fail="restart_fails")
+    assert d.done.returncode != 0
+    assert d.restart_asked()  # asked for, and failed
+    assert d.head == NEW_REF
+    assert "previous ref" not in d.done.stderr
 
 
 @pytest.mark.parametrize("signal", ["TERM", "INT", "HUP"])
