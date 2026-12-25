@@ -35,9 +35,12 @@ dependencies = [
     # (e.g. np.Inf) and breaks cma.CMAEvolutionStrategy under numpy>=2 (fixed in 3.4.0);
     # floor at the current major.
     "cma>=4.0",
-    # The version production runs (1.16.1, installed there by conda for the server's other
-    # apps). PyPI carries shiny-deckgl 1.12 at most, so the tag comes from GitHub.
-    "shiny_deckgl @ git+https://github.com/razinkele/shiny_deckgl.git@v1.16.1",
+    # The version production runs (1.21.0 on 2026-12-25, installed there from the maintainer's
+    # conda channel for the server's other apps). PyPI carries shiny-deckgl 1.12 at most, so the
+    # tag comes from GitHub; a release published to conda is not usable here until its tag is
+    # pushed (v1.17 to v1.20 never were). 1.21.0 requires shiny>=1.10.0. Since 1.17.3 a zoom or
+    # compass widget replaces MapLibre's default navigation control instead of sitting under it.
+    "shiny_deckgl @ git+https://github.com/razinkele/shiny_deckgl.git@v1.21.0",
     # The razinkele/pyvis fork, published on PyPI as `pyvis-optimized` (and as `pyvis` on the
     # maintainer's conda channel); both install the `pyvis` import package. PyPI's own `pyvis` is a
     # different lineage that stops at 0.3.2 -- do not depend on that name from PyPI.
