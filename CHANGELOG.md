@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.63.2] - 2026-12-25
+
+### Bug Fixes
+
+- **engine:** place a map school on its map when every rejection draw misses (329d5ed)
+
+### Documentation
+
+- the C# design spec and a test docstring describe the placement fallback (ba72c00)
+
+### Other
+
+- Merge pull request #522 from razinkele/fix/map-placement-fallback (ac1cd2a)
+
 ## [1.63.1] - 2026-12-24
 
 ### Features
