@@ -218,7 +218,7 @@ as_shiny "$SHINY_PYTHON" - <<'PYCHK'
 import sys
 from importlib.metadata import version
 from packaging.version import Version
-floors = {"cma": "4.0", "shinyswatch": "0.11", "shinywidgets": "0.7", "shiny": "1.9.0",
+floors = {"cma": "4.0", "shinyswatch": "0.11", "shinywidgets": "0.7", "shiny": "1.10.0",
           "shiny_deckgl": "1.16.1"}
 have = {k: version(k) for k in floors}
 # pyvis by import-package version: its dist name is `pyvis` or `pyvis-optimized` (see above).
