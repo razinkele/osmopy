@@ -29,7 +29,7 @@ Deploys before this change let root operate on the clone through a `safe.directo
 
 Root does not re-own anything in the clone either: a hard link `shiny` planted there would carry the change to a file outside it. Instead, a read-only check stops the deploy, before the fetch, if anything in the clone is root-owned (see "Root-owned files in the clone" below). On 2026-11-18 and 2026-11-21 nothing was.
 
-The Python dependencies (Step 0) are installed **before** the checkout. If pip fails, the deploy stops with the previous ref still checked out. Step 0 installs only what is missing or below a floor (pip may also raise a dependency that a newly installed package requires at a newer version), so installs that completed before a failure only raised packages to floors the running code already satisfies.
+The Python dependencies (Step 0) are installed after the checks and **before** the checkout. If pip fails, the deploy stops with the previous ref still checked out. Step 0 installs only what is missing or below a floor (pip may also raise a dependency that a newly installed package requires at a newer version), so installs that completed before a failure only raised packages to floors the running code already satisfies. pip has no transaction across packages, so those installs stay (see "What a failed deploy changes" below).
 
 ### The shared environment
 `/opt/micromamba/envs/shiny` is shared with the server's other apps and managed with micromamba, not by this deploy. Measured 2026-11-21: 740 of the 869 entries in its `site-packages` are root-owned, from micromamba runs as root (2026-11-18 22:05; `shiny_deckgl` 1.16.1 on 2026-11-20, which AQUABC and CENOP require at ≥1.16).
@@ -51,17 +51,22 @@ sudo bash deploy.sh                    # clones afresh as shiny (public repo, no
 
 Before deleting `osmose-src.old`, list what it held that git does not track, **as `shiny`**: `sudo runuser -u shiny -- git -C /srv/shiny-server/osmose-src.old status --short --ignored --untracked-files=all`. On 2026-11-21 that was the UI run history (`data/history/*.json`), the two JARs (provisioned again by the deploy) and `__pycache__`; there was no `data/feedback/` (the feedback store is configured elsewhere). Copy anything worth keeping **as `shiny`**, never as root, e.g. `sudo runuser -u shiny -- cp -a /srv/shiny-server/osmose-src.old/data/history /srv/shiny-server/osmose-src/data/`.
 
-### If a deploy stops
-- **Before the checkout** (Step 0, or the clone checks): the previous ref is still checked out and the service is as it was. If you stopped it by hand (above), start it again: `sudo systemctl start osmose-shiny.service`, then `systemctl status osmose-shiny.service`.
-- **After the checkout, before the restart** (for example the unit write in Step 3): the new ref is on disk under the old process. `systemctl start` does nothing to a running service. Fix the cause and run the deploy again, or load what is on disk with `sudo systemctl restart osmose-shiny.service`, then verify as usual.
+### What a failed deploy changes
+Every stop that does not need the new code comes before the first change, and from the first change the running service can see until the restart, a failure puts the previous state back (`tests/test_deploy_failure_changes_nothing.py`). By where the deploy stops:
+- **At a check** (a root-owned file in the clone, the fetch, a ref that does not exist, the private data key, a served path that is not a symlink): nothing the running service reads has changed. The shared env, the JARs, the C# build and the checkout are as they were. Only the clone's object store keeps what was fetched, and a first deploy keeps the new clone, which nothing serves yet. Until 2026-12-25 Step 0 ran before these checks, so a deploy of a tag that was not yet pushed could install into the env the other apps share and then stop (CodeRabbit on #527).
+- **In Step 0** (pip): the previous ref is still checked out and the service is as it was, but installs that completed before the failure stay in the shared env.
+- **After the checkout, before the restart** (the private data fetch, the JARs, the served symlink, the unit write in Step 3): the deploy checks the previous ref back out, updates `data/private` to it and puts the previous C# build back, then says so. The service was not restarted. The JARs it copied from the deploy host are not put back. If it says the rollback is INCOMPLETE, do what it lists, as `shiny`, before anything restarts the service: the old process reads the clone's files.
+- **At or after the restart** (Steps 4 to 6): nothing is undone. The new ref is running; a C# failure leaves it running without the engine (below).
+
+If you stopped the service by hand (above), start it again: `sudo systemctl start osmose-shiny.service`, then `systemctl status osmose-shiny.service`. `systemctl start` does nothing to a running service.
 
 ## The C# engine (optional, opt-in)
 
 The third engine (`csharp/`, spec `docs/superpowers/specs/2026-11-17-csharp-engine-design.md` section 9.7) is **off by default**: a plain `sudo bash deploy.sh` installs nothing for it. Where a build is installed, the web app offers it as a third engine button; production has had one since 2026-11-21.
 
-**Every deploy removes the build a previous deploy made**, as `shiny` and before the checkout, so an old build never outlives its ref. So once the engine is on a server, **every later deploy must carry the flag too**: one without it leaves the app without the C# engine. Such a deploy warns where it deletes the build, its summary reads `C# engine: REMOVED`, and its last lines give the command that restores the engine. (A server that never had the engine prints `not built`.) The release procedure's deploy command carries the flag (`.claude/skills/release/SKILL.md`).
+**Every deploy removes the build a previous deploy made**, as `shiny`: it moves the build aside before the checkout, puts it back if the deploy fails before the restart, and deletes it at the restart, so an old build never outlives its ref. So once the engine is on a server, **every later deploy must carry the flag too**: one without it leaves the app without the C# engine. Such a deploy warns where it deletes the build, its summary reads `C# engine: REMOVED`, and its last lines give the command that restores the engine. (A server that never had the engine prints `not built`.) The release procedure's deploy command carries the flag (`.claude/skills/release/SKILL.md`).
 
-The ref is resolved before anything is deleted for it. A deploy for a ref that does not exist, typically a tag that has not been pushed yet, stops with "Was the tag pushed?" and leaves the checkout and the build as they were. Before 2026-11-21 it deleted the build first and then died at the checkout.
+The ref is resolved before anything changes. A deploy for a ref that does not exist, typically a tag that has not been pushed yet, stops with "Was the tag pushed?" and leaves the shared env, the checkout and the build as they were. Before 2026-11-21 it deleted the build first and then died at the checkout; until 2026-12-25 it could still install into the shared env first.
 
 To build it on the server:
 

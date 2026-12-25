@@ -1,0 +1,81 @@
+"""A deploy that fails before the restart leaves the running service with what it had.
+
+Two rules, each checked on the files deploy.sh leaves behind (``tests/_deploy_harness.py``):
+
+1. Every stop that does not need the new code comes before the first change. A deploy that stops
+   at the clone, the ref, the private data key or the served path has not installed into the
+   shared env, copied a JAR, moved the C# build or checked anything out. CodeRabbit on #527: Step 0
+   used to run first, so a deploy of a tag not yet pushed (2026-12-25 12:22, v1.63.3) could raise
+   shiny_deckgl in the env AQUABC and CENOP share, and then stop.
+2. From the first change the running service can see until the restart, any failure puts back the
+   previous ref, its private data and its C# build. Until this change a failed submodule fetch
+   checked the previous ref back out without the build it had deleted, so the old process went on
+   offering an engine whose files were gone.
+"""
+
+from __future__ import annotations
+
+import pytest
+
+from tests._deploy_harness import NEW_REF, PREVIOUS, run
+
+CHECK_STOPS = {
+    "fetch": "",
+    "ref": "pushed",
+    "key": "Cannot read the private data repository",
+    "root_owned": "Root-owned files",
+    "link_is_dir": "exists and is not a symlink",
+}
+
+
+@pytest.mark.parametrize("fail", list(CHECK_STOPS))
+@pytest.mark.parametrize("flag", ["0", "1"])
+def test_a_deploy_that_stops_at_a_check_has_changed_nothing(tmp_path, fail, flag):
+    d = run(tmp_path, fail=fail, flag=flag)
+    assert d.done.returncode != 0
+    assert CHECK_STOPS[fail] in d.done.stderr
+    assert d.pip_installs() == [], "the shared env was changed before the deploy stopped"
+    assert d.jar() == "old jar", "a JAR was replaced before the deploy stopped"
+    assert (d.build / "Osmose.Engine.dll").read_text() == "build"
+    assert not d.aside.exists()
+    assert d.head == PREVIOUS and d.calls(" checkout ") == []
+    assert "REACHED_RESTART" not in d.done.stdout
+
+
+@pytest.mark.parametrize("fail", ["checkout", "submodule", "enable"])
+@pytest.mark.parametrize("flag", ["0", "1"])
+def test_a_failure_after_the_first_change_puts_the_previous_state_back(tmp_path, fail, flag):
+    d = run(tmp_path, fail=fail, flag=flag)
+    assert d.done.returncode != 0
+    assert "REACHED_RESTART" not in d.done.stdout
+    assert d.calls("systemctl restart") == [] and d.calls("systemctl start") == []
+    assert d.head == PREVIOUS
+    assert (d.build / "Osmose.Engine.dll").read_text() == "build", "the C# build was not put back"
+    assert not d.aside.exists()
+    assert "previous ref" in d.done.stderr and "INCOMPLETE" not in d.done.stderr
+    if fail != "checkout":
+        # The private data go back with the ref: the old process reads them.
+        last_checkout = d.calls(f" checkout --quiet --force --detach {PREVIOUS}")[-1]
+        assert any(i > last_checkout for i in d.calls(" submodule update "))
+
+
+def test_a_leftover_from_an_interrupted_deploy_is_cleared_and_never_restored(tmp_path):
+    d = run(tmp_path, fail="submodule", leftover_aside=True)
+    assert d.done.returncode != 0
+    assert (d.build / "Osmose.Engine.dll").read_text() == "build"
+    assert not d.aside.exists()
+
+
+@pytest.mark.parametrize("flag", ["0", "1"])
+def test_a_deploy_that_reaches_the_restart(tmp_path, flag):
+    d = run(tmp_path, flag=flag)
+    assert d.done.returncode == 0, d.done.stderr
+    assert "REACHED_RESTART" in d.done.stdout
+    assert d.head == NEW_REF
+    assert d.jar() == "new jar"
+    assert not d.build_is_there() and not d.aside.exists()  # Step 6 builds the new one
+    assert d.link.resolve() == d.clone.resolve()
+    # Every check ran before the first install into the shared env.
+    first_install = d.log.index(d.pip_installs()[0])
+    for check in (" fetch ", " rev-parse --verify --quiet ", " ls-remote "):
+        assert d.calls(check) and max(d.calls(check)) < first_install, check

@@ -146,13 +146,80 @@ fi
 SHINY_HOME="$(getent passwd shiny | cut -d: -f6)"
 as_shiny() { (cd / && setsid -w runuser -u shiny -- env HOME="$SHINY_HOME" "$@"); }
 
+# --- Checks: every stop that does not need the new code, before anything changes ---
+# A deploy that stops here has changed nothing the running service reads: not the shared env
+# (Step 0), not a JAR, not the C# build, not the checkout. Only the clone's object store keeps
+# what was fetched, and a first deploy keeps the new clone, which nothing serves yet. Until
+# 2026-12-25 Step 0 ran first, so a deploy of a tag that was not yet pushed could install into
+# the env the server's other apps share and then stop (CodeRabbit on #527). DEPLOY.md, "What a
+# failed deploy changes"; tests/test_deploy_failure_changes_nothing.py.
+if [[ -d "${PROD_SRC}/.git" ]]; then
+    info "Updating prod clone at ${PROD_SRC} (fetch ${DEPLOY_REF})..."
+    # Root never writes into the clone, not even to re-own it: a hard link shiny planted there
+    # would carry the change to a file outside it. Anything an older, root-git deploy left
+    # root-owned would make git as shiny fail half-way, so refuse first (read-only check);
+    # DEPLOY.md, "Root-owned files in the clone", has the fix.
+    ROOT_OWNED="$(find "$PROD_SRC" -xdev -user root -print -quit 2>/dev/null || true)"
+    if [[ -n "$ROOT_OWNED" ]]; then
+        error "Root-owned files in ${PROD_SRC} (first: ${ROOT_OWNED}). See DEPLOY.md, \"Root-owned files in the clone\"."
+        exit 1
+    fi
+    # --no-recurse-submodules: with data/private populated, a plain fetch also fetches the
+    # submodule whenever the new commits move its pointer, with shiny's DEFAULT ssh identity, which
+    # cannot read the private repository (v1.29.0 deploy, 2026-11-30). The private data are fetched
+    # in Step 1 with the deploy key (submodule update). tests/test_deploy_fetch_no_submodule_recursion.py
+    as_shiny git -C "$PROD_SRC" fetch --quiet --prune --no-recurse-submodules origin
+elif [[ -e "$PROD_SRC" ]]; then
+    error "${PROD_SRC} exists but is not a git clone. Remove it manually."
+    exit 1
+else
+    info "Creating prod clone: ${REPO_URL} -> ${PROD_SRC}"
+    install -d -o shiny -g shiny "$PROD_SRC"  # root-owned parent: root creates the empty dir
+    if ! as_shiny git clone --quiet "$REPO_URL" "$PROD_SRC"; then
+        rmdir "$PROD_SRC" 2>/dev/null || true  # the dir made above, only if git left it empty
+        error "git clone of ${REPO_URL} failed; nothing was deployed. Re-run once it is reachable."
+        exit 1
+    fi
+fi
+
+# The ref. An unknown one otherwise dies at the checkout with git's "--detach does not take a path
+# argument". The usual cause is a deploy run before its tag is pushed (2026: v1.5.0, v1.7.0,
+# v1.8.0, v1.63.3).
+if ! as_shiny git -C "$PROD_SRC" rev-parse --verify --quiet "${DEPLOY_REF}^{commit}" >/dev/null; then
+    error "The ref '${DEPLOY_REF}' is not in ${PROD_SRC} after the fetch. Was the tag pushed?"
+    error "Nothing was changed: the service keeps running the previous ref, with its C# engine if it had one."
+    exit 1
+fi
+
+# The Baltic/Curonian data live in a private repository, mounted as the submodule data/private
+# (docs/private-data.md), fetched as shiny with a read-only deploy key. Check that the key reaches
+# the repository. Refs from before the move have no submodule.
+PRIVATE_DATA_KEY="${OSMOSE_PRIVATE_DATA_KEY:-${SHINY_HOME:-/home/shiny}/.ssh/osmopy_private_data}"
+PRIVATE_SSH="ssh -i ${PRIVATE_DATA_KEY} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
+HAS_PRIVATE_DATA=0
+if as_shiny git -C "$PROD_SRC" cat-file -e "${DEPLOY_REF}:.gitmodules" 2>/dev/null; then
+    HAS_PRIVATE_DATA=1
+    PRIVATE_URL="$(as_shiny git -C "$PROD_SRC" config --blob "${DEPLOY_REF}:.gitmodules" submodule.data/private.url)"
+    if ! as_shiny git -c core.sshCommand="$PRIVATE_SSH" ls-remote --quiet "$PRIVATE_URL" HEAD >/dev/null; then
+        error "Cannot read the private data repository ${PRIVATE_URL} as shiny with ${PRIVATE_DATA_KEY}."
+        error "See docs/private-data.md (deploy key). Nothing was changed."
+        exit 1
+    fi
+fi
+
+# The served path: the symlink Step 1b manages, or nothing yet.
+if [[ -e "$LINK_PATH" && ! -L "$LINK_PATH" ]]; then
+    error "${LINK_PATH} exists and is not a symlink. Remove it manually."
+    exit 1
+fi
+
 # --- Step 0: Install missing + version-floored Python dependencies ---
-# BEFORE the checkout: pip runs as shiny (above), and a failure here (a network error, or a
-# package below its floor that shiny cannot replace because it is root-owned; DEPLOY.md, "The
-# shared environment") then stops the deploy with the previous ref still checked out, rather
-# than leaving new code on disk under the old process. Installs that completed before the
-# failure stay in the shared env; they only raise packages to their floors, which the running
-# code already satisfies.
+# After the checks and BEFORE the checkout: pip runs as shiny (above), and a failure here (a
+# network error, or a package below its floor that shiny cannot replace because it is root-owned;
+# DEPLOY.md, "The shared environment") then stops the deploy with the previous ref still checked
+# out, rather than leaving new code on disk under the old process. Installs that completed before
+# the failure stay in the shared env (pip has no transaction across packages); they only raise
+# packages to their floors, which the running code already satisfies.
 # Clean up leftover "~"-prefixed dist-info dirs (broken partial installs from interrupted
 # pip upgrades, e.g. ~inycss2 / ~hinyswatch / ~ma). pip warns "Ignoring invalid distribution"
 # for each on every command; removing them is safe (the real packages are the unprefixed dirs).
@@ -235,47 +302,91 @@ print("dependency floors OK:", have)
 PYCHK
 info "Python dependencies ensured."
 
-# --- Step 1: Sync the prod source clone ---
-# Clone once, then fetch + checkout the target ref on every deploy. This is the
-# ONLY moment prod's source changes (followed by a restart in Step 4), so the
-# running process never reads a file that is being edited underneath it.
+# --- Step 1: Switch the prod clone to the new ref ---
+# The clone was fetched by the checks above; the checkout below is the ONLY moment prod's source
+# changes (followed by a restart in Step 4), so the running process never reads a file that is
+# being edited underneath it.
 # Older deploys let ROOT operate on this shiny-owned repository (safe.directory overrides git's
 # guard against exactly that, CVE-2022-24765). Git now runs as shiny, so withdraw the grant.
 git config --global --fixed-value --unset-all safe.directory "$PROD_SRC" 2>/dev/null || true
-if [[ -d "${PROD_SRC}/.git" ]]; then
-    info "Updating prod clone at ${PROD_SRC} (fetch ${DEPLOY_REF})..."
-    # Root never writes into the clone, not even to re-own it: a hard link shiny planted there
-    # would carry the change to a file outside it. Anything an older, root-git deploy left
-    # root-owned would make git as shiny fail half-way, so refuse first (read-only check);
-    # DEPLOY.md, "Root-owned files in the clone", has the fix.
-    ROOT_OWNED="$(find "$PROD_SRC" -xdev -user root -print -quit 2>/dev/null || true)"
-    if [[ -n "$ROOT_OWNED" ]]; then
-        error "Root-owned files in ${PROD_SRC} (first: ${ROOT_OWNED}). See DEPLOY.md, \"Root-owned files in the clone\"."
-        exit 1
-    fi
-    # --no-recurse-submodules: with data/private populated, a plain fetch also fetches the
-    # submodule whenever the new commits move its pointer, with shiny's DEFAULT ssh identity, which
-    # cannot read the private repository (v1.29.0 deploy, 2026-11-30). The private data are fetched
-    # below with the deploy key (submodule update). tests/test_deploy_fetch_no_submodule_recursion.py
-    as_shiny git -C "$PROD_SRC" fetch --quiet --prune --no-recurse-submodules origin
-elif [[ -e "$PROD_SRC" ]]; then
-    error "${PROD_SRC} exists but is not a git clone. Remove it manually."
-    exit 1
-else
-    info "Creating prod clone: ${REPO_URL} -> ${PROD_SRC}"
-    install -d -o shiny -g shiny "$PROD_SRC"  # root-owned parent: root creates the empty dir
-    if ! as_shiny git clone --quiet "$REPO_URL" "$PROD_SRC"; then
-        rmdir "$PROD_SRC" 2>/dev/null || true  # the dir made above, only if git left it empty
-        error "git clone of ${REPO_URL} failed; nothing was deployed. Re-run once it is reachable."
-        exit 1
+
+# The C# assembly is gitignored, so `checkout --force` keeps the previous ref's build, and
+# csharp_engine_available() only compares the feature catalogue: a stale assembly would load
+# against the new Python code. So every deploy takes it away BEFORE the checkout: it is moved
+# aside to bin.previous, put back if the switch fails (undo_switch below) and deleted at the
+# restart (Step 4); Step 6 builds the new one when OSMOSE_DEPLOY_CSHARP=1. As shiny, not root:
+# the clone is shiny-writable, and root's mv or rm -rf would follow a symlink planted above bin/
+# out of the clone. A deploy WITHOUT the flag therefore takes the engine away from a server that
+# had it. It says so here, in the summary and in the last lines it prints: a server that never
+# had the engine prints "not built", and the two must not look alike.
+# A deploy killed between this move and the restart (so undo_switch never ran) leaves bin.previous
+# behind. Delete it first, and stop if that fails: moving bin onto an existing directory would put
+# it INSIDE that directory.
+if [[ -e "${PROD_SRC}/osmose/engine_cs/bin.previous" || -L "${PROD_SRC}/osmose/engine_cs/bin.previous" ]]; then
+    info "Deleting the C# build an interrupted deploy left in ${PROD_SRC}/osmose/engine_cs/bin.previous"
+    as_shiny rm -rf "${PROD_SRC}/osmose/engine_cs/bin.previous"
+fi
+PREVIOUS_SHA="$(as_shiny git -C "$PROD_SRC" rev-parse HEAD 2>/dev/null || true)"
+CSHARP_REMOVED=0
+if [[ -e "${PROD_SRC}/osmose/engine_cs/bin" || -L "${PROD_SRC}/osmose/engine_cs/bin" ]]; then
+    as_shiny mv "${PROD_SRC}/osmose/engine_cs/bin" "${PROD_SRC}/osmose/engine_cs/bin.previous"
+    CSHARP_REMOVED=1
+    if [[ "$DEPLOY_CSHARP" != "1" ]]; then
+        warn "Removed the C# engine a previous deploy built. This deploy does not rebuild it"
+        warn "(no OSMOSE_DEPLOY_CSHARP=1), so the app will run WITHOUT the C# engine."
     fi
 fi
+
+# From the move above to the restart, any failure (an exit, or a command that fails under set -e)
+# puts back what the running service reads: the previous ref, its private data and its C# build.
+# The JARs, copied from the deploy host and not from the ref, are not put back.
+undo_switch() {
+    local status=$? ok=1
+    trap - EXIT
+    set +e
+    if [[ "$status" == "0" ]]; then status=1; fi  # the switch never ends in a plain exit
+    error "The deploy failed before the restart; putting the previous ref back..."
+    if [[ -n "$PREVIOUS_SHA" ]]; then
+        as_shiny git -C "$PROD_SRC" checkout --quiet --force --detach "$PREVIOUS_SHA" || ok=0
+        if as_shiny git -C "$PROD_SRC" cat-file -e "${PREVIOUS_SHA}:.gitmodules" 2>/dev/null; then
+            as_shiny git -c core.sshCommand="$PRIVATE_SSH" \
+                -C "$PROD_SRC" submodule update --init --force --quiet data/private || ok=0
+        fi
+    fi
+    if [[ "$CSHARP_REMOVED" == "1" ]]; then
+        # rm first: mv onto an existing bin/ would put the build inside it.
+        as_shiny rm -rf "${PROD_SRC}/osmose/engine_cs/bin" || ok=0
+        as_shiny mv "${PROD_SRC}/osmose/engine_cs/bin.previous" "${PROD_SRC}/osmose/engine_cs/bin" || ok=0
+    fi
+    if [[ "$ok" == "1" ]]; then
+        error "Checked the previous ref (${PREVIOUS_SHA:0:8}) back out, with its private data and its C# build"
+        error "if it had them. The service was not restarted."
+    else
+        error "The rollback is INCOMPLETE. The service was not restarted, but it reads the clone's files:"
+        error "as shiny, check out ${PREVIOUS_SHA} in ${PROD_SRC}, update data/private, and move"
+        error "osmose/engine_cs/bin.previous back to osmose/engine_cs/bin if it is there, before anything restarts it."
+    fi
+    exit "$status"
+}
+trap undo_switch EXIT
+
+as_shiny git -C "$PROD_SRC" checkout --quiet --force --detach "$DEPLOY_REF"
+if [[ "$HAS_PRIVATE_DATA" == "1" ]]; then
+    if ! as_shiny git -c core.sshCommand="$PRIVATE_SSH" \
+            -C "$PROD_SRC" submodule update --init --force --quiet data/private; then
+        error "Fetching the private data (data/private) failed."
+        exit 1
+    fi
+    info "Private data at $(as_shiny git -C "${PROD_SRC}/data/private" rev-parse --short HEAD)."
+fi
+
 # The osmose-java JARs are NOT tracked in git (so they are absent from a fresh clone). Provision
 # them from the deploy host's tree so Java-engine runs remain available. Best-effort: a failure is
 # a warning (prod's primary path is the Python engine; a missing JAR only disables Java runs). It
-# runs before the checkout, and each JAR lands under a temporary name and is then renamed, so a
-# failed copy never leaves a truncated JAR. Root reads the JARs (the deploy host's tree may be
-# closed to shiny) into a fresh root-owned directory shiny can read; shiny copies them in.
+# runs after the checkout, the last step a deploy is likely to fail at before the restart, and
+# each JAR lands under a temporary name and is then renamed, so a failed copy never leaves a
+# truncated JAR. Root reads the JARs (the deploy host's tree may be closed to shiny) into a fresh
+# root-owned directory shiny can read; shiny copies them in.
 provision_jars() {
     as_shiny mkdir -p "${PROD_SRC}/osmose-java" || return 1
     local jar name
@@ -298,66 +409,6 @@ if compgen -G "${SOURCE_DIR}/osmose-java/"*.jar >/dev/null 2>&1; then
     rm -rf "$JAR_STAGE"
 else
     warn "No osmose-java/*.jar in ${SOURCE_DIR}; Java-engine runs will be unavailable in prod."
-fi
-
-# Resolve the ref BEFORE deleting anything for it. An unknown ref otherwise dies at the checkout
-# below with git's "--detach does not take a path argument", AFTER the C# build is gone, and the
-# old process goes on offering an engine whose files no longer exist. The usual cause is a deploy
-# run before its tag is pushed (2026: v1.5.0, v1.7.0, v1.8.0).
-if ! as_shiny git -C "$PROD_SRC" rev-parse --verify --quiet "${DEPLOY_REF}^{commit}" >/dev/null; then
-    error "The ref '${DEPLOY_REF}' is not in ${PROD_SRC} after the fetch. Was the tag pushed?"
-    error "The checkout was not changed: the service keeps running the previous ref, with its C# engine if it had one."
-    exit 1
-fi
-
-# The Baltic/Curonian data live in a private repository, mounted as the submodule data/private
-# (docs/private-data.md), fetched as shiny with a read-only deploy key. Check BEFORE anything is
-# removed that the key reaches the repository, so a missing key stops the deploy with the
-# previous ref (and its C# build) still in place. Refs from before the move have no submodule.
-PRIVATE_DATA_KEY="${OSMOSE_PRIVATE_DATA_KEY:-${SHINY_HOME:-/home/shiny}/.ssh/osmopy_private_data}"
-PRIVATE_SSH="ssh -i ${PRIVATE_DATA_KEY} -o IdentitiesOnly=yes -o StrictHostKeyChecking=accept-new"
-HAS_PRIVATE_DATA=0
-if as_shiny git -C "$PROD_SRC" cat-file -e "${DEPLOY_REF}:.gitmodules" 2>/dev/null; then
-    HAS_PRIVATE_DATA=1
-    PRIVATE_URL="$(as_shiny git -C "$PROD_SRC" config --blob "${DEPLOY_REF}:.gitmodules" submodule.data/private.url)"
-    if ! as_shiny git -c core.sshCommand="$PRIVATE_SSH" ls-remote --quiet "$PRIVATE_URL" HEAD >/dev/null; then
-        error "Cannot read the private data repository ${PRIVATE_URL} as shiny with ${PRIVATE_DATA_KEY}."
-        error "See docs/private-data.md (deploy key). The checkout was not changed."
-        exit 1
-    fi
-fi
-
-# The C# assembly is gitignored, so `checkout --force` keeps the previous ref's build, and
-# csharp_engine_available() only compares the feature catalogue: a stale assembly would load
-# against the new Python code. Remove it on EVERY deploy, BEFORE the checkout, so a failed
-# removal stops the deploy with the previous ref and its build still consistent; Step 6
-# rebuilds it from the new ref when OSMOSE_DEPLOY_CSHARP=1. As shiny, not root: the clone is
-# shiny-writable, and root's rm -rf would follow a symlink planted above bin/ out of the clone.
-# A deploy WITHOUT the flag therefore takes the engine away from a server that had it. It says
-# so here, in the summary and in the last lines it prints: a server that never had the engine
-# prints "not built", and the two must not look alike.
-CSHARP_REMOVED=0
-if [[ -e "${PROD_SRC}/osmose/engine_cs/bin" || -L "${PROD_SRC}/osmose/engine_cs/bin" ]]; then
-    as_shiny rm -rf "${PROD_SRC}/osmose/engine_cs/bin"
-    CSHARP_REMOVED=1
-    if [[ "$DEPLOY_CSHARP" != "1" ]]; then
-        warn "Removed the C# engine a previous deploy built. This deploy does not rebuild it"
-        warn "(no OSMOSE_DEPLOY_CSHARP=1), so the app will run WITHOUT the C# engine."
-    fi
-fi
-PREVIOUS_SHA="$(as_shiny git -C "$PROD_SRC" rev-parse HEAD 2>/dev/null || true)"
-as_shiny git -C "$PROD_SRC" checkout --quiet --force --detach "$DEPLOY_REF"
-if [[ "$HAS_PRIVATE_DATA" == "1" ]]; then
-    if ! as_shiny git -c core.sshCommand="$PRIVATE_SSH" \
-            -C "$PROD_SRC" submodule update --init --force --quiet data/private; then
-        error "Fetching the private data (data/private) failed."
-        if [[ -n "$PREVIOUS_SHA" ]]; then
-            as_shiny git -C "$PROD_SRC" checkout --quiet --force --detach "$PREVIOUS_SHA"
-            error "Checked the previous ref (${PREVIOUS_SHA:0:8}) back out; the service was not restarted."
-        fi
-        exit 1
-    fi
-    info "Private data at $(as_shiny git -C "${PROD_SRC}/data/private" rev-parse --short HEAD)."
 fi
 DEPLOYED_SHA="$(as_shiny git -C "$PROD_SRC" rev-parse --short HEAD)"
 info "Prod source at ${DEPLOY_REF} (${DEPLOYED_SHA})."
@@ -424,6 +475,13 @@ systemctl daemon-reload
 systemctl enable "$SERVICE_NAME" 2>/dev/null
 
 # --- Step 4: Start/restart the service ---
+# The switch is complete. From here on a failure is reported, not undone (Steps 4 to 6), so the
+# previous ref's C# build, which nothing will put back now, is deleted.
+trap - EXIT
+if [[ "$CSHARP_REMOVED" == "1" ]]; then
+    as_shiny rm -rf "${PROD_SRC}/osmose/engine_cs/bin.previous" \
+        || warn "Could not delete ${PROD_SRC}/osmose/engine_cs/bin.previous (the previous ref's C# build; never loaded from there). The next deploy stops until it is gone."
+fi
 if systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null; then
     systemctl restart "$SERVICE_NAME"
     info "Service ${SERVICE_NAME} restarted."
