@@ -16,7 +16,8 @@ Tier S: placement and walk frequencies (chi-square, each with a control arm that
 
 Synthetic cases cover what no shipped config shows: a proportional map (every shipped map is
 presence/absence), a positive land cell (placement ignores the ocean mask), a map with no
-placeable cell (10,000 failures), an ``ncell`` patch (a school placed this step does not walk),
+placeable cell (the school goes out), rejection draws that all miss (a direct draw from the
+map), an ``ncell`` patch (a school placed this step does not walk),
 pre-set ``is_out`` flags, and the same-map guards. Baltic is compared with its salinity gate off
 here; the gate (task 2.4) has its own file, tests/test_csharp_salinity_gate.py, and a must-differ
 arm here shows production's gated walk is weighted.
