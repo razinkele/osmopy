@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.63.3] - 2026-12-25
+
+### Chores
+
+- **deps:** support shiny 1.10, the version the shared env now runs (52e5544)
+
+### Other
+
+- Merge pull request #525 from razinkele/chore/shiny-1-10 (a7bb988)
+
 ## [1.63.2] - 2026-12-25
 
 ### Bug Fixes
