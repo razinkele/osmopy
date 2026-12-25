@@ -24,51 +24,59 @@ PREVIOUS = "0123456789abcdef"
 AS_SHINY = 'as_shiny() { (cd / && setsid -w runuser -u shiny -- env HOME="$SHINY_HOME" "$@"); }\n'
 RESTART = 'if systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null; then\n    systemctl restart'
 
-# FAIL names the one thing that goes wrong: fetch, ref, key, root_owned, link_is_dir (checks);
-# mv_bin, checkout, submodule, enable (after the first change); "" for none.
+# FAIL lists what goes wrong, space-separated: fetch, ref, key, root_owned, link_is_dir (checks);
+# mv_bin, checkout, submodule, enable (after the first change); TERM_at_checkout, INT_at_checkout,
+# HUP_at_checkout (that signal, right after the checkout); checkout_back, no_head (the undo cannot
+# check the previous ref out, or never learnt it). Empty for none.
 STUBS = r"""
 info() { echo "INFO $*"; }
 warn() { echo "WARN $*"; }
 error() { echo "ERROR $*" >&2; }
+fails() { [[ " $FAIL " == *" $1 "* ]]; }
 as_shiny() {
     echo "$*" >> "$LOG"
     case "$1" in
         git) shift; fake_git "$@" ;;
         "$SHINY_PYTHON"|"$SHINY_PIP") return 0 ;;
         mv)
-            if [[ "$FAIL" == mv_bin && "$2" == */osmose/engine_cs/bin ]]; then return 1; fi
+            if fails mv_bin && [[ "$2" == */osmose/engine_cs/bin ]]; then return 1; fi
             "$@" ;;
         *) "$@" ;;
     esac
 }
 fake_git() {
     case " $* " in
-        *" fetch "*) [[ "$FAIL" != fetch ]] ;;
-        *" rev-parse --verify --quiet "*) [[ "$FAIL" != ref ]] ;;
+        *" fetch "*) ! fails fetch ;;
+        *" rev-parse --verify --quiet "*) ! fails ref ;;
         *" cat-file -e "*) return 0 ;;
         *" config --blob "*) echo git@github.com:o/private.git ;;
-        *" ls-remote "*) [[ "$FAIL" != key ]] ;;
+        *" ls-remote "*) ! fails key ;;
         *" rev-parse --short HEAD "*) echo abc1234 ;;
-        *" rev-parse HEAD "*) cat "$HEAD_FILE" ;;
+        *" rev-parse HEAD "*) if fails no_head; then return 128; fi; cat "$HEAD_FILE" ;;
         *" checkout "*)
             local target
             for target in "$@"; do :; done
-            if [[ "$FAIL" == checkout && "$target" == "$NEW_REF" ]]; then return 1; fi
-            echo "$target" > "$HEAD_FILE" ;;
+            if fails checkout && [[ "$target" == "$NEW_REF" ]]; then return 1; fi
+            if fails checkout_back && [[ "$target" != "$NEW_REF" ]]; then return 1; fi
+            echo "$target" > "$HEAD_FILE"
+            local sig
+            for sig in TERM INT HUP; do
+                if fails "${sig}_at_checkout" && [[ "$target" == "$NEW_REF" ]]; then kill -"$sig" $$; fi
+            done ;;
         *" submodule update "*)
-            if [[ "$FAIL" == submodule && "$(cat "$HEAD_FILE")" == "$NEW_REF" ]]; then return 1; fi ;;
+            if fails submodule && [[ "$(cat "$HEAD_FILE")" == "$NEW_REF" ]]; then return 1; fi ;;
     esac
 }
 find() {
     if [[ " $* " == *" -user root "* ]]; then
-        if [[ "$FAIL" == root_owned ]]; then echo "$PROD_SRC/.git/index"; fi
+        if fails root_owned; then echo "$PROD_SRC/.git/index"; fi
         return 0
     fi
     command find "$@"
 }
 systemctl() {
     echo "systemctl $*" >> "$LOG"
-    if [[ "$FAIL" == enable && "$1" == enable ]]; then return 1; fi
+    if fails enable && [[ "$1" == enable ]]; then return 1; fi
     return 0
 }
 """
@@ -150,7 +158,7 @@ def run(
     (dev / "osmose-java").mkdir(parents=True)
     (dev / "osmose-java" / "osmose.jar").write_text("new jar")
     link = srv / "osmose"
-    if fail == "link_is_dir":
+    if "link_is_dir" in fail.split():
         link.mkdir()
     else:
         link.symlink_to(clone)

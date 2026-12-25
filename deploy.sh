@@ -337,21 +337,28 @@ if [[ -e "${PROD_SRC}/osmose/engine_cs/bin" || -L "${PROD_SRC}/osmose/engine_cs/
     fi
 fi
 
-# From the move above to the restart, any failure (an exit, or a command that fails under set -e)
-# puts back what the running service reads: the previous ref, its private data and its C# build.
-# The JARs, copied from the deploy host and not from the ref, are not put back.
+# From the move above to the restart, any failure puts back what the running service reads: the
+# previous ref, its private data and its C# build. That is an exit, a command that fails under
+# set -e, or an interrupt: bash runs the EXIT trap on INT (Ctrl-C), HUP (a dropped ssh session) and
+# TERM too (tests/test_deploy_failure_changes_nothing.py). Not put back: what Step 0 installed,
+# the JARs (copied from the deploy host, not from the ref), the unit file Step 3 rewrote and a
+# served symlink Step 1b repointed.
 undo_switch() {
     local status=$? ok=1
     trap - EXIT
+    trap '' INT TERM HUP  # a second Ctrl-C must not stop the undo half-way
     set +e
-    if [[ "$status" == "0" ]]; then status=1; fi  # the switch never ends in a plain exit
+    if [[ "$status" == "0" ]]; then status=1; fi  # an interrupt arrives here with $? = 0
     error "The deploy failed before the restart; putting the previous ref back..."
-    if [[ -n "$PREVIOUS_SHA" ]]; then
-        as_shiny git -C "$PROD_SRC" checkout --quiet --force --detach "$PREVIOUS_SHA" || ok=0
+    if [[ -z "$PREVIOUS_SHA" ]]; then
+        ok=0  # never learnt which ref ran before: nothing to check back out
+    elif as_shiny git -C "$PROD_SRC" checkout --quiet --force --detach "$PREVIOUS_SHA"; then
         if as_shiny git -C "$PROD_SRC" cat-file -e "${PREVIOUS_SHA}:.gitmodules" 2>/dev/null; then
             as_shiny git -c core.sshCommand="$PRIVATE_SSH" \
                 -C "$PROD_SRC" submodule update --init --force --quiet data/private || ok=0
         fi
+    else
+        ok=0  # and data/private stays with the ref that is checked out
     fi
     if [[ "$CSHARP_REMOVED" == "1" ]]; then
         # rm first: mv onto an existing bin/ would put the build inside it.
@@ -363,7 +370,7 @@ undo_switch() {
         error "if it had them. The service was not restarted."
     else
         error "The rollback is INCOMPLETE. The service was not restarted, but it reads the clone's files:"
-        error "as shiny, check out ${PREVIOUS_SHA} in ${PROD_SRC}, update data/private, and move"
+        error "as shiny, check out ${PREVIOUS_SHA:-the ref it ran before (HEAD could not be read)} in ${PROD_SRC}, update data/private, and move"
         error "osmose/engine_cs/bin.previous back to osmose/engine_cs/bin if it is there, before anything restarts it."
     fi
     exit "$status"
@@ -480,7 +487,7 @@ systemctl enable "$SERVICE_NAME" 2>/dev/null
 trap - EXIT
 if [[ "$CSHARP_REMOVED" == "1" ]]; then
     as_shiny rm -rf "${PROD_SRC}/osmose/engine_cs/bin.previous" \
-        || warn "Could not delete ${PROD_SRC}/osmose/engine_cs/bin.previous (the previous ref's C# build; never loaded from there). The next deploy stops until it is gone."
+        || warn "Could not delete ${PROD_SRC}/osmose/engine_cs/bin.previous (the previous ref's C# build; never loaded from there). The next deploy deletes it first, and stops if it cannot."
 fi
 if systemctl is-active --quiet "$SERVICE_NAME" 2>/dev/null; then
     systemctl restart "$SERVICE_NAME"

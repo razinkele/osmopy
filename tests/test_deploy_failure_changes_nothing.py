@@ -59,6 +59,31 @@ def test_a_failure_after_the_first_change_puts_the_previous_state_back(tmp_path,
         assert any(i > last_checkout for i in d.calls(" submodule update "))
 
 
+@pytest.mark.parametrize("signal", ["TERM", "INT", "HUP"])
+def test_an_interrupted_switch_puts_the_previous_state_back(tmp_path, signal):
+    """Ctrl-C (INT), a dropped ssh session (HUP) or a kill (TERM) in the switch: bash runs the
+    EXIT trap for those, so the undo runs as it does for an error."""
+    d = run(tmp_path, fail=f"{signal}_at_checkout")
+    assert d.done.returncode != 0
+    assert "REACHED_RESTART" not in d.done.stdout
+    assert d.head == PREVIOUS
+    assert (d.build / "Osmose.Engine.dll").read_text() == "build"
+    assert "previous ref" in d.done.stderr and "INCOMPLETE" not in d.done.stderr
+
+
+@pytest.mark.parametrize("fail", ["submodule checkout_back", "submodule no_head"])
+def test_an_undo_that_cannot_put_the_ref_back_says_so(tmp_path, fail):
+    d = run(tmp_path, fail=fail)
+    assert d.done.returncode != 0
+    assert "INCOMPLETE" in d.done.stderr
+    assert "Checked the previous ref" not in d.done.stderr
+    assert (d.build / "Osmose.Engine.dll").read_text() == "build"  # what it could put back, it did
+    if "checkout_back" in fail:
+        # The private data must not be moved while the clone is still on the new ref.
+        back = d.calls(f" checkout --quiet --force --detach {PREVIOUS}")[-1]
+        assert not any(i > back for i in d.calls(" submodule update "))
+
+
 def test_a_leftover_from_an_interrupted_deploy_is_cleared_and_never_restored(tmp_path):
     d = run(tmp_path, fail="submodule", leftover_aside=True)
     assert d.done.returncode != 0
