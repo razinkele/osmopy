@@ -130,10 +130,11 @@ def test_deploy_floors_match_the_versions_ci_tests():
 @pytest.mark.parametrize(
     ("installed", "skips"),
     [
-        ({"shiny_deckgl": "1.16.1"}, True),  # prod's, and the floor: never reinstalled
-        ({"shiny_deckgl": "1.17.0"}, True),  # newer, e.g. from another app: never downgraded
+        ({"shiny_deckgl": "1.21.0"}, True),  # prod's, and the floor: never reinstalled
+        ({"shiny_deckgl": "1.22.0"}, True),  # newer, e.g. from another app: never downgraded
         ({"shiny_deckgl": "1.100.0"}, True),  # a string comparison would call this older
-        ({"shiny_deckgl": "1.16.0"}, False),
+        ({"shiny_deckgl": "1.20.0"}, False),
+        ({"shiny_deckgl": "1.16.1"}, False),  # the floor until 2026-12-25
         ({"shiny_deckgl": "1.9.2"}, False),  # the floor until 2026-11-21
         ({}, False),
     ],

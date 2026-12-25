@@ -192,12 +192,14 @@ fi
 # floor check below only confirms it is at least the 1.10.1 CI tests.
 info "Ensuring version-floored packages (cma, shinyswatch, shinywidgets, shiny-validate, shiny_deckgl, pyvis)..."
 as_shiny "${PIP_INSTALL[@]}" --quiet "packaging" "cma>=4.0" "shinyswatch>=0.11" "shinywidgets>=0.7" "pyarrow>=14" "shiny-validate>=0.1.3"
-# shiny_deckgl comes from a git tag: v1.16.1 is the release CI tests (pyproject.toml) and the one
-# production runs. Install it only when missing or below 1.16.1, since pip reinstalls a git-URL
-# requirement under --upgrade every time. This test used to be "not exactly 1.9.2", which would
-# have downgraded the 1.16.1 that the server's other apps (AQUABC, CENOP) need.
-if ! as_shiny "$SHINY_PYTHON" -c 'import sys; from importlib.metadata import version; from packaging.version import Version; sys.exit(Version(version("shiny_deckgl")) < Version("1.16.1"))' 2>/dev/null; then
-    as_shiny "${PIP_INSTALL[@]}" --quiet --upgrade "shiny_deckgl @ git+https://github.com/razinkele/shiny_deckgl.git@v1.16.1"
+# shiny_deckgl comes from a git tag: v1.21.0 is the release CI tests (pyproject.toml) and the one
+# production runs (from the maintainer's conda channel, 2026-12-25). Install it only when missing or
+# below 1.21.0, since pip reinstalls a git-URL requirement under --upgrade every time. This test
+# used to be "not exactly 1.9.2", which would have downgraded the version the server's other apps
+# (AQUABC, CENOP) need. Below the floor, the install replaces the conda copy those apps share and
+# may raise shiny with it (1.21.0 requires shiny>=1.10.0).
+if ! as_shiny "$SHINY_PYTHON" -c 'import sys; from importlib.metadata import version; from packaging.version import Version; sys.exit(Version(version("shiny_deckgl")) < Version("1.21.0"))' 2>/dev/null; then
+    as_shiny "${PIP_INSTALL[@]}" --quiet --upgrade "shiny_deckgl @ git+https://github.com/razinkele/shiny_deckgl.git@v1.21.0"
 fi
 # pyvis is a FORK (razinkele/pyvis "Optimized Edition", versioned 4.x); PyPI's `pyvis` is a
 # different lineage that stops at 0.3.2. The fork ships under TWO distribution names: `pyvis`
@@ -219,7 +221,7 @@ import sys
 from importlib.metadata import version
 from packaging.version import Version
 floors = {"cma": "4.0", "shinyswatch": "0.11", "shinywidgets": "0.7", "shiny": "1.10.1",
-          "shiny_deckgl": "1.16.1"}
+          "shiny_deckgl": "1.21.0"}
 have = {k: version(k) for k in floors}
 # pyvis by import-package version: its dist name is `pyvis` or `pyvis-optimized` (see above).
 import pyvis
