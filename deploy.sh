@@ -189,7 +189,7 @@ fi
 # 4.0.0 with 4.6.0.) cma <=3.3.0 breaks under numpy 2; shinyswatch <0.11 forces a sass compile
 # (its Bootstrap 5.3.1 against shiny's 5.3.8); shinywidgets floor raised. packaging is needed by
 # the guards below. shiny itself is never installed here: the env's owner manages it, and the
-# floor check below only confirms it is the 1.9 line CI tests.
+# floor check below only confirms it is at least the 1.10.1 CI tests.
 info "Ensuring version-floored packages (cma, shinyswatch, shinywidgets, shiny-validate, shiny_deckgl, pyvis)..."
 as_shiny "${PIP_INSTALL[@]}" --quiet "packaging" "cma>=4.0" "shinyswatch>=0.11" "shinywidgets>=0.7" "pyarrow>=14" "shiny-validate>=0.1.3"
 # shiny_deckgl comes from a git tag: v1.16.1 is the release CI tests (pyproject.toml) and the one
@@ -218,7 +218,7 @@ as_shiny "$SHINY_PYTHON" - <<'PYCHK'
 import sys
 from importlib.metadata import version
 from packaging.version import Version
-floors = {"cma": "4.0", "shinyswatch": "0.11", "shinywidgets": "0.7", "shiny": "1.9.0",
+floors = {"cma": "4.0", "shinyswatch": "0.11", "shinywidgets": "0.7", "shiny": "1.10.1",
           "shiny_deckgl": "1.16.1"}
 have = {k: version(k) for k in floors}
 # pyvis by import-package version: its dist name is `pyvis` or `pyvis-optimized` (see above).
