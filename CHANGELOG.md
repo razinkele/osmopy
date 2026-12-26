@@ -4,6 +4,32 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.63.5] - 2026-12-26
+
+### Bug Fixes
+
+- **deploy:** say what a failed restart request and the undo leave (6f68b22)
+- **deploy:** disarm the undo only as the restart is asked for (6497576)
+- **deploy:** an interrupt (Ctrl-C, HUP, TERM) stops the deploy once the command running at that moment returns; it is ignored while the restart is asked for and the previous C# build deleted (ce5f661)
+- **deploy:** undo waits for a running git command; build stays with its ref (7895592)
+- **deploy:** undo says what it could not put back; interrupts tested (c48ca9f)
+- **deploy:** every check that does not need the new code runs before the first change, and a failure before the restart is asked for puts the previous ref, private data and C# build back; DEPLOY.md, "What a failed deploy changes", lists what is not put back and when to restart the service (50d334d)
+
+### CI/CD
+
+- give the browser tests 60 minutes (c14eaa4)
+
+### Documentation
+
+- **deploy:** point a repointed served symlink back before the restart (f3dcd53)
+- **deploy:** restart the service after an undo that followed the checkout (b45d1f1)
+
+### Other
+
+- Merge pull request #531 from razinkele/docs/deploy-restart-after-undo (6461f9e)
+- Merge pull request #530 from razinkele/fix/deploy-order-no-change-on-failure (9c77c0b)
+- Merge pull request #529 from razinkele/ci/browser-tests-60-min (c1151d4)
+
 ## [1.63.4] - 2026-12-25
 
 ### Chores
