@@ -4,6 +4,20 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.63.6] - 2026-12-26
+
+### Documentation
+
+- **deploy:** the read -r step for the old symlink target needs a single-line target (1be14dd)
+- **deploy:** read the old symlink target with read -r before ln (3be7838)
+- **deploy:** quote the old target in the symlink command (1eb73f9)
+
+### Other
+
+- Merge pull request #535 from razinkele/docs/deploy-single-line-target (43221a2)
+- Merge pull request #534 from razinkele/docs/deploy-read-old-target (0eb99c4)
+- Merge pull request #533 from razinkele/docs/deploy-quote-old-target (93050af)
+
 ## [1.63.5] - 2026-12-26
 
 ### Bug Fixes
