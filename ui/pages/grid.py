@@ -21,6 +21,7 @@ from ui.pages.grid_helpers import (
     build_grid_layers,
     build_movement_cache,
     build_netcdf_grid_layers,
+    camera_to_send,
     list_movement_species,
     list_nc_overlay_variables,
     load_csv_overlay,
@@ -28,6 +29,7 @@ from ui.pages.grid_helpers import (
     load_netcdf_grid,
     load_netcdf_overlay,
     overlay_file_choices,
+    send_map_update,
 )
 from ui.pages.grid_map_layers import (
     base_legend_entries,
@@ -37,13 +39,15 @@ from ui.pages.grid_map_layers import (
     name_by_grid_cell,
     overlay_layer,
 )
-from ui.pages.grid_overlays import nc_overlay_classes
+from ui.pages.grid_overlays import nc_overlay_classes, nc_overlay_view_classes, view_bounds
 from ui.pages.setup import N_SPECIES_INPUT
 from ui.state import AppState, get_theme_mode, sync_inputs
 
 _log = setup_logging("osmose.grid.ui")
 
 _OVERLAY_GRID_EXTENT = "grid_extent"
+# What the legend adds to an overlay's name while its colour classes are the view's
+_FROM_VIEW = "steps in view"
 _OVERLAY_MOVEMENT_ANIM = "__movement_animation__"
 
 GRID_GLOBAL_KEYS: list[str] = [f.key_pattern for f in GRID_FIELDS if not f.indexed]
@@ -140,7 +144,12 @@ def grid_ui():
                 ),
                 ui.hr(),
                 ui.output_ui("grid_overlay_selector"),
-                ui.output_ui("overlay_nc_controls"),
+                # One child of the card for both: the card spaces its children 1 rem apart, so
+                # an output of its own would cost that room on a map that shows no classes.
+                ui.div(
+                    ui.output_ui("overlay_nc_controls"),
+                    ui.output_ui("overlay_class_controls"),
+                ),
                 ui.output_ui("movement_controls"),
                 ui.output_ui("grid_fields"),
             ),
@@ -298,6 +307,62 @@ def grid_server(input, output, session, state: AppState):
         return ui.div(*controls) if controls else ui.div()
 
     @render.ui
+    def overlay_class_controls():
+        """How a NetCDF overlay's colour classes are cut: over the whole map, or for the view."""
+        try:
+            overlay_val = input.grid_overlay()
+        except SilentException:
+            return ui.div()
+        if overlay_val in (_OVERLAY_GRID_EXTENT, _OVERLAY_MOVEMENT_ANIM):
+            return ui.div()
+        with reactive.isolate():
+            cfg_dir = state.config_dir.get()
+        overlay_path = _validate_overlay_path(overlay_val, cfg_dir)
+        if overlay_path is None or overlay_path.suffix != ".nc" or not overlay_path.exists():
+            return ui.div()
+        corners = view_bounds(_classes_view.get())
+        if corners is None:
+            note = (
+                "Equal counts: every colour covers about as many cells of the whole map. To see "
+                "how the values change inside one area, zoom to it and press the first button."
+            )
+        else:
+            west, south, east, north = corners
+            where = f"{south:.2f} to {north:.2f} N, {west:.2f} to {east:.2f} E"
+            in_use = _view_in_use.get()
+            if in_use is None:
+                note = f"Working out the classes of the cells from {where}."
+            elif in_use:
+                note = (
+                    "Equal steps between the lowest and the highest value of the cells from "
+                    f"{where}: a change of colour is the same change of value everywhere."
+                )
+            else:
+                note = (
+                    f"The view taken ({where}) holds no cell of this overlay, or one value "
+                    "only, so the colours are still the whole map's."
+                )
+        return ui.div(
+            ui.tags.label("Colour classes", class_="form-label"),
+            ui.div(
+                ui.input_action_button(
+                    "nc_classes_from_view",
+                    "Equal steps in this view",
+                    class_="btn-sm btn-secondary",
+                ),
+                ui.input_action_button(
+                    "nc_classes_whole_map",
+                    "Equal counts, whole map",
+                    class_="btn-sm btn-secondary",
+                    disabled=corners is None,
+                ),
+                class_="d-flex gap-2",
+            ),
+            ui.div(note, class_="text-muted small mt-1"),
+            class_="mt-3 mb-3",
+        )
+
+    @render.ui
     def movement_controls():
         """Show species/speed/slider when Movement Animation is selected."""
         try:
@@ -378,6 +443,42 @@ def grid_server(input, output, session, state: AppState):
         view_state={"latitude": 46.0, "longitude": -4.5, "zoom": 5},
         style=CARTO_POSITRON,
     )
+
+    # The map view the overlay's colour classes are made for (None: the whole map), and
+    # whether the map drawn last used them (None: not worked out yet; False: the view gave none).
+    _classes_view: reactive.Value[dict | None] = reactive.Value(None)
+    _view_in_use: reactive.Value[bool | None] = reactive.Value(None)
+    # What camera_to_send remembers: the grid view last sent to the map.
+    _camera_sent: dict[str, tuple | None] = {"key": None}
+
+    @reactive.effect
+    @reactive.event(input.nc_classes_from_view)
+    def _take_classes_from_view():
+        try:
+            view = input[_map.view_state_input_id]()
+        except (SilentException, KeyError):
+            view = None
+        bounds = view.get("bounds") if isinstance(view, dict) else None
+        if not isinstance(bounds, dict) or view_bounds(bounds) is None:
+            ui.notification_show(
+                "The map has not reported its view yet. Zoom or move it, then press again.",
+                type="message",
+                duration=6,
+            )
+            return
+        _view_in_use.set(None)
+        _classes_view.set({"sw": list(bounds["sw"]), "ne": list(bounds["ne"])})
+
+    @reactive.effect
+    @reactive.event(input.nc_classes_whole_map)
+    def _take_classes_from_whole_map():
+        _classes_view.set(None)
+
+    @reactive.effect
+    @reactive.event(state.load_trigger)
+    def _forget_classes_view():
+        """Another model is another map: its classes start from all its cells."""
+        _classes_view.set(None)
 
     # Movement animation state
     _movement_cache: reactive.Value[dict[str, dict]] = reactive.Value({})
@@ -492,6 +593,13 @@ def grid_server(input, output, session, state: AppState):
         if nc_data is not None:
             nc_lat, nc_lon, nc_mask = nc_data
             layers, view_state = build_netcdf_grid_layers(nc_lat, nc_lon, nc_mask, is_dark)
+            grid_frame = (
+                list(nc_lat.shape),
+                float(nc_lat.max()),
+                float(nc_lon.min()),
+                float(nc_lat.min()),
+                float(nc_lon.max()),
+            )
             # NcGrid convention: mask > 0 means ocean.
             overlay_ocean_mask = nc_mask > 0
         else:
@@ -509,6 +617,7 @@ def grid_server(input, output, session, state: AppState):
             overlay_ocean_mask = (mask >= 0) if mask is not None else None
 
             view_state = grid_view_state(ul_lat, ul_lon, lr_lat, lr_lon)
+            grid_frame = (ul_lat, ul_lon, lr_lat, lr_lon)
 
         # Always use light basemap for grid panel (better land/sea contrast)
         style = CARTO_POSITRON
@@ -517,6 +626,8 @@ def grid_server(input, output, session, state: AppState):
             await _map.set_style(session, style)
 
         legend_entries = base_legend_entries(layers, is_dark)
+        # Whether the classes of the view the reader took are on this map (None: none asked for)
+        view_classes_given: bool | None = None
 
         # Load overlay data if selected
         try:
@@ -589,10 +700,29 @@ def grid_server(input, output, session, state: AppState):
                     vmax=nc_vmax,
                     ocean_mask=overlay_ocean_mask,
                 )
+                # Read whether or not this time step draws a cell: a time step that holds no
+                # value must still answer the buttons, or their note would wait for ever.
+                view = _classes_view.get()
+                in_view: tuple = ()
+                if view is not None:
+                    in_view = nc_overlay_view_classes(
+                        overlay_file,
+                        nc_var,
+                        view,
+                        ocean_mask=overlay_ocean_mask,
+                        fallback_lat=fb_lat,
+                        fallback_lon=fb_lon,
+                        var_lat=cfg.get("grid.var.lat", "lat"),
+                        var_lon=cfg.get("grid.var.lon", "lon"),
+                    )
+                    view_classes_given = bool(in_view)
                 if cells:
                     overlay_label = nc_var.replace("_", " ").title() if nc_var else "Overlay Data"
                     # One set of classes for the variable, so colours hold between time steps
                     classes = nc_overlay_classes(overlay_file, nc_var, overlay_ocean_mask)
+                    if in_view:
+                        classes = in_view
+                        overlay_label = f"{overlay_label} ({_FROM_VIEW})"
                     # The file's own row order need not be the grid's: name cells by the grid's
                     layer, entries = overlay_layer(
                         name_by_grid_cell(cells, layers), overlay_label, classes
@@ -615,14 +745,25 @@ def grid_server(input, output, session, state: AppState):
                     layers.append(layer)
                     legend_entries.extend(entries)
 
+        # The grid's view goes to the map once per grid and load: sent with every redraw it
+        # would take the reader out of the area they zoomed to, on each time step or overlay.
+        with reactive.isolate():
+            load = state.load_trigger.get()
+        send_view, camera_key = camera_to_send(
+            _camera_sent["key"], load, view_state, frame=grid_frame
+        )
         try:
-            await _map.update(
+            await send_map_update(
+                _map,
                 session,
                 layers=layers,
-                view_state=view_state,
-                transition_duration=800,
                 widgets=map_widgets(view_state, legend_entries),
+                camera=send_view,
             )
+            _camera_sent["key"] = camera_key
+            if view_classes_given is not None:
+                # The note under the buttons says which classes the map got: only now has it
+                _view_in_use.set(view_classes_given)
         except Exception as exc:
             ui.notification_show(f"Grid map update failed: {exc}", type="warning", duration=5)
 
