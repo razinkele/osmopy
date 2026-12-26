@@ -55,7 +55,9 @@ YELLOW='\033[1;33m'
 NC='\033[0m'
 
 info()  { echo -e "${GREEN}[+]${NC} $*"; }
-warn()  { echo -e "${YELLOW}[!]${NC} $*"; }
+# %s, not echo -e: a warning can print text deploy.sh did not write (the served symlink's old
+# target, which DEPLOY.md has the operator paste back), and it must print as it is.
+warn()  { printf '%b[!]%b %s\n' "$YELLOW" "$NC" "$*"; }
 error() { echo -e "${RED}[✗]${NC} $*" >&2; }
 
 # --- Restart mode ---
