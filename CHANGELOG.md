@@ -10,10 +10,10 @@ Format based on [Keep a Changelog](https://keepachangelog.com/), generated from 
 
 - **deploy:** say what a failed restart request and the undo leave (6f68b22)
 - **deploy:** disarm the undo only as the restart is asked for (6497576)
-- **deploy:** Ctrl-C stops the deploy at any step, not only in the switch (ce5f661)
+- **deploy:** an interrupt (Ctrl-C, HUP, TERM) stops the deploy once the command running at that moment returns; it is ignored while the restart is asked for and the previous C# build deleted (ce5f661)
 - **deploy:** undo waits for a running git command; build stays with its ref (7895592)
 - **deploy:** undo says what it could not put back; interrupts tested (c48ca9f)
-- **deploy:** a deploy that fails before the restart changes nothing the service reads (50d334d)
+- **deploy:** every check that does not need the new code runs before the first change, and a failure before the restart is asked for puts the previous ref, private data and C# build back; DEPLOY.md, "What a failed deploy changes", lists what is not put back and when to restart the service (50d334d)
 
 ### CI/CD
 
