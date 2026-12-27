@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.63.9] - 2026-12-27
+
+### Bug Fixes
+
+- **deploy:** info and error print backslash sequences in their message as they are (e4c1288)
+
+### Other
+
+- Merge pull request #541 from razinkele/fix/deploy-info-error-printf (329c826)
+
 ## [1.63.8] - 2026-12-27
 
 ### Chores
