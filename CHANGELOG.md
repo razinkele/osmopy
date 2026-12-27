@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.63.8] - 2026-12-27
+
+### Chores
+
+- **deps:** test shiny_deckgl 1.21.1, the version production runs (cefd626)
+
+### Other
+
+- Merge pull request #539 from razinkele/chore/shiny-deckgl-1-21-1 (02a9d5b)
+
 ## [1.63.7] - 2026-12-27
 
 ### Bug Fixes
