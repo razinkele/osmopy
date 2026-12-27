@@ -4,6 +4,16 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.63.7] - 2026-12-27
+
+### Bug Fixes
+
+- **deploy:** warn prints backslash sequences in its message as they are (06dc8ca)
+
+### Other
+
+- Merge pull request #537 from razinkele/fix/deploy-warn-printf (e24cd8a)
+
 ## [1.63.6] - 2026-12-26
 
 ### Documentation
