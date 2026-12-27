@@ -54,11 +54,12 @@ GREEN='\033[0;32m'
 YELLOW='\033[1;33m'
 NC='\033[0m'
 
-info()  { echo -e "${GREEN}[+]${NC} $*"; }
-# %s, not echo -e: a warning can print text deploy.sh did not write (the served symlink's old
-# target, which DEPLOY.md has the operator paste back), and it must print as it is.
+# The colours go through %b and the message through %s, not echo -e: a message can carry text
+# deploy.sh did not write (the served symlink's old target, which DEPLOY.md has the operator paste
+# back; a ref; a path; a file name found on disk), and it must print as it is.
+info()  { printf '%b[+]%b %s\n' "$GREEN" "$NC" "$*"; }
 warn()  { printf '%b[!]%b %s\n' "$YELLOW" "$NC" "$*"; }
-error() { echo -e "${RED}[✗]${NC} $*" >&2; }
+error() { printf '%b[✗]%b %s\n' "$RED" "$NC" "$*" >&2; }
 
 # --- Restart mode ---
 if [[ "${1:-}" == "--restart" ]]; then
