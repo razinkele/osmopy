@@ -889,7 +889,12 @@ Combining causes into one hazard would change the model (plan guardrail 4).
    and not NaN, and either `max_p == 0` or `value >= U * max_p`. `max_p` is 0 for
    presence/absence maps (maximum at least 1) and the map's maximum otherwise
    (`MovementMapSet`). Placement does not consult the ocean mask; only the map. Ten thousand
-   failures send the school out of domain. (S; the accept rule E)
+   failures send the school out of domain. (S; the accept rule E) *Amended 2026-12-25:* after
+   ten thousand failures the cell is drawn directly from the map (`Movement.FallbackCell`,
+   Python's `_placement_fallback_cell`: uniform over the placeable cells of a presence map,
+   otherwise in proportion to the value, or to map × weight under the salinity gate), on the
+   school's own stream; only a map with no placeable cell sends the school out. (E, cell for
+   cell, on a shared table of cases)
 4. **Walk**, when the map is the same and the school is located: candidates are the cells of
    the `(2r + 1)^2` square around it, clipped to the grid, that are ocean **and** have a
    positive, non-NaN map value. No candidate: the school stays. Otherwise one is drawn

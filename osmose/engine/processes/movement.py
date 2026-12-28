@@ -3,6 +3,8 @@
 from __future__ import annotations
 
 import warnings
+from collections.abc import Callable
+from typing import cast
 
 import numpy as np
 from numpy.typing import NDArray
@@ -33,6 +35,70 @@ if not _HAS_NUMBA:
         "Numba is not installed. Movement will use pure Python fallback, "
         "which may be 10-100x slower. Install numba for optimal performance."
     )
+
+# Rejection draws before a new placement falls back to a direct draw from the map.
+MAX_PLACEMENT_TRIES = 10_000
+
+
+def _placement_fallback_cell(
+    current_map: NDArray[np.float64],
+    sal_w: NDArray[np.float64],
+    use_gate: bool,
+    presence: bool,
+    u: float,
+) -> int:
+    """The cell, as a flat index, of a school whose rejection draws all missed; -1 if none.
+
+    Placement draws cells uniformly over the whole grid and accepts one with the map's rule, so a
+    map of K placeable cells on a grid of N cells misses MAX_PLACEMENT_TRIES times with
+    probability about exp(-MAX_PLACEMENT_TRIES * K / N): rare unless a map covers a small part of
+    a large grid. This draws the cell directly from the distribution the rejection loop samples
+    from, with the one uniform ``u`` in [0, 1): uniform over the placeable cells of a presence
+    map (``presence``, a map read with max_proba 0), and in proportion to the value otherwise,
+    the value being ``current_map * sal_w`` under the salinity gate (``use_gate``; ``sal_w`` is
+    not read without it). A cell is placeable when its value is positive and not NaN. Returns -1
+    when no cell is placeable. Written as plain loops so that the Numba kernel compiles the same
+    function.
+    """
+    ny, nx = current_map.shape
+    n = 0
+    total = 0.0
+    for j in range(ny):
+        for i in range(nx):
+            v = current_map[j, i] * sal_w[j, i] if use_gate else current_map[j, i]
+            if v > 0 and not np.isnan(v):
+                n += 1
+                total += v
+    if n == 0:
+        return -1
+    pick = min(int(u * n), n - 1)  # presence: the pick-th placeable cell, row-major
+    target = u * total  # weighted: the first cell whose running total passes target
+    seen = 0
+    acc = 0.0
+    last = -1
+    for j in range(ny):
+        for i in range(nx):
+            v = current_map[j, i] * sal_w[j, i] if use_gate else current_map[j, i]
+            if v > 0 and not np.isnan(v):
+                last = j * nx + i
+                if presence:
+                    if seen == pick:
+                        return last
+                    seen += 1
+                else:
+                    acc += v
+                    if acc > target:
+                        return last
+    return last  # rounding left the running total at or below target: the last placeable cell
+
+
+# The compiled copy when Numba is present; typed for the checker, which cannot see through njit.
+_fallback_cell = cast(
+    "Callable[[NDArray[np.float64], NDArray[np.float64], bool, bool, float], int]",
+    njit(cache=True)(_placement_fallback_cell) if _HAS_NUMBA else _placement_fallback_cell,
+)
+
+_NO_WEIGHT = np.zeros((1, 1), dtype=np.float64)  # sal_w placeholder when the gate is off
 
 
 def _map_move_school(
@@ -100,7 +166,7 @@ def _map_move_school(
     if not same_map or cx < 0:
         n_cells = grid_nx * grid_ny
         max_p = float(np.nanmax(wmap)) if gated else map_set.max_proba[index_map]
-        for _ in range(10_000):
+        for _ in range(MAX_PLACEMENT_TRIES):
             flat_idx = rng.integers(0, n_cells)
             j = int(flat_idx // grid_nx)
             i = int(flat_idx % grid_nx)
@@ -108,7 +174,12 @@ def _map_move_school(
             if proba > 0 and not np.isnan(proba):  # noqa: SIM102 - guard order is deliberate: resolve index, then bounds-check
                 if max_p == 0.0 or proba >= rng.random() * max_p:
                     return i, j, False
-        raise RuntimeError("Map placement failed after 10000 attempts")
+        # Every draw missed (a small map on a large grid): draw from the map directly. wmap is
+        # already the gated product, whose max_p is positive, so it is drawn by value.
+        cell = int(_fallback_cell(wmap, _NO_WEIGHT, False, max_p == 0.0, float(rng.random())))
+        if cell < 0:
+            raise RuntimeError("Map placement failed: the map has no cell above 0")
+        return cell % grid_nx, cell // grid_nx, False
 
     # Step 3b — Random walk (same map, school is located)
     accessible: list[tuple[int, int]] = []
@@ -354,9 +425,10 @@ def movement(
                 gate_active,
                 gate_species_arr,
             )
-            # Warn only about schools that failed rejection sampling, not
-            # intentional null-map migrations (which are expected out-of-domain
-            # behaviour matching Java's school.out()).
+            # Warn only about schools left unplaced, not intentional null-map
+            # migrations (which are expected out-of-domain behaviour matching
+            # Java's school.out()). Since the direct draw after the rejection
+            # draws, a school is left unplaced only by a map with no cell above 0.
             newly_out = new_out & ~state.is_out
             if newly_out.any():
                 # Separate null-map migrations from true placement failures
@@ -373,8 +445,8 @@ def movement(
                 n_failed = int(newly_out.sum()) - n_null_map
                 if n_failed > 0:
                     warnings.warn(
-                        f"Numba movement: {n_failed} schools failed map placement "
-                        f"(exhausted 10000 rejection samples). Check movement maps.",
+                        f"Numba movement: {n_failed} schools could not be placed: their "
+                        f"map has no cell above 0. Check movement maps.",
                         stacklevel=2,
                     )
             state = state.replace(cell_x=new_cx, cell_y=new_cy, is_out=new_out)
@@ -522,7 +594,7 @@ if _HAS_NUMBA:
 
             if not same_map[k] or cell_x[idx] < 0:
                 placed = False
-                for _ in range(10_000):
+                for _ in range(MAX_PLACEMENT_TRIES):
                     flat_idx = np.random.randint(0, n_cells)
                     j = flat_idx // nx
                     i = flat_idx % nx
@@ -545,9 +617,24 @@ if _HAS_NUMBA:
                                 placed = True
                                 break
                 if not placed:
-                    out_cx[idx] = -1
-                    out_cy[idx] = -1
-                    out_is_out[idx] = True
+                    # Every draw missed (a small map on a large grid): draw from the map directly.
+                    # Only this path draws again, so a run whose placements all succeed keeps its
+                    # random stream. A map with no placeable cell still sends the school out.
+                    cell = _fallback_cell(
+                        current_map,
+                        sal_w,
+                        use_gate,
+                        (not use_gate) and max_p == 0.0,
+                        np.random.random(),
+                    )
+                    if cell >= 0:
+                        out_cx[idx] = cell % nx
+                        out_cy[idx] = cell // nx
+                        out_is_out[idx] = False
+                    else:
+                        out_cx[idx] = -1
+                        out_cy[idx] = -1
+                        out_is_out[idx] = True
                 continue
 
             cx_k = cell_x[idx]

@@ -28,8 +28,70 @@ namespace Osmose.Engine.Step;
 /// </remarks>
 public static class Movement
 {
-    /// <summary>Rejection-sampling attempts before a map-based school is sent out of the domain.</summary>
+    /// <summary>Rejection-sampling attempts before a map-based school's cell is drawn directly
+    /// from its map (<see cref="FallbackCell"/>).</summary>
     public const int MaxPlacementTries = 10_000;
+
+    /// <summary>The cell of a map school whose <see cref="MaxPlacementTries"/> rejection draws all
+    /// missed (a map covering a small part of a large grid), or -1 when no cell is placeable.
+    /// Drawn directly from the distribution the rejection loop samples from, with the one uniform
+    /// <paramref name="u"/>: uniform over the placeable cells of a presence map
+    /// (<paramref name="presence"/>), otherwise in proportion to the value, the value being
+    /// <c>map * weight</c> when <paramref name="gated"/> (<paramref name="weight"/> is not read
+    /// otherwise). Python's <c>_placement_fallback_cell</c>, cell for cell.</summary>
+    public static int FallbackCell(ReadOnlySpan<double> map, ReadOnlySpan<double> weight, bool gated, bool presence, double u)
+    {
+        int n = 0;
+        double total = 0.0;
+        for (int cell = 0; cell < map.Length; cell++)
+        {
+            double v = gated ? map[cell] * weight[cell] : map[cell];
+            if (IsPlaceable(v))
+            {
+                n++;
+                total += v;
+            }
+        }
+
+        if (n == 0)
+        {
+            return -1;
+        }
+
+        int pick = Math.Min((int)(u * n), n - 1); // presence: the pick-th placeable cell
+        double target = u * total; // otherwise: the first cell whose running total passes it
+        int seen = 0, last = -1;
+        double acc = 0.0;
+        for (int cell = 0; cell < map.Length; cell++)
+        {
+            double v = gated ? map[cell] * weight[cell] : map[cell];
+            if (!IsPlaceable(v))
+            {
+                continue;
+            }
+
+            last = cell;
+            if (presence)
+            {
+                if (seen == pick)
+                {
+                    return cell;
+                }
+
+                seen++;
+            }
+            else
+            {
+                acc += v;
+                if (acc > target)
+                {
+                    return cell;
+                }
+            }
+        }
+
+        return last; // rounding left the running total at or below target
+    }
 
     /// <summary>Scratch length <see cref="Run"/> needs: the largest <c>(2r + 1)^2</c> square.</summary>
     public static int ScratchLength(MovementParameters m) => ((2 * m.MaxWalkRange) + 1) * ((2 * m.MaxWalkRange) + 1);
@@ -254,6 +316,16 @@ public static class Movement
                     c.Flags &= ~SchoolFlags.IsOut;
                     return;
                 }
+            }
+
+            // Every draw missed: draw from the map directly, on the school's own stream. A map
+            // with no placeable cell still sends the school out.
+            int direct = FallbackCell(map, weight, gated, !gated && maxP == 0.0, draws.NextDouble());
+            if (direct >= 0)
+            {
+                l.CellId = direct;
+                c.Flags &= ~SchoolFlags.IsOut;
+                return;
             }
 
             SendOut(ref c, ref l);

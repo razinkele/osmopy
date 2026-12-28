@@ -4,6 +4,125 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.63.10] - 2026-12-28
+
+### Chores
+
+- **data:** private data pointer for the rebuilt maps-only lagoon model (0db0fb8)
+
+### Other
+
+- Merge pull request #544 from razinkele/chore/private-pointer-326ffdd (e55a8db)
+- Merge pull request #543 from razinkele/test/lagoon-maps-exempt-salinity-oxygen (af75802)
+
+### Tests
+
+- **lagoons:** exempt the bottom salinity and oxygen fields from the maps-only size limit (0933f76)
+
+## [1.63.9] - 2026-12-27
+
+### Bug Fixes
+
+- **deploy:** info and error print backslash sequences in their message as they are (e4c1288)
+
+### Other
+
+- Merge pull request #541 from razinkele/fix/deploy-info-error-printf (329c826)
+
+## [1.63.8] - 2026-12-27
+
+### Chores
+
+- **deps:** test shiny_deckgl 1.21.1, the version production runs (cefd626)
+
+### Other
+
+- Merge pull request #539 from razinkele/chore/shiny-deckgl-1-21-1 (02a9d5b)
+
+## [1.63.7] - 2026-12-27
+
+### Bug Fixes
+
+- **deploy:** warn prints backslash sequences in its message as they are (06dc8ca)
+
+### Other
+
+- Merge pull request #537 from razinkele/fix/deploy-warn-printf (e24cd8a)
+
+## [1.63.6] - 2026-12-26
+
+### Documentation
+
+- **deploy:** the read -r step for the old symlink target needs a single-line target (1be14dd)
+- **deploy:** read the old symlink target with read -r before ln (3be7838)
+- **deploy:** quote the old target in the symlink command (1eb73f9)
+
+### Other
+
+- Merge pull request #535 from razinkele/docs/deploy-single-line-target (43221a2)
+- Merge pull request #534 from razinkele/docs/deploy-read-old-target (0eb99c4)
+- Merge pull request #533 from razinkele/docs/deploy-quote-old-target (93050af)
+
+## [1.63.5] - 2026-12-26
+
+### Bug Fixes
+
+- **deploy:** say what a failed restart request and the undo leave (6f68b22)
+- **deploy:** disarm the undo only as the restart is asked for (6497576)
+- **deploy:** an interrupt (Ctrl-C, HUP, TERM) stops the deploy once the command running at that moment returns; it is ignored while the restart is asked for and the previous C# build deleted (ce5f661)
+- **deploy:** undo waits for a running git command; build stays with its ref (7895592)
+- **deploy:** undo says what it could not put back; interrupts tested (c48ca9f)
+- **deploy:** every check that does not need the new code runs before the first change, and a failure before the restart is asked for puts the previous ref, private data and C# build back; DEPLOY.md, "What a failed deploy changes", lists what is not put back and when to restart the service (50d334d)
+
+### CI/CD
+
+- give the browser tests 60 minutes (c14eaa4)
+
+### Documentation
+
+- **deploy:** point a repointed served symlink back before the restart (f3dcd53)
+- **deploy:** restart the service after an undo that followed the checkout (b45d1f1)
+
+### Other
+
+- Merge pull request #531 from razinkele/docs/deploy-restart-after-undo (6461f9e)
+- Merge pull request #530 from razinkele/fix/deploy-order-no-change-on-failure (9c77c0b)
+- Merge pull request #529 from razinkele/ci/browser-tests-60-min (c1151d4)
+
+## [1.63.4] - 2026-12-25
+
+### Chores
+
+- **deps:** test shiny_deckgl 1.21.0, the version production runs (79cd490)
+
+### Other
+
+- Merge pull request #527 from razinkele/chore/shiny-deckgl-1-21 (a219e2b)
+
+## [1.63.3] - 2026-12-25
+
+### Chores
+
+- **deps:** support shiny 1.10, the version the shared env now runs (52e5544)
+
+### Other
+
+- Merge pull request #525 from razinkele/chore/shiny-1-10 (a7bb988)
+
+## [1.63.2] - 2026-12-25
+
+### Bug Fixes
+
+- **engine:** place a map school on its map when every rejection draw misses (329d5ed)
+
+### Documentation
+
+- the C# design spec and a test docstring describe the placement fallback (ba72c00)
+
+### Other
+
+- Merge pull request #522 from razinkele/fix/map-placement-fallback (ac1cd2a)
+
 ## [1.63.1] - 2026-12-24
 
 ### Features

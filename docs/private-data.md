@@ -30,7 +30,7 @@ many in its header).
 - Production (laguna.ku.lt) gets the data through `deploy.sh`, which updates the submodule as
   `shiny` with a read-only deploy key. Before touching anything it checks the key can read the
   private repository and stops if not; if the fetch itself fails it checks the previous ref back
-  out.
+  out, with its private data and its C# build (DEPLOY.md, "What a failed deploy changes").
 
 ## One-time server setup (laguna.ku.lt)
 

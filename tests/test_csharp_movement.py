@@ -16,7 +16,8 @@ Tier S: placement and walk frequencies (chi-square, each with a control arm that
 
 Synthetic cases cover what no shipped config shows: a proportional map (every shipped map is
 presence/absence), a positive land cell (placement ignores the ocean mask), a map with no
-placeable cell (10,000 failures), an ``ncell`` patch (a school placed this step does not walk),
+placeable cell (the school goes out), rejection draws that all miss (a direct draw from the
+map), an ``ncell`` patch (a school placed this step does not walk),
 pre-set ``is_out`` flags, and the same-map guards. Baltic is compared with its salinity gate off
 here; the gate (task 2.4) has its own file, tests/test_csharp_salinity_gate.py, and a must-differ
 arm here shows production's gated walk is weighted.
@@ -537,15 +538,21 @@ def test_proportional_map_placement_follows_the_map(tmp_path):
     assert chisquare(obs).pvalue < 1e-6  # control: uniform over the placeable cells is rejected
 
 
-def _with_map(got: dict, g: int, new_map: np.ndarray, path: Path) -> None:
-    """The captured model bundle with stacked map ``g`` replaced (a bundle never overwrites an
-    entry, so every entry is copied into a fresh one)."""
+def _with_map(
+    got: dict, g: int, new_map: np.ndarray, path: Path, max_proba: float | None = None
+) -> None:
+    """The captured model bundle with stacked map ``g`` replaced, and its max_proba when given (a
+    bundle never overwrites an entry, so every entry is copied into a fresh one)."""
     src = Bundle.load(got["dir"] / "model.bin")
     stack = np.array(src.get("movement.maps.stack"))
     stack[g] = new_map
+    max_p = np.array(src.get("movement.maps.max_proba"))
+    if max_proba is not None:
+        max_p[g] = max_proba
+    replaced = {"movement.maps.stack": stack, "movement.maps.max_proba": max_p}
     b = Bundle(src.contract_version)
     for name in src.names():
-        v = stack if name == "movement.maps.stack" else src.get(name)
+        v = replaced.get(name, src.get(name))
         if isinstance(v, np.ndarray):
             b.set_array(name, np.array(v))
         elif isinstance(v, float):
@@ -586,7 +593,7 @@ def test_placement_ignores_the_ocean_mask(moved, tmp_path):
     assert (ox[0], oy[0], oo[0]) == (land_x, land_y, False)
 
 
-def test_ten_thousand_failures_send_the_school_out(moved, tmp_path):
+def test_a_map_with_no_placeable_cell_sends_the_school_out(moved, tmp_path):
     got = moved["eec_full"]
     grid, step = got["grid"], got["step"]
     age, g = _live_map_school(got, 0, step)
@@ -716,3 +723,26 @@ def test_map_walk_excludes_land_where_the_map_is_positive(moved, tmp_path):
     )
     assert _candidates(res, int(i)) == want
     assert not any(land[cy, cx] for cx, cy in want)  # positive land cells, all excluded
+
+
+def test_exhausted_placement_draws_from_the_map_instead_of_sending_the_school_out(moved, tmp_path):
+    """When every rejection draw misses, the school is placed by a direct draw from the map.
+
+    On this small grid a real map never exhausts its draws, so the map's two placeable cells get
+    tiny values under a max_proba near 1: a drawn cell is then accepted with probability about
+    1e-4 and the draws run out for nearly every school. The direct draw follows the values, 1:3.
+    """
+    got = moved["eec_full"]
+    grid, step = got["grid"], got["step"]
+    age, g = _live_map_school(got, 0, step)
+    ocean = np.argwhere(grid.ocean_mask)
+    (ay, ax), (by, bx) = ocean[0], ocean[-1]
+    m = np.zeros((grid.ny, grid.nx))
+    m[ay, ax], m[by, bx] = 1e-4, 3e-4
+    _with_map(got, g, m, tmp_path / "model.bin", max_proba=0.999)
+    _replicated(tmp_path / "s.bin", 0, age, 4000)
+    res = _run_probe(tmp_path / "model.bin", tmp_path / "s.bin", step, tmp_path / "o.bin")
+    assert (res.get("move.is_out") == 0).all(), int((res.get("move.is_out") == 1).sum())
+    obs = _counts(res, grid.nx, np.array([ay * grid.nx + ax, by * grid.nx + bx]))
+    assert chisquare(obs, np.array([0.25, 0.75]) * obs.sum()).pvalue > 1e-4, obs
+    assert chisquare(obs).pvalue < 1e-6, obs  # control: a uniform direct draw is rejected
