@@ -4,6 +4,21 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.63.10] - 2026-12-28
+
+### Chores
+
+- **data:** private data pointer for the rebuilt maps-only lagoon model (0db0fb8)
+
+### Other
+
+- Merge pull request #544 from razinkele/chore/private-pointer-326ffdd (e55a8db)
+- Merge pull request #543 from razinkele/test/lagoon-maps-exempt-salinity-oxygen (af75802)
+
+### Tests
+
+- **lagoons:** exempt the bottom salinity and oxygen fields from the maps-only size limit (0933f76)
+
 ## [1.63.9] - 2026-12-27
 
 ### Bug Fixes
