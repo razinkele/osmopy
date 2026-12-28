@@ -18,6 +18,9 @@ import pytest
 NAME = "baltic_lagoons_fine"
 D = Path(__file__).resolve().parents[1] / "data" / "baltic_lagoons_fine_maps"
 MASTER = "baltic_all-parameters.csv"
+LIMIT = 1_000_000
+# The bottom salinity and oxygen fields: exempt from LIMIT, wherever the config puts them.
+FIELD_KEYS = ("movement.salinity.field.file", "oxygen.filename")
 
 
 def read(folder: Path) -> dict[str, str]:
@@ -49,6 +52,18 @@ def inputs_named_outside(folder: Path) -> list[str]:
                 if p.is_absolute() or not (folder / p).resolve().is_relative_to(root):
                     bad.append(f"{k} = {part}")
     return bad
+
+
+def files_over_the_limit(folder: Path) -> list[str]:
+    """Every file in ``folder`` of LIMIT bytes or more, as a path relative to it, except the
+    files the config names under FIELD_KEYS. The exemption is by resolved path, not by name."""
+    cfg = read(folder)
+    fields = {(folder / cfg[k].strip()).resolve() for k in FIELD_KEYS if cfg.get(k, "").strip()}
+    return sorted(
+        f.relative_to(folder).as_posix()
+        for f in folder.rglob("*")
+        if f.is_file() and f.stat().st_size >= LIMIT and f.resolve() not in fields
+    )
 
 
 def test_listed_as_maps_only_with_details():
@@ -135,8 +150,37 @@ def test_the_validation_refuses_it_too_while_the_folder_is_known():
 
 
 def test_no_forcing_file_is_in_the_folder():
-    """The forcing files are what a run needs. Nothing in a maps-only folder is that large."""
-    assert max(f.stat().st_size for f in D.rglob("*") if f.is_file()) < 1_000_000
+    """The plankton and background forcing files are what a run needs, and they are large. No
+    other file in a maps-only folder is 1 MB or more, except the bottom salinity and oxygen fields
+    the config reads: those hold a value for every cell of the grid."""
+    assert files_over_the_limit(D) == []
+
+
+def _sized(path: Path, size: int) -> None:
+    path.parent.mkdir(parents=True, exist_ok=True)
+    with path.open("wb") as f:
+        f.truncate(size)
+
+
+def _fields_master(folder: Path) -> None:
+    (folder / MASTER).write_text("movement.salinity.field.file;sal.nc\noxygen.filename;oxy.nc\n")
+
+
+def test_the_salinity_and_oxygen_fields_the_config_reads_are_exempt(tmp_path):
+    _fields_master(tmp_path)
+    _sized(tmp_path / "sal.nc", 4 * LIMIT)
+    _sized(tmp_path / "oxy.nc", 4 * LIMIT)
+    assert files_over_the_limit(tmp_path) == []
+
+
+def test_any_other_file_of_the_limit_or_more_is_named(tmp_path):
+    """Including a file with a field's name in another folder: the exemption is by path."""
+    _fields_master(tmp_path)
+    _sized(tmp_path / "sal.nc", LIMIT)
+    _sized(tmp_path / "forcing" / "sal.nc", LIMIT)
+    _sized(tmp_path / "forcing" / "plankton.nc", LIMIT)
+    _sized(tmp_path / "maps" / "small.csv", LIMIT - 1)
+    assert files_over_the_limit(tmp_path) == ["forcing/plankton.nc", "forcing/sal.nc"]
 
 
 def test_the_grid_file_has_the_configured_size():
