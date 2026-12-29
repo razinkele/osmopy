@@ -14,6 +14,7 @@ from shiny.pytest import create_app_fixture
 from shiny.run import ShinyAppProc
 
 from tests._e2e_support import dismiss_changelog_modal
+from ui.pages.grid_classes import WHOLE_MAP_BUTTON, WHOLE_MAP_NOTE
 
 pytestmark = pytest.mark.e2e
 
@@ -92,7 +93,8 @@ def test_classes_for_the_view_and_the_readers_zoom(page: Page, app: ShinyAppProc
     whole_map = _classes(page)
     assert len(whole_map) >= 2
     note = page.locator("#overlay_class_controls")
-    assert "Equal counts" in note.inner_text()
+    assert WHOLE_MAP_NOTE in note.inner_text()
+    assert page.locator("#nc_classes_whole_map").inner_text() == WHOLE_MAP_BUTTON
 
     # The reader zooms in. A redraw that is not a load (the next time step) must leave them
     # there: the page used to send the grid's view with every redraw.
@@ -131,5 +133,5 @@ def test_classes_for_the_view_and_the_readers_zoom(page: Page, app: ShinyAppProc
     # And back: the whole map's classes are the ones the page started with
     page.click("#nc_classes_whole_map")
     assert _classes(page) == whole_map
-    assert "Equal counts" in note.inner_text()
+    assert WHOLE_MAP_NOTE in note.inner_text()
     assert _camera_at_rest(page) == zoomed

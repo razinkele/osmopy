@@ -437,7 +437,8 @@ def _classes_of(
     mask_bytes: bytes,
     steps: bool,
 ) -> tuple[ValueClass, ...]:
-    """Classes over every time step of the cells the mask keeps: equal steps, or even counts."""
+    """Classes over every time step of the cells the mask keeps: equal steps, or an even share
+    of the distinct values."""
     mask = None
     if mask_shape is not None:
         mask = np.frombuffer(mask_bytes, dtype=bool).reshape(mask_shape)

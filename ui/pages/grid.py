@@ -15,6 +15,7 @@ from osmose.schema.grid import GRID_FIELDS
 from ui.components.collapsible import collapsible_card_header, expand_tab
 from ui.components.param_form import render_field
 from ui.components.renderer_badge import renderer_badge
+from ui.pages.grid_classes import WHOLE_MAP_BUTTON, WHOLE_MAP_NOTE
 from ui.pages.grid_common import CELL_TOOLTIP
 from ui.pages.grid_helpers import (
     _overlay_label,
@@ -322,10 +323,7 @@ def grid_server(input, output, session, state: AppState):
             return ui.div()
         corners = view_bounds(_classes_view.get())
         if corners is None:
-            note = (
-                "Equal counts: every colour covers about as many cells of the whole map. To see "
-                "how the values change inside one area, zoom to it and press the first button."
-            )
+            note = WHOLE_MAP_NOTE
         else:
             west, south, east, north = corners
             where = f"{south:.2f} to {north:.2f} N, {west:.2f} to {east:.2f} E"
@@ -352,7 +350,7 @@ def grid_server(input, output, session, state: AppState):
                 ),
                 ui.input_action_button(
                     "nc_classes_whole_map",
-                    "Equal counts, whole map",
+                    WHOLE_MAP_BUTTON,
                     class_="btn-sm btn-secondary",
                     disabled=corners is None,
                 ),

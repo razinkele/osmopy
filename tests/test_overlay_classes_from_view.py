@@ -537,3 +537,36 @@ def test_classes_for_views_do_not_push_the_whole_maps_classes_out_of_the_cache(p
     assert all(views) and views[0] != views[-1], "the views gave classes, and not all the same"
     assert grid_overlays.nc_overlay_classes(path, "field") == whole_map
     assert grid_overlays._nc_overlay_classes.cache_info().misses == read
+
+
+# ---------------------------------------------------------------------------------------------
+# Review round: what the whole map's classes share out
+# ---------------------------------------------------------------------------------------------
+
+
+def test_the_whole_map_wording_says_the_classes_share_out_values_not_cells():
+    """The whole map's classes share out its DISTINCT values: a value many cells hold counts
+    once, so the classes may hold very different numbers of cells. The button and the note
+    said "Equal counts" and "about as many cells", which a background level held by most of
+    the map makes false."""
+    from pathlib import Path
+
+    from ui.pages.grid_classes import WHOLE_MAP_BUTTON, WHOLE_MAP_NOTE
+
+    values = np.array([0.0] * 900 + list(range(1, 15)), dtype=float)
+    classes = value_classes(values)
+    idx, _ = classed(values, classes)
+    cells = np.bincount(idx, minlength=len(classes))
+    distinct = [np.unique(values[idx == k]).size for k in range(len(classes))]
+    assert max(distinct) - min(distinct) <= 1  # what the wording may say
+    assert cells.max() > 100 * cells.min()  # what it must not say
+
+    wording = f"{WHOLE_MAP_BUTTON} {WHOLE_MAP_NOTE}"
+    assert "Equal counts" not in wording
+    assert "as many cells" not in wording
+    assert "different values" in WHOLE_MAP_NOTE
+    assert "counts once" in WHOLE_MAP_NOTE
+
+    source = (Path(__file__).parent.parent / "ui" / "pages" / "grid.py").read_text()
+    assert "WHOLE_MAP_BUTTON" in source and "WHOLE_MAP_NOTE" in source
+    assert "Equal counts" not in source
