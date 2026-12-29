@@ -27,6 +27,45 @@ WHOLE_MAP_NOTE = (
     "cells hold counts once, so one colour can cover far more cells than another. To see how "
     "the values change inside one area, zoom to it and press the first button."
 )
+# While the map has not got the whole map's classes asked for: true while the update is on its
+# way, and after one that failed (the page then shows a warning and the map keeps its classes).
+WHOLE_MAP_PENDING_NOTE = (
+    "The whole map's classes are asked for, and the map has not got them yet. If this note "
+    "stays, press the button again."
+)
+
+
+def class_controls_state(
+    corners: tuple[float, float, float, float] | None,
+    view_in_use: bool | None,
+    whole_map_pending: bool,
+) -> tuple[str, bool]:
+    """The note under the Domain map's class buttons, and whether the whole-map button is off.
+
+    Both describe the classes the map GOT, not the ones last asked for: an update that fails
+    leaves the browser with the map it had, and a note or a disabled button that followed the
+    press would describe a map the reader does not see. ``corners`` is the view asked for (west,
+    south, east, north; None: the whole map), ``view_in_use`` whether the map got that view's
+    classes (None: not yet), ``whole_map_pending`` whether the whole map's classes were asked for
+    since the map last got them.
+    """
+    if corners is None:
+        if whole_map_pending:
+            return WHOLE_MAP_PENDING_NOTE, False
+        return WHOLE_MAP_NOTE, True
+    west, south, east, north = corners
+    where = f"{south:.2f} to {north:.2f} N, {west:.2f} to {east:.2f} E"
+    if view_in_use is None:
+        return f"Working out the classes of the cells from {where}.", False
+    if view_in_use:
+        return (
+            "Equal steps between the lowest and the highest value of the cells from "
+            f"{where}: a change of colour is the same change of value everywhere."
+        ), False
+    return (
+        f"The view taken ({where}) holds no cell of this overlay, or one value only, so the "
+        "colours are still the whole map's."
+    ), False
 
 
 class ValueClass(NamedTuple):

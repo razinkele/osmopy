@@ -548,6 +548,127 @@ def test_the_map_effect_remembers_the_camera_once_its_message_is_sent():
     assert everywhere == in_the_hook
 
 
+def test_the_note_and_the_whole_map_button_say_which_classes_the_map_got():
+    """The note under the class buttons and the whole-map button describe the classes the map
+    GOT. An update that fails leaves the browser with the map it had (the page shows a warning):
+    a note that followed the press would describe a map the reader does not see, and a whole-map
+    button disabled by the press could not be pressed again."""
+    from ui.pages.grid_classes import (
+        WHOLE_MAP_NOTE,
+        WHOLE_MAP_PENDING_NOTE,
+        class_controls_state,
+    )
+
+    # The whole map's classes are on the map: said so, and the button has nothing left to do
+    assert class_controls_state(None, None, whole_map_pending=False) == (WHOLE_MAP_NOTE, True)
+    # Asked for, and not on the map yet (or the update failed): not claimed, and pressable again
+    for in_use in (None, True, False):
+        note, disabled = class_controls_state(None, in_use, whole_map_pending=True)
+        assert (note, disabled) == (WHOLE_MAP_PENDING_NOTE, False)
+    assert "Even share" not in WHOLE_MAP_PENDING_NOTE
+    assert "not got them yet" in WHOLE_MAP_PENDING_NOTE
+    assert "press the button again" in WHOLE_MAP_PENDING_NOTE
+
+    # A view asked for: the whole-map button takes the reader back, whatever the map has yet
+    corners = (20.0, 54.0, 22.0, 56.0)  # west, south, east, north
+    where = "54.00 to 56.00 N, 20.00 to 22.00 E"
+    for in_use in (None, True, False):
+        for pending in (False, True):
+            note, disabled = class_controls_state(corners, in_use, whole_map_pending=pending)
+            assert not disabled and where in note
+    assert class_controls_state(corners, None, False)[0].startswith("Working out the classes")
+    assert class_controls_state(corners, True, False)[0].startswith("Equal steps between")
+    assert "holds no cell" in class_controls_state(corners, False, False)[0]
+
+
+def note_state_setter_calls(source: str, setter: str) -> tuple[list[str], list[str]]:
+    """(where the map effect calls ``setter`` outside the statements that follow the map update,
+    the calls made in those statements), read off the page's source."""
+    import ast
+
+    owner, method = setter.split(".")
+    effect = _map_effect(source)
+    sends = [
+        (tried, n)
+        for tried in ast.walk(effect)
+        if isinstance(tried, ast.Try)
+        for n, stmt in enumerate(tried.body)
+        if "send_map_update" in {c.func.id for c in ast.walk(stmt) if _is_plain_call(c)}
+    ]
+    assert len(sends) == 1, "the map effect sends the map one update"
+    tried, at = sends[0]
+    after = tried.body[at + 1 :]
+    after_nodes = {id(node) for stmt in after for node in ast.walk(stmt)}
+    elsewhere = [
+        f"line {call.lineno}"
+        for call in ast.walk(effect)
+        if isinstance(call, ast.Call)
+        and isinstance(call.func, ast.Attribute)
+        and isinstance(call.func.value, ast.Name)
+        and (call.func.value.id, call.func.attr) == (owner, method)
+        and id(call) not in after_nodes
+    ]
+    return elsewhere, sorted(_calls(after))
+
+
+def _function(source: str, name: str):
+    import ast
+
+    (found,) = [
+        node
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.FunctionDef | ast.AsyncFunctionDef) and node.name == name
+    ]
+    return found
+
+
+def test_a_press_of_the_whole_map_button_redraws_the_map_and_counts_only_once_the_map_got_it():
+    """Pressed again after an update that failed, the whole-map button must redraw the map: the
+    view asked for is already the whole map then, and setting it to None again changes nothing
+    (a reactive value ignores a value that ``is`` the one it holds). So the presses are counted,
+    the map effect reads the count beside the view (before it asks whether the time step drew a
+    cell), and it says how many presses the map has answered only once the update went out.
+    Read off the source: only a browser whose update fails would show it."""
+    from pathlib import Path
+
+    source = (Path(__file__).parent.parent / "ui" / "pages" / "grid.py").read_text()
+    assert "_whole_map_asked.set" in _calls([_function(source, "_take_classes_from_whole_map")])
+
+    before, inside = view_reads_and_the_drawing_branch(source)
+    assert "_whole_map_asked.get" in before
+    assert not {"_whole_map_asked.get", "_whole_map_got.set"} & inside
+
+    elsewhere, after_the_update = note_state_setter_calls(source, "_whole_map_got.set")
+    assert elsewhere == []
+    assert "_whole_map_got.set" in after_the_update
+
+    import ast
+
+    renderer = _function(source, "overlay_class_controls")
+    assert {"_whole_map_asked.get", "_whole_map_got.get"} <= _calls([renderer])
+    plain = {c.func.id for c in ast.walk(renderer) if _is_plain_call(c)}
+    assert "class_controls_state" in plain, "the note and the button come from one rule"
+    # ... and the whole-map button is disabled by what that rule says, not by the view asked for
+    (state_names,) = [
+        {e.id for e in node.targets[0].elts if isinstance(e, ast.Name)}
+        for node in ast.walk(renderer)
+        if isinstance(node, ast.Assign)
+        and isinstance(node.targets[0], ast.Tuple)
+        and _is_plain_call(node.value)
+        and node.value.func.id == "class_controls_state"
+    ]
+    (button,) = [
+        c
+        for c in ast.walk(renderer)
+        if isinstance(c, ast.Call)
+        and c.args
+        and isinstance(c.args[0], ast.Constant)
+        and c.args[0].value == "nc_classes_whole_map"
+    ]
+    disabled = {k.arg: k.value for k in button.keywords}["disabled"]
+    assert isinstance(disabled, ast.Name) and disabled.id in state_names
+
+
 def _calls(nodes) -> set[str]:
     """The ``name.method`` calls made anywhere under these syntax nodes."""
     import ast
@@ -599,35 +720,7 @@ def test_the_class_buttons_are_answered_on_a_time_step_that_draws_no_cell():
 def note_state_calls_around_the_map_update(source: str) -> tuple[list[str], list[str]]:
     """In the map effect: (where ``_view_in_use.set`` is called outside the statements that
     follow the map update, the calls made in the statements that follow it)."""
-    import ast
-
-    tree = ast.parse(source)
-    (effect,) = [
-        node
-        for node in ast.walk(tree)
-        if isinstance(node, ast.AsyncFunctionDef) and node.name == "update_grid_map"
-    ]
-    sends = [
-        (tried, n)
-        for tried in ast.walk(effect)
-        if isinstance(tried, ast.Try)
-        for n, stmt in enumerate(tried.body)
-        if "send_map_update" in {c.func.id for c in ast.walk(stmt) if _is_plain_call(c)}
-    ]
-    assert len(sends) == 1, "the map effect sends the map one update"
-    tried, at = sends[0]
-    after = tried.body[at + 1 :]
-    after_nodes = {id(node) for stmt in after for node in ast.walk(stmt)}
-    elsewhere = [
-        f"line {call.lineno}"
-        for call in ast.walk(effect)
-        if isinstance(call, ast.Call)
-        and isinstance(call.func, ast.Attribute)
-        and isinstance(call.func.value, ast.Name)
-        and (call.func.value.id, call.func.attr) == ("_view_in_use", "set")
-        and id(call) not in after_nodes
-    ]
-    return elsewhere, sorted(_calls(after))
+    return note_state_setter_calls(source, "_view_in_use.set")
 
 
 def _is_plain_call(node) -> bool:
@@ -694,8 +787,10 @@ def test_the_whole_map_wording_says_the_classes_share_out_values_not_cells():
     assert "different values" in WHOLE_MAP_NOTE
     assert "counts once" in WHOLE_MAP_NOTE
 
+    # The page takes its button's label from here, and its note from class_controls_state, which
+    # gives WHOLE_MAP_NOTE for the whole map (test_the_note_and_the_whole_map_button_say_...)
     source = (Path(__file__).parent.parent / "ui" / "pages" / "grid.py").read_text()
-    assert "WHOLE_MAP_BUTTON" in source and "WHOLE_MAP_NOTE" in source
+    assert "WHOLE_MAP_BUTTON" in source and "class_controls_state" in source
     assert "Equal counts" not in source
 
 
