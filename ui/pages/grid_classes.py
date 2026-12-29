@@ -18,14 +18,14 @@ from shiny_deckgl import color_range  # type: ignore[import-untyped]
 
 from ui.pages.spatial_colors import ALPHA, N_BINS, VIRIDIS
 
-# The Domain page's words for the whole map's classes (``value_classes``): they share out the
-# map's distinct values, not its cells.
+# The Domain page's words for the whole map's classes (``value_classes`` over every time step):
+# they share out the map's distinct values, not its cells, and not those of one time step.
 WHOLE_MAP_BUTTON = "Even share of values, whole map"
 WHOLE_MAP_NOTE = (
-    "Even share of values: each colour holds about as many of the map's different values. "
-    "A value that many cells hold counts once, so one colour can cover far more cells than "
-    "another. To see how the values change inside one area, zoom to it and press the first "
-    "button."
+    "Even share of values: over all its time steps, the map's different values are shared out "
+    "evenly among the colours, so one time step may use only a few of them. A value that many "
+    "cells hold counts once, so one colour can cover far more cells than another. To see how "
+    "the values change inside one area, zoom to it and press the first button."
 )
 
 
