@@ -33,6 +33,10 @@ _CAMERA = """() => {
     return [+c.lng.toFixed(3), +c.lat.toFixed(3), +map.getZoom().toFixed(2)];
 }"""
 _AT_REST = "() => !window.__deckgl_instances['grid_map'].map.isMoving()"
+_CLIPPED_BUTTONS = """() => ['nc_classes_from_view', 'nc_classes_whole_map'].filter(id => {
+    const b = document.getElementById(id);
+    return b.scrollWidth > b.clientWidth;
+})"""
 # Where the grid lies: the centre of its outline, as the page drew it
 _GRID_CENTRE = """() => {
     const outline = (window.__deckgl_instances['grid_map'].lastLayers ?? [])
@@ -95,6 +99,9 @@ def test_classes_for_the_view_and_the_readers_zoom(page: Page, app: ShinyAppProc
     note = page.locator("#overlay_class_controls")
     assert WHOLE_MAP_NOTE in note.inner_text()
     assert page.locator("#nc_classes_whole_map").inner_text() == WHOLE_MAP_BUTTON
+    # Both buttons show their whole label: the card is narrow, and a button cut short there
+    # hides what it does
+    assert page.evaluate(_CLIPPED_BUTTONS) == []
 
     # The reader zooms in. A redraw that is not a load (the next time step) must leave them
     # there: the page used to send the grid's view with every redraw.

@@ -354,7 +354,8 @@ def grid_server(input, output, session, state: AppState):
                     class_="btn-sm btn-secondary",
                     disabled=corners is None,
                 ),
-                class_="d-flex gap-2",
+                # A button that does not fit goes to the next line, never cut short
+                class_="d-flex flex-wrap gap-2",
             ),
             ui.div(note, class_="text-muted small mt-1"),
             class_="mt-3 mb-3",
