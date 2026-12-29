@@ -575,8 +575,9 @@ def test_the_whole_map_wording_says_the_classes_share_out_values_not_cells():
 def test_the_whole_map_note_says_the_values_are_shared_out_over_all_time_steps():
     """The whole map's classes are cut over every time step (``_classes_of``), so that a colour
     means the same values on every step. The reader sees one step, whose values may fall in a
-    few of the classes only (the EEC plankton in January: four of seven): the even share holds
-    over all the steps, and the note must say so."""
+    few of the classes only (on the EEC plankton's first step, in January, the dinoflagellates
+    use four of the seven colours and the diatoms two): the even share holds over all the steps,
+    and the note must say so."""
     from ui.pages.grid_classes import WHOLE_MAP_NOTE
 
     steps = np.array([np.arange(0.0, 7.0), np.arange(7.0, 14.0)])  # two steps, (step, cell)
