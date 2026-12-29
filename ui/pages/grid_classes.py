@@ -18,6 +18,16 @@ from shiny_deckgl import color_range  # type: ignore[import-untyped]
 
 from ui.pages.spatial_colors import ALPHA, N_BINS, VIRIDIS
 
+# The Domain page's words for the whole map's classes (``value_classes`` over every time step):
+# they share out the map's distinct values, not its cells, and not those of one time step.
+WHOLE_MAP_BUTTON = "Even share of values, whole map"
+WHOLE_MAP_NOTE = (
+    "Even share of values: over all its time steps, the map's different values are shared out "
+    "evenly among the colours, so one time step may use only a few of them. A value that many "
+    "cells hold counts once, so one colour can cover far more cells than another. To see how "
+    "the values change inside one area, zoom to it and press the first button."
+)
+
 
 class ValueClass(NamedTuple):
     """One colour class: the values it holds, its colour and its legend label.
@@ -78,6 +88,39 @@ def value_classes(reference: Any) -> list[ValueClass]:
     ]
     bounds = [-math.inf, *inner, math.inf]
     colors = _ramp(k)
+    return [
+        ValueClass(bounds[i], bounds[i + 1], colors[i], label) for i, label in enumerate(labels)
+    ]
+
+
+def step_classes(reference: Any) -> list[ValueClass]:
+    """``N_BINS`` colour classes of equal width, from the lowest to the highest value given.
+
+    For the cells in view: a change of colour is then the same change of value everywhere, so
+    a gradient shows as bands. (``value_classes`` shares out the values evenly instead, which
+    puts most of the colours where most of the cells are, and one colour on a short stretch
+    that runs through many values.)
+
+    The end classes are open, so they hold any value outside the reference too. NaN and
+    infinite values are ignored. Empty when there are no two different values to step between.
+    """
+    values = np.asarray(reference, dtype=float).ravel()
+    finite = values[np.isfinite(values)]
+    if finite.size == 0:
+        return []
+    lo, hi = float(finite.min()), float(finite.max())
+    inner = [lo + (hi - lo) * i / N_BINS for i in range(1, N_BINS)]
+    texts = _texts(inner) if lo < hi else []
+    # Two values a rounding apart give edges that do not rise: no classes to make of them
+    if not all(a < b for a, b in pairwise([lo, *inner, hi])) or len(set(texts)) < len(texts):
+        return []
+    labels = [
+        f"< {texts[0]}",
+        *(f"{a} \u2013 {b}" for a, b in pairwise(texts)),
+        f"\u2265 {texts[-1]}",
+    ]
+    bounds = [-math.inf, *inner, math.inf]
+    colors = _ramp(N_BINS)
     return [
         ValueClass(bounds[i], bounds[i + 1], colors[i], label) for i, label in enumerate(labels)
     ]
