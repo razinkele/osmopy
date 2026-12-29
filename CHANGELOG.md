@@ -4,6 +4,30 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.63.11] - 2026-12-29
+
+### Features
+
+- **ui:** Domain map: colour classes for the map view on a button; the map's camera is sent once per grid and load (e78c667)
+
+### Bug Fixes
+
+- **grid:** let the colour-class buttons wrap instead of cutting their labels (19ece9c)
+- **grid:** say that the even share holds over all time steps (95ffe33)
+- **grid:** say that the whole map's classes share out values, not cells (cecbe52)
+- **ui:** review round, the two notes in the review's body (db81f94)
+- **ui:** review round on the Domain map's view classes and camera (7e55266)
+- **ui:** Domain page: the colour-class controls take no room on a map that does not show them (5077528)
+
+### Other
+
+- Merge pull request #521 from razinkele/feat/domain-map-view-classes (fa226d7)
+- Merge branch 'master' into feat/domain-map-view-classes (f690f20)
+
+### Tests
+
+- **ui:** the Domain map's browser test checks that the map frames the grid after a load (c5dec68)
+
 ## [1.63.10] - 2026-12-28
 
 ### Chores
