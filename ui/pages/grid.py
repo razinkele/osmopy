@@ -15,7 +15,7 @@ from osmose.schema.grid import GRID_FIELDS
 from ui.components.collapsible import collapsible_card_header, expand_tab
 from ui.components.param_form import render_field
 from ui.components.renderer_badge import renderer_badge
-from ui.pages.grid_classes import WHOLE_MAP_BUTTON, WHOLE_MAP_NOTE
+from ui.pages.grid_classes import WHOLE_MAP_BUTTON, class_controls_state
 from ui.pages.grid_common import CELL_TOOLTIP
 from ui.pages.grid_helpers import (
     _overlay_label,
@@ -323,23 +323,11 @@ def grid_server(input, output, session, state: AppState):
             return ui.div()
         corners = view_bounds(_classes_view.get())
         if corners is None:
-            note = WHOLE_MAP_NOTE
+            # Pending from the press until an update with the whole map's classes went out
+            in_use, pending = None, _whole_map_asked.get() != _whole_map_got.get()
         else:
-            west, south, east, north = corners
-            where = f"{south:.2f} to {north:.2f} N, {west:.2f} to {east:.2f} E"
-            in_use = _view_in_use.get()
-            if in_use is None:
-                note = f"Working out the classes of the cells from {where}."
-            elif in_use:
-                note = (
-                    "Equal steps between the lowest and the highest value of the cells from "
-                    f"{where}: a change of colour is the same change of value everywhere."
-                )
-            else:
-                note = (
-                    f"The view taken ({where}) holds no cell of this overlay, or one value "
-                    "only, so the colours are still the whole map's."
-                )
+            in_use, pending = _view_in_use.get(), False
+        note, whole_map_off = class_controls_state(corners, in_use, whole_map_pending=pending)
         return ui.div(
             ui.tags.label("Colour classes", class_="form-label"),
             ui.div(
@@ -352,7 +340,7 @@ def grid_server(input, output, session, state: AppState):
                     "nc_classes_whole_map",
                     WHOLE_MAP_BUTTON,
                     class_="btn-sm btn-secondary",
-                    disabled=corners is None,
+                    disabled=whole_map_off,
                 ),
                 # A button that does not fit goes to the next line, never cut short
                 class_="d-flex flex-wrap gap-2",
@@ -447,6 +435,11 @@ def grid_server(input, output, session, state: AppState):
     # whether the map drawn last used them (None: not worked out yet; False: the view gave none).
     _classes_view: reactive.Value[dict | None] = reactive.Value(None)
     _view_in_use: reactive.Value[bool | None] = reactive.Value(None)
+    # The presses of the whole-map button, and how many of them the map has answered: the
+    # classes asked for and the classes the map got, which differ while an update is on its way
+    # or after one that failed.
+    _whole_map_asked: reactive.Value[int] = reactive.Value(0)
+    _whole_map_got: reactive.Value[int] = reactive.Value(0)
     # What camera_to_send remembers: the grid view last sent to the map.
     _camera_sent: dict[str, tuple | None] = {"key": None}
 
@@ -472,6 +465,9 @@ def grid_server(input, output, session, state: AppState):
     @reactive.event(input.nc_classes_whole_map)
     def _take_classes_from_whole_map():
         _classes_view.set(None)
+        # Counted, so that a press redraws the map even when the view asked for is already the
+        # whole map (after an update that failed): setting None again would change nothing
+        _whole_map_asked.set(_whole_map_asked.get() + 1)
 
     @reactive.effect
     @reactive.event(state.load_trigger)
@@ -627,6 +623,8 @@ def grid_server(input, output, session, state: AppState):
         legend_entries = base_legend_entries(layers, is_dark)
         # Whether the classes of the view the reader took are on this map (None: none asked for)
         view_classes_given: bool | None = None
+        # The presses of the whole-map button this map answers (None: it draws no NetCDF overlay)
+        whole_map_answered: int | None = None
 
         # Load overlay data if selected
         try:
@@ -702,6 +700,9 @@ def grid_server(input, output, session, state: AppState):
                 # Read whether or not this time step draws a cell: a time step that holds no
                 # value must still answer the buttons, or their note would wait for ever.
                 view = _classes_view.get()
+                # Read beside the view, so that a press of the whole-map button redraws the map
+                # even when the view asked for was already the whole map
+                whole_map_answered = _whole_map_asked.get()
                 in_view: tuple = ()
                 if view is not None:
                     in_view = nc_overlay_view_classes(
@@ -751,6 +752,12 @@ def grid_server(input, output, session, state: AppState):
         send_view, camera_key = camera_to_send(
             _camera_sent["key"], load, view_state, frame=grid_frame
         )
+
+        def _camera_is_out() -> None:
+            # Remembered as soon as its message is out: a layers' update that fails after it
+            # must not have the next redraw send it again, out of where the reader zoomed to
+            _camera_sent["key"] = camera_key
+
         try:
             await send_map_update(
                 _map,
@@ -758,11 +765,14 @@ def grid_server(input, output, session, state: AppState):
                 layers=layers,
                 widgets=map_widgets(view_state, legend_entries),
                 camera=send_view,
+                on_camera_sent=_camera_is_out,
             )
-            _camera_sent["key"] = camera_key
             if view_classes_given is not None:
                 # The note under the buttons says which classes the map got: only now has it
                 _view_in_use.set(view_classes_given)
+            if whole_map_answered is not None:
+                # The very value read above: set again on the next redraw, it changes nothing
+                _whole_map_got.set(whole_map_answered)
         except Exception as exc:
             ui.notification_show(f"Grid map update failed: {exc}", type="warning", duration=5)
 

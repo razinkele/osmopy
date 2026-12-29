@@ -9,6 +9,7 @@ from __future__ import annotations
 
 import json
 import math
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any
 
@@ -787,6 +788,7 @@ async def send_map_update(
     widgets: list[dict],
     camera: dict | None = None,
     duration: int = 800,
+    on_camera_sent: Callable[[], None] | None = None,
 ) -> None:
     """Send the map its layers and widgets, and the camera, when one is given, apart from them.
 
@@ -795,6 +797,10 @@ async def send_map_update(
     sent before that fetch replaces the payload, so a view inside the first update would never
     arrive, and the view is sent only once (``camera_to_send``). Its own message is small and
     is never replaced.
+
+    ``on_camera_sent`` is called as soon as the camera's message is out, before the layers go:
+    an update of the layers that then fails leaves the camera sent all the same, and a caller
+    that remembered it only after the whole update would send it again with the next redraw.
     """
     if camera is not None:
         await widget.fly_to(
@@ -806,6 +812,8 @@ async def send_map_update(
             camera.get("bearing"),
             duration=duration,
         )
+        if on_camera_sent is not None:
+            on_camera_sent()
     await widget.update(session, layers=layers, widgets=widgets)
 
 

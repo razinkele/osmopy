@@ -98,7 +98,9 @@ def test_classes_for_the_view_and_the_readers_zoom(page: Page, app: ShinyAppProc
     assert len(whole_map) >= 2
     note = page.locator("#overlay_class_controls")
     assert WHOLE_MAP_NOTE in note.inner_text()
-    assert page.locator("#nc_classes_whole_map").inner_text() == WHOLE_MAP_BUTTON
+    whole_map_button = page.locator("#nc_classes_whole_map")
+    assert whole_map_button.inner_text() == WHOLE_MAP_BUTTON
+    assert whole_map_button.is_disabled(), "the map has the whole map's classes already"
     # Both buttons show their whole label: the card is narrow, and a button cut short there
     # hides what it does
     assert page.evaluate(_CLIPPED_BUTTONS) == []
@@ -135,10 +137,17 @@ def test_classes_for_the_view_and_the_readers_zoom(page: Page, app: ShinyAppProc
         ".includes('Equal steps between')",
         timeout=_OVERLAY_TIMEOUT,
     )
+    assert whole_map_button.is_enabled()
     assert _camera_at_rest(page) == zoomed
 
-    # And back: the whole map's classes are the ones the page started with
+    # And back: the whole map's classes are the ones the page started with. The note says so
+    # once the map got them (the update goes out after the press), and the button is off again
     page.click("#nc_classes_whole_map")
     assert _classes(page) == whole_map
-    assert WHOLE_MAP_NOTE in note.inner_text()
+    page.wait_for_function(
+        "(t) => document.querySelector('#overlay_class_controls').innerText.includes(t)",
+        arg=WHOLE_MAP_NOTE,
+        timeout=_OVERLAY_TIMEOUT,
+    )
+    assert whole_map_button.is_disabled()
     assert _camera_at_rest(page) == zoomed
