@@ -4,6 +4,22 @@ All notable changes to this project will be documented in this file.
 
 Format based on [Keep a Changelog](https://keepachangelog.com/), generated from [Conventional Commits](https://www.conventionalcommits.org/).
 
+## [1.63.12] - 2026-12-29
+
+### Bug Fixes
+
+- **grid:** say the whole map's classes are on the map only once the map got them (de42138)
+- **grid:** remember the camera once its message is out, not after the whole update (86ce98f)
+
+### Other
+
+- Merge pull request #547 from razinkele/fix/grid-classes-failed-update (50cf4a5)
+
+### Tests
+
+- **grid:** a press of the whole-map button must change the count (9c59ad8)
+- **grid:** say which EEC plankton uses four of the seven colours (e91736c)
+
 ## [1.63.11] - 2026-12-29
 
 ### Features
