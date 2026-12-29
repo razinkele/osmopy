@@ -751,6 +751,12 @@ def grid_server(input, output, session, state: AppState):
         send_view, camera_key = camera_to_send(
             _camera_sent["key"], load, view_state, frame=grid_frame
         )
+
+        def _camera_is_out() -> None:
+            # Remembered as soon as its message is out: a layers' update that fails after it
+            # must not have the next redraw send it again, out of where the reader zoomed to
+            _camera_sent["key"] = camera_key
+
         try:
             await send_map_update(
                 _map,
@@ -758,8 +764,8 @@ def grid_server(input, output, session, state: AppState):
                 layers=layers,
                 widgets=map_widgets(view_state, legend_entries),
                 camera=send_view,
+                on_camera_sent=_camera_is_out,
             )
-            _camera_sent["key"] = camera_key
             if view_classes_given is not None:
                 # The note under the buttons says which classes the map got: only now has it
                 _view_in_use.set(view_classes_given)

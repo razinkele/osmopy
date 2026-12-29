@@ -421,6 +421,133 @@ async def test_a_redraw_sends_layers_and_no_camera():
     assert "viewState" not in session.messages[0][1]
 
 
+# ---------------------------------------------------------------------------------------------
+# Review round: an update that fails (the camera sent, the classes asked for)
+# ---------------------------------------------------------------------------------------------
+
+_VIEW = {"longitude": 20.0, "latitude": 55.0, "zoom": 5.0}
+
+
+class _Widget:
+    """A map widget whose layers' update fails, and whose camera message may fail too."""
+
+    def __init__(self, camera_fails: bool = False) -> None:
+        self.camera_fails = camera_fails
+        self.calls: list[str] = []
+
+    async def fly_to(self, session, *args, **kwargs) -> None:
+        if self.camera_fails:
+            raise ConnectionError("the camera's message did not go out")
+        self.calls.append("camera")
+
+    async def update(self, session, **kwargs) -> None:
+        self.calls.append("layers")
+        raise RuntimeError("the layers' update failed")
+
+
+async def test_a_camera_that_went_out_is_remembered_when_the_layers_update_fails():
+    """The camera has a message of its own, sent before the layers. When the layers' update then
+    fails, the camera has reached the map all the same: remembered only after the whole update, it
+    would be sent again with the next redraw and take the reader out of where they zoomed to."""
+    from ui.pages.grid_helpers import send_map_update
+
+    widget = _Widget()
+    with pytest.raises(RuntimeError):
+        await send_map_update(
+            widget,
+            _Session(),
+            layers=[],
+            widgets=[],
+            camera=_VIEW,
+            on_camera_sent=lambda: widget.calls.append("remembered"),
+        )
+    assert widget.calls == ["camera", "remembered", "layers"]
+
+
+async def test_a_camera_that_did_not_go_out_is_not_remembered():
+    from ui.pages.grid_helpers import send_map_update
+
+    widget = _Widget(camera_fails=True)
+    with pytest.raises(ConnectionError):
+        await send_map_update(
+            widget,
+            _Session(),
+            layers=[],
+            widgets=[],
+            camera=_VIEW,
+            on_camera_sent=lambda: widget.calls.append("remembered"),
+        )
+    assert widget.calls == []
+
+
+async def test_no_camera_is_remembered_when_none_is_sent():
+    from ui.pages.grid_helpers import send_map_update
+
+    widget = _Widget()
+    with pytest.raises(RuntimeError):
+        await send_map_update(
+            widget,
+            _Session(),
+            layers=[],
+            widgets=[],
+            camera=None,
+            on_camera_sent=lambda: widget.calls.append("remembered"),
+        )
+    assert widget.calls == ["layers"]
+
+
+def _map_effect(source: str):
+    import ast
+
+    (effect,) = [
+        node
+        for node in ast.walk(ast.parse(source))
+        if isinstance(node, ast.AsyncFunctionDef) and node.name == "update_grid_map"
+    ]
+    return effect
+
+
+def camera_memory_in_the_map_effect(source: str) -> tuple[int, int]:
+    """(the statements of the map effect that remember the camera, those of them inside the hook
+    the map update is sent with), read off the page's source."""
+    import ast
+
+    effect = _map_effect(source)
+    (send,) = [c for c in ast.walk(effect) if _is_plain_call(c) and c.func.id == "send_map_update"]
+    hook = {k.arg: k.value for k in send.keywords}.get("on_camera_sent")
+    assert isinstance(hook, ast.Name), "the map update is sent with a hook for the camera"
+    (hook_def,) = [
+        n for n in ast.walk(effect) if isinstance(n, ast.FunctionDef) and n.name == hook.id
+    ]
+
+    def remembering(node) -> list:
+        return [
+            n
+            for n in ast.walk(node)
+            if isinstance(n, ast.Assign)
+            and any(
+                isinstance(t, ast.Subscript)
+                and isinstance(t.value, ast.Name)
+                and t.value.id == "_camera_sent"
+                for t in n.targets
+            )
+        ]
+
+    return len(remembering(effect)), len(remembering(hook_def))
+
+
+def test_the_map_effect_remembers_the_camera_once_its_message_is_sent():
+    """The map effect remembers the camera in the hook ``send_map_update`` calls when the camera's
+    message is out, and nowhere else: read off the source, since only an update that fails
+    tells the two apart."""
+    from pathlib import Path
+
+    source = (Path(__file__).parent.parent / "ui" / "pages" / "grid.py").read_text()
+    everywhere, in_the_hook = camera_memory_in_the_map_effect(source)
+    assert in_the_hook >= 1
+    assert everywhere == in_the_hook
+
+
 def _calls(nodes) -> set[str]:
     """The ``name.method`` calls made anywhere under these syntax nodes."""
     import ast
