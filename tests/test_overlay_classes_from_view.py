@@ -629,10 +629,30 @@ def test_a_press_of_the_whole_map_button_redraws_the_map_and_counts_only_once_th
     the map effect reads the count beside the view (before it asks whether the time step drew a
     cell), and it says how many presses the map has answered only once the update went out.
     Read off the source: only a browser whose update fails would show it."""
+    import ast
     from pathlib import Path
 
+    def calls_of(node, owner: str, method: str) -> list[ast.Call]:
+        return [
+            c
+            for c in ast.walk(node)
+            if isinstance(c, ast.Call)
+            and isinstance(c.func, ast.Attribute)
+            and isinstance(c.func.value, ast.Name)
+            and (c.func.value.id, c.func.attr) == (owner, method)
+        ]
+
     source = (Path(__file__).parent.parent / "ui" / "pages" / "grid.py").read_text()
-    assert "_whole_map_asked.set" in _calls([_function(source, "_take_classes_from_whole_map")])
+    # A press must change the count: the count read at the press, plus a number other than 0
+    (counted,) = calls_of(
+        _function(source, "_take_classes_from_whole_map"), "_whole_map_asked", "set"
+    )
+    (new_count,) = counted.args
+    assert isinstance(new_count, ast.BinOp) and isinstance(new_count.op, ast.Add)
+    sides = [new_count.left, new_count.right]
+    read = [s for s in sides if calls_of(s, "_whole_map_asked", "get") == [s]]
+    step = [s for s in sides if isinstance(s, ast.Constant) and s.value not in (0, None)]
+    assert len(read) == 1 and len(step) == 1 and isinstance(step[0].value, int)
 
     before, inside = view_reads_and_the_drawing_branch(source)
     assert "_whole_map_asked.get" in before
@@ -641,8 +661,6 @@ def test_a_press_of_the_whole_map_button_redraws_the_map_and_counts_only_once_th
     elsewhere, after_the_update = note_state_setter_calls(source, "_whole_map_got.set")
     assert elsewhere == []
     assert "_whole_map_got.set" in after_the_update
-
-    import ast
 
     renderer = _function(source, "overlay_class_controls")
     assert {"_whole_map_asked.get", "_whole_map_got.get"} <= _calls([renderer])
